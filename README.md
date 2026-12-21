@@ -8,7 +8,7 @@ Creado por Sebastián Orrego y Claude :)
 
 `index.html` es el curso completo en un solo archivo. Se puede abrir directo en el navegador o publicar con GitHub Pages (Settings → Pages → Deploy from a branch → `main` / root).
 
-El progreso de cada alumno se guarda en el `localStorage` de su navegador.
+En https://sebaorrego7.github.io/curso-playwright/ cada alumno puede iniciar sesión con Google y su progreso se guarda en Firebase (Firestore, colección `progreso`). Sin sesión, o al abrir el archivo local, el progreso queda en el `localStorage` del navegador. La cuenta administradora ve el avance de todos en `#equipo`.
 
 ## Editarlo
 
@@ -24,6 +24,7 @@ El contenido está en `src/` y `index.html` se genera a partir de esos archivos:
 | `ctx.js` | Párrafo de contexto de cada ejercicio de código |
 | `app.js` | Interfaz: navegación, evaluaciones, editor y navegador |
 | `palettes.js` | Colores, modo claro/oscuro y animaciones |
+| `cloud.js` | Login con Google y progreso en Firebase |
 
 Después de editar, vuelve a generar el HTML:
 
@@ -41,3 +42,24 @@ node tests/soluciones.js
 ## Modo administrador
 
 El enlace «Acceso administrador» del pie de página abre todas las secciones y muestra las soluciones. La clave se valida en el navegador, así que no es una medida de seguridad real.
+
+## Reglas de Firestore
+
+Se pegan en Firebase → Firestore Database → Reglas. Cada persona solo lee y escribe su propio progreso; la cuenta administradora lee el de todos.
+
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function esAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['CORREO_ADMIN@gmail.com'];
+    }
+    match /progreso/{uid} {
+      allow read: if request.auth != null && (request.auth.uid == uid || esAdmin());
+      allow write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
+```

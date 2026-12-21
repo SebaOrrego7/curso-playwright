@@ -15,7 +15,7 @@ function load(d) {
   if (d && d.S) S = Object.assign(blank(), d.S);
   else try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(blank(), JSON.parse(raw)); } catch {}
 }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} window.Curso?.onSave?.(); }
 window.claude?.hot?.snapshot?.(() => ({ S }));
 
 const sec = id => SECTIONS.find(s => s.id === id);
@@ -100,9 +100,16 @@ function route() {
   let m;
   if ((m = h.match(/^seccion-(\d)$/))) return showStudy(+m[1]);
   if ((m = h.match(/^evaluacion-(\d)$/))) return showQuiz(+m[1]);
+  if (h === 'equipo') return showTeam();
   showHome();
 }
 addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
+window.Curso = {
+  get S() { return S; },
+  replace(next) { S = Object.assign(blank(), next); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} route(); },
+  toast: m => toast(m),
+  onSave: null, fetchTeam: null
+};
 function go(h) { if (location.hash === '#' + h) route(); else location.hash = h; }
 
 function renderTop() {
@@ -120,6 +127,25 @@ function rowStatus(s) {
   return { cls: 'run', ico: '', txt: S.seen[s.id] ? `Estudiando: lección ${S.seen[s.id] + 1} de ${s.lessons.length}` : 'Disponible' };
 }
 function nextSection() { return SECTIONS.find(s => unlocked(s.id) && !S.passed[s.id]) || null; }
+/* ---------- panel del equipo (solo la cuenta administradora puede leerlo) ---------- */
+async function showTeam() {
+  renderTop();
+  main.innerHTML = `<section class="team"><p class="crumb"><a href="#inicio">‹ Inicio</a></p><h1>Avance del equipo</h1><p class="lead">Cargando…</p></section>`;
+  let rows;
+  try { rows = await window.Curso.fetchTeam(); }
+  catch { main.querySelector('.lead').textContent = 'Este panel solo está disponible para la cuenta administradora, con la sesión iniciada.'; return; }
+  rows.sort((a, b) => (b.resumen?.aprobadas?.length || 0) - (a.resumen?.aprobadas?.length || 0) || (b.actualizado || 0) - (a.actualizado || 0));
+  const fmtD = d => d ? d.toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–';
+  const cell = (r, s) => {
+    const ok = r.resumen?.aprobadas?.includes(s.id), best = r.resumen?.mejor?.[s.id];
+    return `<td class="${ok ? 'ok' : best !== undefined ? 'try' : ''}" title="${escH(s.title)}">${ok ? '✓' : best !== undefined ? Math.round(best * 100) + '%' : ''}</td>`;
+  };
+  main.querySelector('.team').innerHTML = `<p class="crumb"><a href="#inicio">‹ Inicio</a></p><h1>Avance del equipo</h1>
+    <p class="lead">${rows.length} ${rows.length === 1 ? 'persona ha' : 'personas han'} iniciado sesión. ✓ es sección aprobada; el porcentaje es su mejor intento sin aprobar.</p>
+    <div class="tscroll"><table class="cmp tteam"><thead><tr><th>Persona</th>${SECTIONS.map(s => `<th title="${escH(s.title)}">S${s.id}</th>`).join('')}<th>Última actividad</th></tr></thead>
+    <tbody>${rows.map(r => `<tr><th><b>${escH(r.nombre || 'Sin nombre')}</b><small>${escH(r.correo || '')}</small></th>${SECTIONS.map(s => cell(r, s)).join('')}<td class="when">${fmtD(r.actualizado)}</td></tr>`).join('') || `<tr><td colspan="${SECTIONS.length + 2}">Todavía nadie ha iniciado sesión.</td></tr>`}</tbody></table></div>`;
+}
+
 function showHome() {
   renderTop();
   const nx = nextSection();

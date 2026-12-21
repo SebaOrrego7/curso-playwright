@@ -29,6 +29,21 @@
 :root[data-mode=light] .fb.ok{background:rgba(14,143,97,.08)}:root[data-mode=light] .fb.bad{background:rgba(214,58,58,.07)}
 .modebtn{display:inline-flex;align-items:center;gap:8px;background:none;border:0;color:var(--mut);cursor:pointer;font-size:14px;min-height:44px;padding:0 4px}
 .modebtn:hover{color:var(--ink)}
+#authBox{display:inline-flex;align-items:center;gap:10px;font-size:14px;color:var(--mut)}
+#authBox[hidden]{display:none}
+.gbtn{display:inline-flex;align-items:center;gap:8px;background:var(--sea2);color:var(--ink);border:1px solid var(--line);border-radius:99px;padding:6px 14px;font:600 14px inherit;cursor:pointer;min-height:36px}
+.gbtn:hover{border-color:var(--acct)}
+.who{display:inline-flex;align-items:center;gap:8px;color:var(--ink)}
+.who img{width:26px;height:26px;border-radius:50%}
+.toplink{color:var(--acct);font-weight:600;font-size:14px;text-decoration:none}
+.toplink:hover{text-decoration:underline}
+.team h1{font-size:clamp(32px,5vw,48px);font-weight:500;margin:8px 0 12px}
+.tscroll{overflow-x:auto}
+.tteam td{text-align:center;font-weight:600}
+.tteam td:nth-child(2),.tteam th:nth-child(2){background:none}
+.tteam td.ok{color:var(--ok)}.tteam td.try{color:var(--mut)}
+.tteam td.when{text-align:left;font-weight:400;color:var(--mut);white-space:nowrap}
+.tteam tbody th small{display:block;color:var(--dim);font-weight:400;font-size:13px}
 .modebtn svg{flex:none}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:72px}
@@ -420,10 +435,12 @@ dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8p
   <a class="brand" href="#inicio"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="1" y="1" width="26" height="26" rx="7" fill="#ffd23f"/><path d="M8 14.5l4 4 8-9" stroke="#1f1430" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Playwright para QA</a>
   <span id="adminBadge" class="badge" hidden>Administrador</span>
   <span id="topProg"></span>
+  <a id="teamLink" class="toplink" href="#equipo" hidden>Equipo</a>
+  <span id="authBox" hidden></span>
   <button class="modebtn" id="modeBtn" type="button"></button>
 </div></header>
 <main id="main"></main>
-<footer class="foot"><div class="foot-in"><span>Tu progreso se guarda en este navegador.</span><button class="linkbtn" id="admOpen">Acceso administrador</button></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :)</p></footer>
+<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><button class="linkbtn" id="admOpen">Acceso administrador</button></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :)</p></footer>
 <dialog id="adm" aria-labelledby="admT">
   <div id="admIn">
     <h2 id="admT">Acceso administrador</h2>
@@ -442,5 +459,6 @@ dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8p
 <script>
 /*__SCRIPTS__*/
 </script>
+<script type="module">/*__CLOUD__*/</script>
 </body>
 </html>

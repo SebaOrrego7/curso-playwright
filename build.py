@@ -9,6 +9,8 @@ FILES = ['engine.js', 'apps.js', 'content1.js', 'content2.js', 'content3.js', 'c
 
 js = '\n'.join((SRC / f).read_text(encoding='utf-8') for f in FILES)
 assert '</script' not in js, 'Un archivo .js contiene </script y rompería el HTML'
-html = (SRC / 'shell.html').read_text(encoding='utf-8').replace('/*__SCRIPTS__*/', js)
+cloud = (SRC / 'cloud.js').read_text(encoding='utf-8')  # login con Google y progreso en Firebase
+assert '</script' not in cloud
+html = (SRC / 'shell.html').read_text(encoding='utf-8').replace('/*__SCRIPTS__*/', js).replace('/*__CLOUD__*/', cloud)
 (ROOT / 'index.html').write_text(html, encoding='utf-8')
 print('index.html', len(html), 'bytes')
