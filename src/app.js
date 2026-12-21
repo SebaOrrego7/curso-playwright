@@ -190,7 +190,7 @@ function showCert() {
     <div class="noprint certbar"><label for="certName">Nombre en el certificado</label><input id="certName" value="${escH(name0)}" placeholder="Tu nombre completo" autocomplete="name"><button class="btn" id="certPdf">Descargar PDF</button></div>
     <p class="noprint small">En la ventana de impresión elige «Guardar como PDF». Para que se vea igual, activa «Gráficos de fondo».</p>
     <article class="cert" id="cert">
-      <div class="cert-top"><span class="cert-mark" aria-hidden="true">✓</span><span>Playwright para QA</span></div>
+      <div class="cert-top"><svg width="34" height="34" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="certG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ef2c6"/><stop offset=".5" stop-color="#6aa8ff"/><stop offset="1" stop-color="#b48cff"/></linearGradient></defs><path d="M15 6c-5 0-6 2.5-6 6v6c0 3-1.5 5-5 6 3.5 1 5 3 5 6v6c0 3.5 1 6 6 6M33 6c5 0 6 2.5 6 6v6c0 3 1.5 5 5 6-3.5 1-5 3-5 6v6c0 3.5-1 6-6 6" fill="none" stroke="url(#certG)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.5 16.5v15l12-7.5z" fill="#e0a800" stroke="#e0a800" stroke-width="2.5" stroke-linejoin="round"/></svg><span>PlayLab <small>by Seba</small></span></div>
       <p class="cert-k">Certificado de aprobación</p>
       <h1 class="cert-name" id="certOut">${escH(name0) || 'Tu nombre'}</h1>
       <p class="cert-txt">aprobó el curso <b>Automatización de pruebas con Playwright y Cucumber.js</b>, escribiendo y ejecutando tests en las ${SECTIONS.length} secciones del programa.</p>

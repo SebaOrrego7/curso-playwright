@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>try{var m=localStorage.getItem('pw-curso-qa.tema')||(document.documentElement.dataset.theme)||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.dataset.mode=m}catch(e){document.documentElement.dataset.mode='dark'}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Playwright para QA</title>
+<title>PlayLab by Seba · Playwright para QA</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%235ef2c6'/%3E%3Cstop offset='.5' stop-color='%236aa8ff'/%3E%3Cstop offset='1' stop-color='%23b48cff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='48' height='48' rx='11' fill='%23000'/%3E%3Cg transform='translate%284 4%29 scale%28.833%29'%3E%3Cpath d='M15 6c-5 0-6 2.5-6 6v6c0 3-1.5 5-5 6 3.5 1 5 3 5 6v6c0 3.5 1 6 6 6M33 6c5 0 6 2.5 6 6v6c0 3 1.5 5 5 6-3.5 1-5 3-5 6v6c0 3.5-1 6-6 6' fill='none' stroke='url%28%23g%29' stroke-width='4.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M19.5 16.5v15l12-7.5z' fill='%23ffd23f' stroke='%23ffd23f' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/g%3E%3C/svg%3E">
 <meta name="claude:search" content="Curso interactivo para aprender a automatizar pruebas con Playwright, pensado para QA funcional sin experiencia en programación. Seis secciones con lecciones breves y evaluaciones con alternativas, completar código, ordenar líneas, encontrar errores y un laboratorio donde se escriben tests que se ejecutan contra una app de práctica. Modo oscuro negro o modo claro blanco, con acentos en degradado menta, azul y lila, al estilo de un ejecutor de tests.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -80,7 +80,7 @@
 .cert{position:relative;margin:22px 0;padding:56px 64px 40px;border-radius:14px;background:#fff;color:#1a1225;
   border:1px solid #e6def2;box-shadow:inset 0 0 0 10px #fff,inset 0 0 0 11px #d9cdea;aspect-ratio:1.414/1;display:flex;flex-direction:column;overflow:hidden}
 .cert::before{content:"";position:absolute;inset:0 0 auto;height:8px;background:linear-gradient(90deg,#5ef2c6,#6aa8ff,#b48cff)}
-.cert-top{display:flex;align-items:center;gap:10px;font-weight:700;color:#3b2a58}
+.cert-top{display:flex;align-items:center;gap:10px;font-weight:700;color:#3b2a58;font-size:17px}.cert-top small{font-weight:500;color:#7c6d98}
 .cert-mark{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#5ef2c6,#b48cff);color:#1a1225;font-size:15px}
 .cert-k{margin:34px 0 4px;color:#6b5a88;font-size:15px;letter-spacing:.02em}
 .cert-name{margin:0;font-size:clamp(30px,4.6vw,50px);line-height:1.08;color:#1a1225;font-weight:800;letter-spacing:-.01em}
@@ -142,6 +142,7 @@ button{font:inherit;color:inherit}
 .top-in{max-width:1240px;margin:auto;padding:12px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;font-weight:600;font-size:17px}
 .brand svg{flex:none}
+.brand-n{letter-spacing:-.01em}.brand-n small{font-weight:500;font-size:.78em;color:var(--mut);margin-left:2px}
 .logo-play{fill:#ffd23f;stroke:#ffd23f}
 [data-mode=light] .logo-play{fill:#e0a800;stroke:#e0a800}
 #topProg{margin-left:auto;display:flex;align-items:center;gap:10px;color:var(--mut);font-size:14px}
@@ -546,7 +547,7 @@ dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8p
 </head>
 <body>
 <header class="top"><div class="top-in">
-  <a class="brand" href="#inicio"><svg width="30" height="30" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="logoG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ef2c6"/><stop offset=".5" stop-color="#6aa8ff"/><stop offset="1" stop-color="#b48cff"/></linearGradient></defs><path d="M15 6c-5 0-6 2.5-6 6v6c0 3-1.5 5-5 6 3.5 1 5 3 5 6v6c0 3.5 1 6 6 6M33 6c5 0 6 2.5 6 6v6c0 3 1.5 5 5 6-3.5 1-5 3-5 6v6c0 3.5-1 6-6 6" fill="none" stroke="url(#logoG)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.5 16.5v15l12-7.5z" class="logo-play" stroke-width="2.5" stroke-linejoin="round"/></svg>Playwright para QA</a>
+  <a class="brand" href="#inicio"><svg width="30" height="30" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="logoG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ef2c6"/><stop offset=".5" stop-color="#6aa8ff"/><stop offset="1" stop-color="#b48cff"/></linearGradient></defs><path d="M15 6c-5 0-6 2.5-6 6v6c0 3-1.5 5-5 6 3.5 1 5 3 5 6v6c0 3.5 1 6 6 6M33 6c5 0 6 2.5 6 6v6c0 3 1.5 5 5 6-3.5 1-5 3-5 6v6c0 3.5-1 6-6 6" fill="none" stroke="url(#logoG)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.5 16.5v15l12-7.5z" class="logo-play" stroke-width="2.5" stroke-linejoin="round"/></svg><span class="brand-n">PlayLab <small>by Seba</small></span></a>
   <span id="adminBadge" class="badge" hidden>Administrador</span>
   <span id="topProg"></span>
   <a id="teamLink" class="toplink" href="#equipo" hidden>Equipo</a>
@@ -4707,7 +4708,7 @@ function showCert() {
     <div class="noprint certbar"><label for="certName">Nombre en el certificado</label><input id="certName" value="${escH(name0)}" placeholder="Tu nombre completo" autocomplete="name"><button class="btn" id="certPdf">Descargar PDF</button></div>
     <p class="noprint small">En la ventana de impresión elige «Guardar como PDF». Para que se vea igual, activa «Gráficos de fondo».</p>
     <article class="cert" id="cert">
-      <div class="cert-top"><span class="cert-mark" aria-hidden="true">✓</span><span>Playwright para QA</span></div>
+      <div class="cert-top"><svg width="34" height="34" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="certG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ef2c6"/><stop offset=".5" stop-color="#6aa8ff"/><stop offset="1" stop-color="#b48cff"/></linearGradient></defs><path d="M15 6c-5 0-6 2.5-6 6v6c0 3-1.5 5-5 6 3.5 1 5 3 5 6v6c0 3.5 1 6 6 6M33 6c5 0 6 2.5 6 6v6c0 3 1.5 5 5 6-3.5 1-5 3-5 6v6c0 3.5-1 6-6 6" fill="none" stroke="url(#certG)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.5 16.5v15l12-7.5z" fill="#e0a800" stroke="#e0a800" stroke-width="2.5" stroke-linejoin="round"/></svg><span>PlayLab <small>by Seba</small></span></div>
       <p class="cert-k">Certificado de aprobación</p>
       <h1 class="cert-name" id="certOut">${escH(name0) || 'Tu nombre'}</h1>
       <p class="cert-txt">aprobó el curso <b>Automatización de pruebas con Playwright y Cucumber.js</b>, escribiendo y ejecutando tests en las ${SECTIONS.length} secciones del programa.</p>

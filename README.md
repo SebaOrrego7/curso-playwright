@@ -1,4 +1,4 @@
-# Playwright para QA
+# PlayLab by Seba: curso de Playwright para QA
 
 Curso interactivo para que QA funcionales aprendan a automatizar con Playwright, sin experiencia previa en programación. Son 6 secciones con lecciones y evaluaciones. Los ejercicios de código se ejecutan en el mismo navegador, contra apps de práctica, con un simulador de Playwright. La última sección es un proyecto final con Cucumber.js + Playwright usando World, que es la estructura que usa el equipo.
 
