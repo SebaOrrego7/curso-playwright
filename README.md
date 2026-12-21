@@ -58,7 +58,7 @@ service cloud.firestore {
     }
     match /progreso/{uid} {
       allow read: if request.auth != null && (request.auth.uid == uid || esAdmin());
-      allow write: if request.auth != null && request.auth.uid == uid;
+      allow write: if request.auth != null && (request.auth.uid == uid || esAdmin());
     }
   }
 }

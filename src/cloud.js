@@ -36,22 +36,32 @@ async function start() {
   let user = null, timer = null, ready = false;
 
   const clean = s => { const o = JSON.parse(JSON.stringify(s)); delete o.admin; delete o.owner; return o; };
-  const summary = s => ({ aprobadas: Object.keys(s.passed || {}).filter(k => s.passed[k]).map(Number), mejor: s.best || {}, vistas: s.seen || {} });
+  const summary = s => ({ aprobadas: Object.keys(s.passed || {}).filter(k => s.passed[k]).map(Number), mejor: s.best || {}, vistas: s.seen || {}, fallas: s.stats || {} });
   function merge(local, cloud) {
     const o = JSON.parse(JSON.stringify(cloud));
     for (const k of ['passed', 'studied']) for (const [id, v] of Object.entries(local[k] || {})) if (v) (o[k] ||= {})[id] = true;
     for (const k of ['best', 'seen']) for (const [id, v] of Object.entries(local[k] || {})) (o[k] ||= {})[id] = Math.max(o[k][id] ?? -1, v);
     o.drafts = { ...(local.drafts || {}), ...(cloud.drafts || {}) };
     o.att = { ...(local.att || {}), ...(cloud.att || {}) };
+    for (const [k, v] of Object.entries(local.stats || {})) { const c = (o.stats ||= {})[k]; o.stats[k] = c ? { n: Math.max(c.n, v.n), f: Math.max(c.f, v.f) } : v; }
     return o;
+  }
+  // si el administrador reinició el progreso de esta persona, se respeta antes de volver a guardar
+  function applyReset(data) {
+    if (!data?.reinicio || data.reinicio === C.S.resetSeen) return false;
+    C.replace({ owner: user.uid, admin: C.S.admin, resetSeen: data.reinicio });
+    C.toast('El administrador reinició tu progreso del curso.');
+    return true;
   }
   async function push() {
     if (!user || !ready) return;
-    const s = clean(C.S);
     try {
+      const cur = await F.getDoc(F.doc(db, 'progreso', user.uid));
+      if (cur.exists()) applyReset(cur.data());
+      const s = clean(C.S);
       await F.setDoc(F.doc(db, 'progreso', user.uid), {
         nombre: user.displayName || '', correo: user.email || '', foto: user.photoURL || '',
-        estado: JSON.stringify(s), resumen: summary(s), actualizado: F.serverTimestamp()
+        estado: JSON.stringify(s), resumen: summary(s), reinicio: s.resetSeen || null, actualizado: F.serverTimestamp()
       });
       note.textContent = `Tu progreso se guarda en tu cuenta (${user.email}).`;
     } catch (e) { note.textContent = 'No se pudo guardar en la nube. Tu progreso sigue en este navegador.'; console.warn(e); }
@@ -63,14 +73,22 @@ async function start() {
     const snap = await F.getDocs(F.collection(db, 'progreso'));
     return snap.docs.map(d => ({ id: d.id, ...d.data(), actualizado: d.data().actualizado?.toDate?.() || null }));
   };
+  C.resetUser = async uid => {
+    const ref = F.doc(db, 'progreso', uid), cur = await F.getDoc(ref), d = cur.exists() ? cur.data() : {};
+    const stamp = Date.now();
+    await F.setDoc(ref, { nombre: d.nombre || '', correo: d.correo || '', foto: d.foto || '', estado: JSON.stringify({ resetSeen: stamp }), resumen: { aprobadas: [], mejor: {}, vistas: {}, fallas: {} }, reinicio: stamp, actualizado: F.serverTimestamp() });
+    if (uid === user?.uid) C.replace({ owner: uid, admin: C.S.admin, resetSeen: stamp });
+  };
 
   function draw() {
     box.hidden = false;
     if (!user) {
       box.innerHTML = `<button type="button" class="gbtn" id="gIn">${G}Iniciar sesión</button>`;
       box.querySelector('#gIn').onclick = async () => {
+        const gb = box.querySelector('#gIn'); gb.disabled = true; gb.innerHTML = '<span class="spin" aria-hidden="true"></span>Conectando…';
         try { await A.signInWithPopup(auth, new A.GoogleAuthProvider()); }
         catch (e) { if (!/popup-closed|cancelled-popup/.test(e.code || '')) C.toast('No se pudo iniciar sesión: ' + (e.code || e.message)); }
+        if (!user) draw();
       };
       note.textContent = 'Tu progreso se guarda en este navegador. Inicia sesión con Google para guardarlo en tu cuenta.';
     } else {
@@ -84,15 +102,16 @@ async function start() {
   }
 
   A.onAuthStateChanged(auth, async u => {
-    user = u; ready = false; team.hidden = true; adm.hidden = true;
+    user = u; ready = false; team.hidden = true; adm.hidden = true; C.user = u ? { name: u.displayName || '' } : null;
     draw();
     if (!u) return;
     try {
       const snap = await F.getDoc(F.doc(db, 'progreso', u.uid));
       const cloud = snap.exists() ? JSON.parse(snap.data().estado || '{}') : null;
       const local = C.S;
-      // el progreso local se suma a la cuenta solo si no pertenece a otra persona
-      const mine = !local.owner || local.owner === u.uid;
+      // el progreso local se suma a la cuenta solo si no pertenece a otra persona ni fue reiniciado por el administrador
+      const reset = snap.exists() && snap.data().reinicio && snap.data().reinicio !== local.resetSeen;
+      const mine = !reset && (!local.owner || local.owner === u.uid);
       const next = cloud ? (mine ? merge(local, cloud) : cloud) : (mine ? clean(local) : {});
       next.owner = u.uid; next.admin = mine ? local.admin : false;
       ready = true;

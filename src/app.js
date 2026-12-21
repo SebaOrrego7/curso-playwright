@@ -100,7 +100,10 @@ function route() {
   let m;
   if ((m = h.match(/^seccion-(\d)$/))) return showStudy(+m[1]);
   if ((m = h.match(/^evaluacion-(\d)$/))) return showQuiz(+m[1]);
+  if ((m = h.match(/^clase-(\d)$/))) return showClase(+m[1]);
   if (h === 'equipo') return showTeam();
+  if (h === 'certificado') return showCert();
+  if (h === 'referencia') return showRef();
   showHome();
 }
 addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
@@ -115,7 +118,7 @@ function go(h) { if (location.hash === '#' + h) route(); else location.hash = h;
 
 function renderTop() {
   const done = SECTIONS.filter(s => S.passed[s.id]).length;
-  $('#topProg').innerHTML = `<span class="bar"><i style="width:${done / SECTIONS.length * 100}%"></i></span>${done} de ${SECTIONS.length} secciones aprobadas`;
+  $('#topProg').innerHTML = `<span class="bar"><i style="width:${done / SECTIONS.length * 100}%"></i></span><span class="tp-l">${done} de ${SECTIONS.length} secciones aprobadas</span><span class="tp-s" aria-hidden="true">${done}/${SECTIONS.length}</span>`;
   $('#adminBadge').hidden = !S.admin;
   window.Curso?.onTop?.();
 }
@@ -129,10 +132,136 @@ function rowStatus(s) {
   return { cls: 'run', ico: '', txt: S.seen[s.id] ? `Estudiando: lección ${S.seen[s.id] + 1} de ${s.lessons.length}` : 'Disponible' };
 }
 function nextSection() { return SECTIONS.find(s => unlocked(s.id) && !S.passed[s.id]) || null; }
+/* ---------- material para la clase en vivo (solo administrador) ---------- */
+function showClase(id) {
+  const s = sec(id), c = CLASE[id];
+  if (!s || !c || !S.admin) { toast('El material para la clase es solo para el administrador.'); return go('inicio'); }
+  renderTop();
+  main.innerHTML = sectionHead(s, 'c') + `<section class="clase">
+    <p class="lead">${c.intro} Solo tú ves esta pestaña; las preguntas y ejercicios son distintos a los de la evaluación.</p>
+    <h2>Preguntas para conversar</h2>
+    <ol class="cl-q">${c.preguntas.map(p => `<li><p>${p.q}</p><details><summary>Respuesta sugerida</summary><p>${p.g}</p></details></li>`).join('')}</ol>
+    <h2>Ejercicios para resolver juntos</h2>
+    <div class="cl-ex">${c.ejercicios.map((e, i) => `<article class="cl-card"><h3>${i + 1}. ${e.t}</h3>${e.task}
+      ${e.app ? `<button class="btn" data-lab="${i}">Abrir en el laboratorio</button>` : `<details><summary>Ver propuesta</summary><pre><code class="${/^Feature|Scenario/m.test(e.sol) ? 'gk' : ''}">${escH(e.sol)}</code></pre></details>`}</article>`).join('')}</div>
+    <div id="clLab"></div></section>`;
+  $$('.cl-ex pre code.gk').forEach(cd => { cd.innerHTML = hlG(cd.textContent); cd.closest('pre').dataset.hl = 1; });
+  highlightAll(main);
+  $$('[data-lab]').forEach(b => b.onclick = () => {
+    const e = c.ejercicios[+b.dataset.lab], slot = $('#clLab');
+    $$('[data-lab]').forEach(x => x.textContent = 'Abrir en el laboratorio');
+    b.textContent = 'Abierto abajo';
+    slot.innerHTML = `<div class="quiz wide"><div class="qcard" id="clCard"></div></div>`;
+    const q = { type: 'code', q: 'Laboratorio de la clase: ' + e.t, task: e.task, app: e.app, start: e.start, sol: e.sol, reqs: [{ t: 'El test pasa y verifica un resultado con expect', f: (r, H) => H.code(r, /\bexpect\(/) }], hint: 'La propuesta completa está en «Ver solución».' };
+    rCode($('#clCard'), q, {}, {}, () => {});
+    highlightAll(slot);
+    slot.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+}
+
+/* ---------- certificado (se imprime o guarda como PDF desde el navegador) ---------- */
+function showCert() {
+  renderTop();
+  const all = SECTIONS.every(s => S.passed[s.id]);
+  if (!all && !S.admin) { main.innerHTML = `<section class="page"><p class="crumb"><a href="#inicio">‹ Inicio</a></p><h1>Certificado</h1><p class="lead">El certificado se desbloquea al aprobar las ${SECTIONS.length} secciones. Llevas ${SECTIONS.filter(s => S.passed[s.id]).length}.</p></section>`; return; }
+  const name0 = window.Curso.user?.name || S.certName || '';
+  const date = new Date().toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' });
+  main.innerHTML = `<section class="page"><p class="crumb noprint"><a href="#inicio">‹ Inicio</a></p>
+    <div class="noprint certbar"><label for="certName">Nombre en el certificado</label><input id="certName" value="${escH(name0)}" placeholder="Tu nombre completo" autocomplete="name"><button class="btn" id="certPdf">Descargar PDF</button></div>
+    <p class="noprint small">En la ventana de impresión elige «Guardar como PDF». Para que se vea igual, activa «Gráficos de fondo».</p>
+    <article class="cert" id="cert">
+      <div class="cert-top"><span class="cert-mark" aria-hidden="true">✓</span><span>Playwright para QA</span></div>
+      <p class="cert-k">Certificado de aprobación</p>
+      <h1 class="cert-name" id="certOut">${escH(name0) || 'Tu nombre'}</h1>
+      <p class="cert-txt">aprobó el curso <b>Automatización de pruebas con Playwright y Cucumber.js</b>, escribiendo y ejecutando tests en las ${SECTIONS.length} secciones del programa.</p>
+      <ol class="cert-list">${SECTIONS.map(s => `<li><span>${escH(s.title)}</span><b>${Math.round((S.best[s.id] ?? 1) * 100)}%</b></li>`).join('')}</ol>
+      <div class="cert-foot"><div><span class="cert-line"></span>Sebastián Orrego<small>Instructor</small></div><div><b>${date}</b><small>Fecha de emisión</small></div></div>
+      <p class="cert-by">© 2026 Creado por Sebastián Orrego y Claude :)</p>
+    </article></section>`;
+  const inp = $('#certName'), out = $('#certOut');
+  inp.oninput = () => { out.textContent = inp.value.trim() || 'Tu nombre'; S.certName = inp.value.trim(); save(); };
+  $('#certPdf').onclick = () => { if (!inp.value.trim()) { inp.focus(); toast('Escribe tu nombre antes de descargar.'); return; } const t = document.title; document.title = 'Certificado Playwright - ' + inp.value.trim(); print(); document.title = t; };
+}
+
+/* ---------- hoja de referencia ---------- */
+function showRef() {
+  renderTop();
+  const box = (t, rows) => `<section class="ref-box"><h2>${t}</h2><dl>${rows.map(([c, d]) => `<dt><code>${escH(c)}</code></dt><dd>${d}</dd>`).join('')}</dl></section>`;
+  main.innerHTML = `<section class="page ref"><p class="crumb noprint"><a href="#inicio">‹ Inicio</a></p>
+    <div class="ref-head"><h1>Hoja de referencia</h1><button class="btn noprint" id="refPdf">Descargar PDF</button></div>
+    <p class="lead">Lo esencial de Playwright y Cucumber.js en una página. Tenla a mano mientras automatizas.</p>
+    <div class="ref-grid">
+    ${box('Comandos', [
+      ['npm init playwright@latest', 'Crea un proyecto con Playwright Test'],
+      ['npx playwright test', 'Ejecuta todos los tests'],
+      ['npx playwright test login.spec.ts --ui', 'Un archivo, en modo UI paso a paso'],
+      ['npx playwright test --headed', 'Muestra el navegador mientras corre'],
+      ['npx playwright codegen URL', 'Graba acciones y sugiere localizadores'],
+      ['npx playwright show-report', 'Abre el reporte HTML'],
+      ['npx cucumber-js', 'Ejecuta los .feature (nuestra estructura)']])}
+    ${box('Localizadores (en este orden)', [
+      ["page.getByRole('button', { name: 'Ingresar' })", 'Rol + nombre accesible. La primera opción'],
+      ["page.getByLabel('Usuario')", 'Campos de formulario por su etiqueta'],
+      ["page.getByPlaceholder('Buscar')", 'Cuando no hay etiqueta'],
+      ["page.getByText('Total: $12.990')", 'Texto visible que no es botón ni enlace'],
+      ["page.getByTestId('total')", 'Atributo data-testid acordado con desarrollo'],
+      ["page.locator('#id')", 'CSS o XPath: último recurso'],
+      ["…filter({ hasText: 'Mochila' })", 'Acota una lista por su texto'],
+      ["{ exact: true }", 'Coincidencia exacta del nombre o texto']])}
+    ${box('Acciones', [
+      ["await page.goto('/login')", 'Abre una página'],
+      ['await loc.click()', 'Clic'],
+      ["await loc.fill('texto')", 'Escribe en un campo (reemplaza)'],
+      ["await loc.press('Enter')", 'Presiona una tecla'],
+      ['await loc.check()', 'Marca casilla o radio'],
+      ["await loc.selectOption('Chile')", 'Elige en un select'],
+      ['await loc.hover()', 'Pasa el mouse']])}
+    ${box('Aserciones (siempre con await)', [
+      ['await expect(loc).toBeVisible()', 'Se ve'],
+      ['await expect(loc).toBeHidden()', 'No se ve o no existe'],
+      ["await expect(loc).toHaveText('…')", 'Texto completo'],
+      ["await expect(loc).toContainText('…')", 'Contiene el texto'],
+      ['await expect(loc).toHaveCount(2)', 'Cantidad de elementos'],
+      ["await expect(loc).toHaveValue('…')", 'Valor de un campo'],
+      ['await expect(loc).toBeChecked()', 'Casilla marcada'],
+      ['await expect(loc).toBeDisabled()', 'Botón deshabilitado'],
+      ['await expect(page).toHaveURL(/inventario/)', 'URL actual'],
+      ['expect(loc).not.toBeVisible()', '.not invierte cualquier aserción']])}
+    ${box('Estructura de un test', [
+      ["test('nombre', async ({ page }) => { … })", 'Un caso de prueba'],
+      ["test.describe('grupo', () => { … })", 'Agrupa tests'],
+      ['test.beforeEach(async ({ page }) => { … })', 'Corre antes de cada test'],
+      ["await test.step('paso', async () => { … })", 'Nombra un paso en el reporte'],
+      ['class LoginPage { constructor(page) { … } }', 'Page Object: localizadores + acciones, sin expect']])}
+    ${box('Gherkin (.feature)', [
+      ['Feature: Carro de compras', 'El archivo describe una funcionalidad'],
+      ['Background:', 'Pasos que se repiten antes de cada escenario'],
+      ['Scenario: Eliminar un producto', 'Un caso de prueba'],
+      ['Given / When / Then / And', 'Precondición, acción, resultado, continuación'],
+      ['Scenario Outline: … "<usuario>"', 'Escenario con datos variables'],
+      ['Examples: | usuario | clave |', 'Tabla con los datos del esquema']])}
+    ${box('Steps y World (Cucumber.js)', [
+      ["When('agrego {string} al carro', async function (p) { … })", 'Step: function, nunca =>'],
+      ['{string} {int} {float} {word}', 'Parámetros de Cucumber'],
+      ['this.page / this.login', 'El World: un objeto nuevo por escenario'],
+      ['Before(async function () { … })', 'Abre navegador, página y pages'],
+      ['After(async function () { … })', 'Cierra el navegador'],
+      ['setWorldConstructor(CustomWorld)', 'Registra tu World']])}
+    ${box('Errores frecuentes', [
+      ['strict mode violation', 'El localizador encontró varios: usa filter, exact o un rol más preciso'],
+      ['Timeout esperando…', 'No apareció: revisa el texto, el rol o si falta una acción antes'],
+      ['Falta await', 'La acción no se esperó: agrega await'],
+      ['Undefined step', 'La frase del feature no coincide con ningún step'],
+      ['this es undefined', 'Usaste => en un step: cámbialo por function'],
+      ['waitForTimeout(3000)', 'Evítalo: usa aserciones web-first que esperan solas']])}
+    </div><p class="cert-by">© 2026 Creado por Sebastián Orrego y Claude :)</p></section>`;
+  $('#refPdf').onclick = () => { const t = document.title; document.title = 'Hoja de referencia Playwright y Cucumber'; print(); document.title = t; };
+}
+
 /* ---------- panel del equipo (solo la cuenta administradora puede leerlo) ---------- */
 async function showTeam() {
   renderTop();
-  main.innerHTML = `<section class="team"><p class="crumb"><a href="#inicio">‹ Inicio</a></p><h1>Avance del equipo</h1><p class="lead">Cargando…</p></section>`;
+  main.innerHTML = `<section class="team"><p class="crumb"><a href="#inicio">‹ Inicio</a></p><h1>Avance del equipo</h1><p class="lead loading"><span class="spin" aria-hidden="true"></span>Cargando el avance del equipo…</p></section>`;
   let rows;
   try { rows = await window.Curso.fetchTeam(); }
   catch { main.querySelector('.lead').textContent = 'Este panel solo está disponible para la cuenta administradora, con la sesión iniciada.'; return; }
@@ -144,15 +273,51 @@ async function showTeam() {
   };
   main.querySelector('.team').innerHTML = `<p class="crumb"><a href="#inicio">‹ Inicio</a></p><h1>Avance del equipo</h1>
     <p class="lead">${rows.length} ${rows.length === 1 ? 'persona ha' : 'personas han'} iniciado sesión. ✓ es sección aprobada; el porcentaje es su mejor intento sin aprobar.</p>
-    <div class="tscroll"><table class="cmp tteam"><thead><tr><th>Persona</th>${SECTIONS.map(s => `<th title="${escH(s.title)}">S${s.id}</th>`).join('')}<th>Última actividad</th></tr></thead>
-    <tbody>${rows.map(r => `<tr><th><b>${escH(r.nombre || 'Sin nombre')}</b><small>${escH(r.correo || '')}</small></th>${SECTIONS.map(s => cell(r, s)).join('')}<td class="when">${fmtD(r.actualizado)}</td></tr>`).join('') || `<tr><td colspan="${SECTIONS.length + 2}">Todavía nadie ha iniciado sesión.</td></tr>`}</tbody></table></div>`;
+    <div class="team-act"><button class="btn" id="teamCsv">Descargar Excel</button></div>
+    <div class="tscroll"><table class="cmp tteam"><thead><tr><th>Persona</th>${SECTIONS.map(s => `<th title="${escH(s.title)}">S${s.id}</th>`).join('')}<th>Última actividad</th><th><span class="sr">Acciones</span></th></tr></thead>
+    <tbody>${rows.map((r, i) => `<tr><th><b>${escH(r.nombre || 'Sin nombre')}</b><small>${escH(r.correo || '')}</small></th>${SECTIONS.map(s => cell(r, s)).join('')}<td class="when">${fmtD(r.actualizado)}</td><td><button class="linkbtn" data-reset="${i}">Reiniciar</button></td></tr>`).join('') || `<tr><td colspan="${SECTIONS.length + 3}">Todavía nadie ha iniciado sesión.</td></tr>`}</tbody></table></div>
+    <h2 class="team-h2">Preguntas que más falla el equipo</h2>
+    ${hardest(rows)}`;
+  $('#teamCsv').onclick = () => teamCsv(rows);
+  $$('[data-reset]').forEach(b => b.onclick = async () => {
+    const r = rows[+b.dataset.reset];
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = `¿Borrar todo el progreso de ${r.nombre || r.correo}? Confirmar`; return; }
+    b.disabled = true; b.textContent = 'Reiniciando…';
+    try { await window.Curso.resetUser(r.id); toast(`Se reinició el progreso de ${r.nombre || r.correo}.`); showTeam(); }
+    catch (e) { b.textContent = 'No se pudo: actualiza las reglas de Firestore'; console.warn(e); }
+  });
+}
+function qLabel(key) {
+  const [sid, idx] = key.split(':').map(Number), q = sec(sid)?.quiz[idx];
+  if (!q) return null;
+  return { sid, type: q.type === 'code' ? (q.final ? 'Desafío final' : 'Test de código') : 'Teoría', text: q.q.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim() };
+}
+function hardest(rows) {
+  const agg = {};
+  for (const r of rows) for (const [k, v] of Object.entries(r.resumen?.fallas || {})) {
+    const a = (agg[k] ||= { people: 0, failed: 0, n: 0, f: 0 });
+    a.people++; a.n += v.n || 0; a.f += v.f || 0; if (v.f) a.failed++;
+  }
+  const list = Object.entries(agg).filter(([k, a]) => a.f && qLabel(k)).sort((x, y) => y[1].failed - x[1].failed || y[1].f - x[1].f).slice(0, 10);
+  if (!list.length) return '<p class="lead">Todavía no hay respuestas suficientes.</p>';
+  return `<div class="tscroll"><table class="cmp thard"><thead><tr><th>Pregunta</th><th>Sección</th><th>Personas que fallaron</th><th>Intentos fallidos</th></tr></thead><tbody>${list.map(([k, a]) => { const l = qLabel(k); return `<tr><td><small>${l.type}</small>${escH(l.text)}</td><td>S${l.sid}</td><td>${a.failed} de ${a.people}</td><td>${a.f} de ${a.n}</td></tr>`; }).join('')}</tbody></table></div>`;
+}
+function teamCsv(rows) {
+  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const head = ['Nombre', 'Correo', ...SECTIONS.map(s => `S${s.id} ${s.title}`), 'Secciones aprobadas', 'Última actividad'];
+  const body = rows.map(r => [r.nombre, r.correo, ...SECTIONS.map(s => r.resumen?.aprobadas?.includes(s.id) ? 'Aprobada' : r.resumen?.mejor?.[s.id] !== undefined ? Math.round(r.resumen.mejor[s.id] * 100) + '%' : ''), r.resumen?.aprobadas?.length || 0, r.actualizado ? r.actualizado.toLocaleString('es-CL') : '']);
+  const csv = '\ufeff' + [head, ...body].map(l => l.map(q).join(';')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = `avance-equipo-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
 function showHome() {
   renderTop();
   const nx = nextSection();
   const all = SECTIONS.every(s => S.passed[s.id]);
-  const cta = all ? `<a class="btn" href="#evaluacion-${SECTIONS.length}">Repasar la última evaluación</a>`
+  const cta = all ? `<a class="btn" href="#certificado">Descargar tu certificado</a> <a class="btn ghost" href="#evaluacion-${SECTIONS.length}">Repasar la última evaluación</a>`
     : `<a class="btn" href="#seccion-${nx.id}">${S.seen[nx.id] !== undefined || S.best[nx.id] !== undefined ? 'Continuar' : 'Empezar'}: ${nx.title}</a>`;
   const okN = SECTIONS.filter(s => S.passed[s.id]).length;
   main.innerHTML = `
@@ -193,6 +358,7 @@ function sectionHead(s, tab) {
     <nav class="tabs" aria-label="Partes de la sección">
       <a href="#seccion-${s.id}" class="${tab === 'e' ? 'on' : ''}" ${tab === 'e' ? 'aria-current="page"' : ''}>Estudio</a>
       <a ${qOpen ? `href="#evaluacion-${s.id}"` : 'aria-disabled="true" title="Termina las lecciones para abrir la evaluación"'} class="${tab === 'q' ? 'on' : ''} ${qOpen ? '' : 'off'}">Evaluación${S.passed[s.id] ? ` <em>${Math.round(S.best[s.id] * 100)}%</em>` : ''}</a>
+      ${S.admin && typeof CLASE !== 'undefined' && CLASE[s.id] ? `<a href="#clase-${s.id}" class="adm-tab ${tab === 'c' ? 'on' : ''}" ${tab === 'c' ? 'aria-current="page"' : ''}>Para la clase</a>` : ''}
     </nav></div>`;
 }
 let lessonIdx = {};
@@ -280,7 +446,7 @@ function drawQuestion(id) {
   </div>`;
   const card = $('#qcard');
   const R = { mc: rMC, multi: rMC, blanks: rBlanks, order: rOrder, bug: rBug, code: rCode }[q.type];
-  R(card, q, ans, a, () => { save(); refreshDots(id); });
+  R(card, q, ans, a, () => { track(id, a.qs[qi], q, ans); save(); refreshDots(id); });
   highlightAll(card);
   main.onclick = e => {
     const d = e.target.closest('[data-q],[data-nav]'); if (!d) return;
@@ -292,6 +458,12 @@ function drawQuestion(id) {
     if (pend && !fin.dataset.sure) { fin.dataset.sure = 1; fin.textContent = `Hay ${pend} sin responder. Terminar igual`; return; }
     finish(id);
   };
+}
+/* cuántas veces se respondió cada pregunta y cuántas fue incorrecta (para el panel del equipo) */
+function track(id, idx, q, ans) {
+  const st = ((S.stats ||= {})[id + ':' + idx] ||= { n: 0, f: 0 });
+  if (q.type === 'code') { if ((ans.tries || 0) > (ans._tr || 0)) { ans._tr = ans.tries; st.n++; if (!ans.last) st.f++; } }
+  else if (ans.done && !ans._tr) { ans._tr = 1; st.n++; if (!ans.ok) st.f++; }
 }
 function refreshDots(id) {
   const a = attempt(id);
@@ -312,7 +484,7 @@ function rMC(card, q, ans, a, changed) {
   const sel = new Set(ans.sel || []);
   const draw = () => {
     const done = ans.done;
-    const right = new Set(multi ? q.a : [q.a]);
+    const right = done && reveal(ans.ok) ? rightSet(q, q.opts.length) : new Set();
     card.innerHTML = qhead(q, multi ? 'Marca todas las que correspondan.' : 'Elige una alternativa.') +
       (q.code ? `<pre><code>${escH(q.code)}</code></pre>` : '') +
       `<div class="opts" role="${multi ? 'group' : 'radiogroup'}">${order.map(k => {
@@ -324,11 +496,35 @@ function rMC(card, q, ans, a, changed) {
     const c = $('#chk', card);
     if (c) c.onclick = () => {
       ans.sel = [...sel]; ans.done = true;
-      ans.ok = multi ? (sel.size === q.a.length && q.a.every(x => sel.has(x))) : sel.has(q.a);
+      ans.ok = isRight(q, sel);
       changed(); draw();
     };
   };
   draw();
+}
+
+/* --- respuestas guardadas como hash: no se leen a simple vista en el HTML --- */
+function cyrb53(str) {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507); h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507); h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+const ansCount = q => q.a !== undefined ? [].concat(q.a).length : +q.h.split(':')[1];
+function isRight(q, sel) {
+  const arr = [...sel].sort((x, y) => x - y);
+  if (q.a !== undefined) { const r = [].concat(q.a); return arr.length === r.length && r.every(x => arr.includes(x)); }
+  const [salt, n, h] = q.h.split(':');
+  return arr.length === +n && cyrb53(salt + '|' + arr.join(',')) === h;
+}
+function rightSet(q, total) {
+  if (q.a !== undefined) return new Set([].concat(q.a));
+  if (q._right) return q._right;
+  const n = ansCount(q), pick = [];
+  const walk = from => { if (pick.length === n) return isRight(q, pick); for (let i = from; i < total; i++) { pick.push(i); if (walk(i + 1)) return true; pick.pop(); } return false; };
+  walk(0);
+  return (q._right = new Set(pick));
 }
 
 /* --- completar código --- */
@@ -410,10 +606,10 @@ function rOrder(card, q, ans, a, changed) {
 
 /* --- encontrar el error --- */
 function rBug(card, q, ans, a, changed) {
-  const multi = q.multi || q.a.length > 1;
+  const multi = q.multi || ansCount(q) > 1;
   const sel = new Set(ans.sel || []);
   const draw = () => {
-    const done = ans.done, right = new Set(q.a);
+    const done = ans.done, right = done && reveal(ans.ok) ? rightSet(q, q.lines.length) : new Set();
     card.innerHTML = qhead(q, multi ? 'Haz clic en cada línea con problemas.' : 'Haz clic en la línea con el error.') +
       `<div class="bug" role="group">${q.lines.map((l, i) => {
         const st = done ? (reveal(ans.ok) ? (right.has(i) ? 'right' : sel.has(i) ? 'wrong' : '') : sel.has(i) ? 'wrong' : '') : '';
@@ -421,7 +617,7 @@ function rBug(card, q, ans, a, changed) {
       (done ? feedback(ans.ok, q.why) : `<button class="btn" id="chk" ${sel.size ? '' : 'disabled'}>Comprobar</button>`);
     $$('.bline', card).forEach(b => b.onclick = () => { const i = +b.dataset.i; if (multi) sel.has(i) ? sel.delete(i) : sel.add(i); else { sel.clear(); sel.add(i); } draw(); });
     const c = $('#chk', card);
-    if (c) c.onclick = () => { ans.sel = [...sel]; ans.done = true; ans.ok = sel.size === q.a.length && q.a.every(x => sel.has(x)); changed(); draw(); };
+    if (c) c.onclick = () => { ans.sel = [...sel]; ans.done = true; ans.ok = isRight(q, sel); changed(); draw(); };
   };
   draw();
 }
@@ -445,7 +641,7 @@ function rCode(card, q, ans, a, changed) {
       </div>
       <div class="lab-act">
         <button class="btn" id="run">${multi ? 'Ejecutar cucumber-js' : 'Ejecutar test'}</button>
-        <button class="btn ghost" id="hint">Ver pista</button>
+        <button class="btn ghost" id="hint"></button>
         <button class="btn ghost" id="reset">Restaurar código inicial</button>
         ${S.admin ? '<button class="btn ghost adm" id="sol">Ver solución (administrador)</button>' : ''}
       </div>
@@ -496,7 +692,15 @@ function rCode(card, q, ans, a, changed) {
     if (/^[)\]}]$/.test(e.key) && v[s0] === e.key && s0 === s1) { e.preventDefault(); ta.selectionStart = ta.selectionEnd = s0 + 1; }
   };
   if (multi) $$('.ed-tab', card).forEach(b => b.onclick = () => openFile(+b.dataset.f));
-  $('#hint', card).onclick = () => { const h = $('#hintbox', card); h.hidden = !h.hidden; };
+  const HINT_AFTER = 2;
+  const drawHint = () => {
+    const b = $('#hint', card), left = HINT_AFTER - (ans.fails || 0);
+    const open = S.admin || left <= 0 || ans.ok;
+    b.disabled = !open;
+    b.textContent = open ? ($('#hintbox', card).hidden ? 'Ver pista' : 'Ocultar pista') : `Pista disponible tras ${left} ${left === 1 ? 'intento fallido más' : 'intentos fallidos'}`;
+  };
+  $('#hint', card).onclick = () => { const h = $('#hintbox', card); h.hidden = !h.hidden; drawHint(); };
+  drawHint();
   $('#reset', card).onclick = e => {
     const b = e.currentTarget;
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Se borrará tu código. Confirmar'; return; }
@@ -594,7 +798,7 @@ function rCode(card, q, ans, a, changed) {
     if (busy) return; busy = true;
     if (exploring) setExplore(false);
     bexp.disabled = true; $('#brun', brw).disabled = true;
-    const btn = $('#run', card); btn.disabled = true; btn.textContent = 'Ejecutando…';
+    const btn = $('#run', card); btn.disabled = true; btn.classList.add('busy'); btn.innerHTML = '<span class="spin" aria-hidden="true"></span>Ejecutando…';
     olog.innerHTML = ''; ostat.textContent = ''; ostat.className = '';
     $$('#reqs li', card).forEach(li => li.className = '');
     let res;
@@ -618,9 +822,12 @@ function rCode(card, q, ans, a, changed) {
     box.insertAdjacentHTML('beforeend', allReq ? '<p class="rmsg ok">Todo en orden: el test pasa y cumple los requisitos.</p>'
       : passed ? '<p class="rmsg bad">El test pasa, pero no cumple todos los requisitos de la tarea.</p>'
       : '<p class="rmsg bad">Primero haz que el test pase. Lee el error en rojo: dice qué esperaba Playwright y qué encontró.</p>');
-    ans.done = true; ans.ok = ans.ok || allReq; ans.tries = (ans.tries || 0) + 1;
+    ans.done = true; ans.ok = ans.ok || allReq; ans.tries = (ans.tries || 0) + 1; ans.last = allReq;
+    if (!allReq) ans.fails = (ans.fails || 0) + 1;
+    const hadHint = !$('#hint', card).disabled; drawHint();
+    if (!hadHint && !$('#hint', card).disabled) toast('Se desbloqueó la pista de este ejercicio.');
     changed();
-    btn.disabled = false; btn.textContent = multi ? 'Ejecutar cucumber-js' : 'Ejecutar test'; busy = false; bexp.disabled = false; $('#brun', brw).disabled = false;
+    btn.disabled = false; btn.classList.remove('busy'); btn.textContent = multi ? 'Ejecutar cucumber-js' : 'Ejecutar test'; busy = false; bexp.disabled = false; $('#brun', brw).disabled = false;
   }
   $('#run', card).onclick = run;
 }
@@ -648,6 +855,7 @@ function showResult(id, fresh) {
       <p>${ok ? (nx ? 'Tu progreso quedó guardado en este navegador.' : 'Terminaste el curso completo. Ahora practica automatizando un caso real de tu trabajo.') : `Para aprobar necesitas todos los tests funcionando y ${r.need} de ${r.thN} en teoría: ${why.join(' y ')}. Repasa las lecciones; el próximo intento traerá otras preguntas de teoría y tus tests quedan guardados, aunque hay que volver a ejecutarlos.`}</p>
       <div class="ract">
         ${ok && nx ? `<a class="btn" href="#seccion-${nx.id}">Ir a la sección ${nx.id}</a>` : ''}
+        ${ok && SECTIONS.every(x => S.passed[x.id]) ? '<a class="btn" href="#certificado">Descargar tu certificado</a>' : ''}
         ${!ok ? `<a class="btn ghost" href="#seccion-${id}">Repasar lecciones</a>` : ''}
         <button class="btn ${ok ? 'ghost' : ''}" id="retry">Repetir evaluación</button>
       </div>
@@ -701,7 +909,7 @@ const SUN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke=
 const MOON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
 function paintMode() {
   const light = document.documentElement.dataset.mode === 'light';
-  $('#modeBtn').innerHTML = light ? MOON + 'Modo oscuro' : SUN + 'Modo claro';
+  $('#modeBtn').innerHTML = light ? MOON + '<span class="ml">Modo oscuro</span>' : SUN + '<span class="ml">Modo claro</span>';
   $('#modeBtn').setAttribute('aria-label', light ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro');
 }
 $('#modeBtn').onclick = () => {

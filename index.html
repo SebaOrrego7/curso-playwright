@@ -47,6 +47,78 @@
 .tteam td.ok{color:var(--ok)}.tteam td.try{color:var(--mut)}
 .tteam td.when{text-align:left;font-weight:400;color:var(--mut);white-space:nowrap}
 .tteam tbody th small{display:block;color:var(--dim);font-weight:400;font-size:13px}
+.tteam .linkbtn{font-size:13px;white-space:nowrap}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.team-act{display:flex;gap:10px;margin:18px 0 10px}
+.tabs a.adm-tab{color:var(--acct)}
+.tabs a.adm-tab::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--acct);margin-right:8px;vertical-align:middle}
+.clase h2{margin:30px 0 12px;font-size:21px}
+.cl-q{margin:0;padding-left:22px;display:grid;gap:12px;max-width:78ch}
+.cl-q li::marker{color:var(--acct);font-weight:700}
+.cl-q p{margin:0 0 4px;font-weight:600}
+.clase details summary{cursor:pointer;color:var(--acct);font-size:14px;font-weight:600;width:max-content}
+.clase details p{font-weight:400;color:var(--mut);margin:6px 0 0}
+.cl-ex{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.cl-card{padding:18px 20px;border:1px solid var(--line);border-radius:var(--r);background:var(--sea2);display:flex;flex-direction:column;gap:6px}
+.cl-card h3{margin:0;font-size:17px}.cl-card p{margin:0 0 6px;color:var(--mut)}
+.cl-card .btn{align-self:flex-start;margin-top:auto}
+.cl-card pre{margin:8px 0 0;max-height:360px;overflow:auto}
+#clLab{scroll-margin-top:80px}
+.team-h2{margin:36px 0 10px;font-size:20px}
+.thard td{vertical-align:top}.thard td:first-child{max-width:520px}.thard td small{display:block;color:var(--dim);font-size:12px}
+.thard td:not(:first-child){text-align:center;white-space:nowrap}
+.btn[disabled]#hint{opacity:.6;cursor:not-allowed}
+.certbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0 6px}
+.certbar label{font-weight:600}
+.certbar input{flex:1;min-width:220px;font:inherit;padding:10px 12px;border-radius:var(--r);border:1px solid var(--line);background:var(--sea2);color:var(--ink)}
+.cert{position:relative;margin:22px 0;padding:56px 64px 40px;border-radius:14px;background:#fff;color:#1a1225;
+  border:1px solid #e6def2;box-shadow:inset 0 0 0 10px #fff,inset 0 0 0 11px #d9cdea;aspect-ratio:1.414/1;display:flex;flex-direction:column;overflow:hidden}
+.cert::before{content:"";position:absolute;inset:0 0 auto;height:8px;background:linear-gradient(90deg,#5ef2c6,#6aa8ff,#b48cff)}
+.cert-top{display:flex;align-items:center;gap:10px;font-weight:700;color:#3b2a58}
+.cert-mark{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#5ef2c6,#b48cff);color:#1a1225;font-size:15px}
+.cert-k{margin:34px 0 4px;color:#6b5a88;font-size:15px;letter-spacing:.02em}
+.cert-name{margin:0;font-size:clamp(30px,4.6vw,50px);line-height:1.08;color:#1a1225;font-weight:800;letter-spacing:-.01em}
+.cert-txt{max-width:60ch;margin:14px 0 18px;color:#3b2f4d;line-height:1.55}
+.cert-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:6px 28px;font-size:14px;color:#3b2f4d}
+.cert-list li{display:flex;justify-content:space-between;gap:12px;border-bottom:1px dashed #d9cdea;padding:4px 0}
+.cert-list b{color:#0e8f61}
+.cert-foot{margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;gap:20px;padding-top:22px;font-size:15px}
+.cert-foot small{display:block;color:#7c6d98;font-size:12px;margin-top:2px}
+.cert-line{display:block;width:200px;border-top:1px solid #1a1225;margin-bottom:6px}
+.cert-foot div:last-child{text-align:right}
+.cert .cert-by{margin:14px 0 0;text-align:center;color:#9b8cba;font-size:12px}
+.cert-by{text-align:center;color:var(--dim);font-size:12px;margin-top:20px}
+.ref-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.ref-grid{columns:2 380px;column-gap:18px;margin-top:18px}
+.ref-box{break-inside:avoid;margin:0 0 18px;padding:16px 18px;border:1px solid var(--line);border-radius:var(--r);background:var(--sea2)}
+.ref-box h2{margin:0 0 10px;font-size:17px}
+.ref-box dl{margin:0;display:grid;grid-template-columns:auto;gap:2px}
+.ref-box dt{margin-top:8px}.ref-box dt code{font-family:var(--mono);font-size:12.5px;color:var(--codei);background:var(--code);padding:2px 6px;border-radius:6px;white-space:pre-wrap;word-break:break-word}
+.ref-box dd{margin:2px 0 0;color:var(--mut);font-size:14px}
+@media (max-width:700px){.cert{padding:34px 24px 26px;aspect-ratio:auto}.cert-list{grid-template-columns:1fr}}
+@media print{
+  @page{margin:12mm}
+  @page cert{size:A4 landscape;margin:12mm}
+  @page ref{size:A4 landscape;margin:9mm}
+  html,body{background:#fff!important;color:#1a1225!important}
+  .top,.foot,.noprint,.toast,#toast,.bg,.aurora{display:none!important}
+  main,.page{padding:0!important;margin:0!important;max-width:none!important;animation:none!important}
+  .cert{page:cert;margin:0;aspect-ratio:auto;height:176mm;box-sizing:border-box;box-shadow:inset 0 0 0 10px #fff,inset 0 0 0 11px #d9cdea;border:none;-webkit-print-color-adjust:exact;print-color-adjust:exact;break-inside:avoid}
+  .ref{page:ref}
+  .ref-head .btn{display:none}
+  .ref .lead{font-size:12px;margin:2px 0 0}
+  .ref-box dl{grid-template-columns:1fr;row-gap:1px}
+  .ref-box dt{margin:3px 0 0;line-height:1.25}.ref-box dd{margin:0}
+  .ref h1{font-size:18px;color:#1a1225;margin:0}
+  .ref .cert-by{margin-top:4px;font-size:9px}.ref .lead{color:#3b2f4d}
+  .ref-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;columns:auto;margin-top:8px;align-items:start}
+  .ref-box{margin:0!important}
+  .ref-box{background:#fff;border-color:#d9cdea;padding:7px 9px;margin-bottom:7px;border-radius:6px}
+  .ref-box h2{color:#1a1225;font-size:12px;margin-bottom:5px}
+  .ref-box dt code{background:#f2edf9;color:#3a1f66;font-size:8.6px;padding:1px 4px}
+  .ref-box dd{color:#3b2f4d;font-size:9px;line-height:1.3}
+  .cert-by{color:#7c6d98}
+}
 .modebtn svg{flex:none}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:72px}
@@ -343,6 +415,13 @@ body.b-open{overflow:hidden}
 
 /* pie y diálogo */
 .foot{border-top:1px solid var(--line);color:var(--dim);font-size:14px}
+.foot-links{display:flex;gap:6px 18px;flex-wrap:wrap;align-items:center}
+.foot-links .linkbtn{display:inline-flex;align-items:center;padding:0}
+.spin{display:inline-block;width:1em;height:1em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite;vertical-align:-.15em;margin-right:8px;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.btn.busy{cursor:progress}.btn .spin{margin-right:0}
+.lead.loading{display:flex;align-items:center}
+.tp-s{display:none}
 .foot-in{max-width:1240px;margin:auto;padding:18px 20px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center}
 .copy{margin:0;padding:14px 20px 22px;text-align:center;font-size:12.5px;color:var(--dim);border-top:1px solid var(--line);letter-spacing:.01em}
 .linkbtn{background:none;border:0;color:var(--mut);text-decoration:underline;cursor:pointer;font-size:14px;min-height:44px}
@@ -429,6 +508,30 @@ dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8p
   .cmds td:first-child{white-space:normal}
   .ed-body{height:340px}
   #topProg .bar{display:none}
+  .top-in{padding:8px 14px;gap:6px 10px}
+  .brand{font-size:15px;gap:7px;letter-spacing:-.01em}.brand svg{width:22px;height:22px}
+  #adminBadge{font-size:0;padding:0;width:9px;height:9px;border-radius:50%}
+  .lab-act #sol{grid-column:1/-1}
+  .badge{font-size:11px;padding:2px 8px}
+  .tp-l,.modebtn .ml{display:none}
+  .tp-s{display:inline;font-weight:700;color:var(--ink);font-size:13px;padding:3px 9px;border:1px solid var(--line);border-radius:99px}
+  .modebtn{min-height:36px;min-width:36px;justify-content:center}
+  .gbtn{padding:5px 11px;font-size:13px;min-height:36px}
+  .who img{width:24px;height:24px}
+  .shead h1{font-size:28px}
+  .tabs{overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:0 14px}
+  .tabs::-webkit-scrollbar{display:none}
+  .tabs a{padding:10px 12px;white-space:nowrap;flex:none}
+  .lab-act{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .lab-act .btn{padding-left:10px;padding-right:10px;font-size:14px;justify-content:center;text-align:center}
+  .lab-act #run{grid-column:1/-1}
+  .steps-log{max-height:320px;font-size:12.5px}
+  .qdots button{width:38px;height:38px}
+  .qnav .btn{flex:1}
+  .qnav{gap:10px}
+  .cl-ex{grid-template-columns:1fr}
+  .team-act .btn{width:100%}
+  .foot-in{flex-direction:column;align-items:flex-start}
 }
 @media (prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}.rrow{opacity:1}}
 </style>
@@ -444,7 +547,7 @@ dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8p
   <button class="modebtn" id="modeBtn" type="button"></button>
 </div></header>
 <main id="main"></main>
-<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><button class="linkbtn" id="admOpen">Acceso administrador</button></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :)</p></footer>
+<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :)</p></footer>
 <dialog id="adm" aria-labelledby="admT">
   <div id="admIn">
     <h2 id="admT">Acceso administrador</h2>
@@ -1578,7 +1681,7 @@ await page.getByRole('button', { name: 'Ingresar' }).click();</code></pre>
         'El test falló antes de abrir el navegador.',
         'Solo se abre la ventana si el test usa page.goto() con una URL completa.'
       ],
-      a: 0,
+      h: 'jfipf7:1:1828jnri3l4',
       why: 'Playwright corre headless por defecto porque es más rápido y es como corre en CI. Para ver el navegador usa <code>--headed</code> o, mejor para aprender, <code>--ui</code>.'
     },
     {
@@ -1602,7 +1705,7 @@ test('ver inventario', [[async]] ({ [[page]] }) => {
         "  await expect(page.getByTestId('cart-count')).toHaveText('1');",
         "});"
       ],
-      a: [2],
+      h: '1ip97o:1:qfnbhz7fq1',
       why: 'Al clic le falta <code>await</code>. La acción se lanza pero el test no espera a que termine; según la velocidad de la máquina, la aserción corre antes o después del clic.'
     },
     {
@@ -1631,7 +1734,7 @@ test('ver inventario', [[async]] ({ [[page]] }) => {
         'El reporte HTML se puede abrir con npx playwright show-report.',
         'El nombre del test es solo para el programador; no aparece en ningún reporte.'
       ],
-      a: [0, 1, 3],
+      h: '17sz5r:3:12r0wv3j6o4',
       why: 'El aislamiento es la base: cada test parte limpio, por eso no deben depender entre sí. El nombre del test sí aparece en el reporte, así que escríbelo como un caso de prueba.'
     },
     {
@@ -1643,7 +1746,7 @@ test('ver inventario', [[async]] ({ [[page]] }) => {
         'Playwright agrega aserciones automáticas por cada clic.',
         'No se ejecuta: codegen genera código que solo funciona dentro del inspector.'
       ],
-      a: 0,
+      h: 'zbr3ed:1:sfcacu6pre',
       why: 'Sin aserciones el test solo comprueba que pudo hacer clic y escribir. Es como ejecutar un caso manual sin mirar el resultado esperado.'
     },
     {
@@ -1799,7 +1902,7 @@ await mochila.getByRole('button', { name: 'Agregar al carro' }).click();</code><
         "page.locator('.footer-actions > .btn-x9f3')",
         "page.locator('button').nth(0)"
       ],
-      a: 0,
+      h: '29uxm1:1:23igrts9zna',
       why: 'Los ids tipo <code>ctl00_btn4</code> y clases como <code>btn-x9f3</code> suelen ser generados y cambian entre versiones. El rol y el texto visible son lo que el usuario ve.'
     },
     {
@@ -1812,7 +1915,7 @@ await mochila.getByRole('button', { name: 'Agregar al carro' }).click();</code><
         'No encuentra nada, porque «guardar» está en minúscula.',
         'Hace clic en el primero que aparece en la página.'
       ],
-      a: 0,
+      h: '7t6nl5:1:gwqgcu7qhn',
       why: 'Sin <code>exact: true</code>, <code>name</code> busca contenido parcial e ignora mayúsculas. Ambos botones coinciden y Playwright se niega a adivinar.'
     },
     {
@@ -1836,7 +1939,7 @@ await mochila.getByRole('button', { name: 'Agregar al carro' }).click();</code><
         "page.getByLabel('Correo electrónico', { exact: true })",
         "page.getByTestId('cart-count')"
       ],
-      a: [0, 1, 3],
+      h: 'q8dnkh:3:ading1vtiv',
       why: 'Clases generadas, XPath absolutos y posiciones (<code>nth</code>) dependen de la estructura y el orden. El rol, la etiqueta y el test id dependen de lo que el usuario ve o de un contrato explícito con desarrollo.'
     },
     {
@@ -1848,7 +1951,7 @@ await mochila.getByRole('button', { name: 'Agregar al carro' }).click();</code><
         "page.getByText('Contraseña')",
         "page.getByRole('password')"
       ],
-      a: 0,
+      h: '2ds8z7:1:20rbc2otsum',
       why: 'Los campos <code>type="password"</code> no tienen rol <code>textbox</code> (por seguridad). <code>getByText</code> encontraría la etiqueta, no el campo, y fill() fallaría.'
     },
     {
@@ -2008,7 +2111,7 @@ await expect(teclados.first()).toContainText('Teclado mecánico');</code></pre>
         'Pasa, porque el await hace que espere a que la página termine de cargar.',
         'Falla por modo estricto.'
       ],
-      a: 0,
+      h: '29bh81:1:21ms5vqr2k9',
       why: 'El <code>await</code> solo espera a que isVisible() responda, y responde «false» de inmediato. La versión correcta es <code>await expect(page.getByText(\'Pago aprobado\')).toBeVisible()</code>.'
     },
     {
@@ -2022,7 +2125,7 @@ await expect(teclados.first()).toContainText('Teclado mecánico');</code></pre>
         "await expect(page.getByRole('row')).toHaveCount(3)",
         "await expect(page.getByLabel('Acepto')).toBeChecked()"
       ],
-      a: [0, 2, 4, 5],
+      h: 'ci3pf8:4:1mr8cc3nht2',
       why: 'Las aserciones web-first reciben un localizador o <code>page</code>. Las que reciben un valor ya calculado (<code>count()</code>, un string) comparan una sola vez.'
     },
     {
@@ -2037,7 +2140,7 @@ await expect(teclados.first()).toContainText('Teclado mecánico');</code></pre>
         "  await page.getByRole('button', { name: 'Guardar' }).click();",
         "});"
       ],
-      a: [3],
+      h: '1d3v3r:1:y79lqsadhj',
       why: '«País» es una lista desplegable (<code>&lt;select&gt;</code>). <code>fill()</code> solo funciona con campos de texto; para listas se usa <code>selectOption(\'Chile\')</code>.'
     },
     {
@@ -2065,7 +2168,7 @@ await expect(page.getByRole('status')).[[not]].toBeVisible();`,
         'Rompe el modo estricto.',
         'Ninguno: es la forma recomendada de esperar respuestas del servidor.'
       ],
-      a: 0,
+      h: 'e0u7ln:1:1y80lcrs9sm',
       why: 'Una pausa fija siempre cuesta lo mismo y no sabe cuándo la app está lista. Las aserciones web-first esperan lo justo.'
     },
     {
@@ -2246,7 +2349,7 @@ await login.iniciarSesion('standard_user', 'secret123');</code></pre>
       type: 'mc',
       q: 'La configuración tiene <code>baseURL: \'https://qa.tienda.cl/app\'</code> (sin barra final). ¿A qué URL va <code>page.goto(\'/carro\')</code>?',
       opts: ['https://qa.tienda.cl/carro', 'https://qa.tienda.cl/app/carro', 'https://qa.tienda.cl/app//carro', 'Da error: con baseURL no se pueden usar rutas que empiezan con /'],
-      a: 0,
+      h: '2fwis9:1:qvtur15mv8',
       why: 'Playwright combina las URLs como lo hace el navegador: una ruta que empieza con <code>/</code> reemplaza todo el path. Para quedarte dentro de <code>/app</code>, usa baseURL con barra final (<code>.../app/</code>) y rutas sin barra inicial (<code>\'carro\'</code>).'
     },
     {
@@ -2279,7 +2382,7 @@ test('agregar mochila', async ({ page }) => {
       type: 'mc',
       q: 'Con <code>retries: 2</code> en CI, un test falla en el primer intento y pasa en el segundo. ¿Qué muestra el reporte?',
       opts: ['Lo marca como «flaky»: pasó, pero no de forma consistente.', 'Lo marca como aprobado, sin diferencia con los demás.', 'Lo marca como fallido, porque falló una vez.', 'Lo marca como omitido.'],
-      a: 0,
+      h: '24ws2h:1:1olk9ooqfiz',
       why: 'Los reintentos no esconden el problema: Playwright reporta el test como flaky para que lo investigues. Con <code>trace: \'on-first-retry\'</code> tendrás la traza del intento.'
     },
     {
@@ -2292,7 +2395,7 @@ test('agregar mochila', async ({ page }) => {
         'Forzar que los tests corran siempre en el mismo orden con workers: 1 para que no se pisen.',
         'Limpiar en afterEach los datos que el test creó.'
       ],
-      a: [0, 2, 4],
+      h: '9lp3ht:3:28dlt1tw9cf',
       why: 'Depender del test anterior o forzar un orden fijo oculta dependencias: el día que un test falle o corra solo, el resto cae en cadena.'
     },
     {
@@ -2317,7 +2420,7 @@ test('agregar mochila', async ({ page }) => {
       type: 'mc',
       q: 'Un test pasa en tu computador pero falla en CI con «Timeout 5000ms exceeded». ¿Cuál es el mejor primer paso?',
       opts: ['Abrir la traza del intento fallido en el Trace Viewer para ver qué mostraba la página en ese paso.', 'Subir el timeout global a 60 segundos.', 'Agregar waitForTimeout(3000) antes del paso que falla.', 'Marcarlo con test.skip hasta que se arregle solo.'],
-      a: 0,
+      h: '1tivm7:1:7b5wmzai4u',
       why: 'La traza muestra capturas, DOM, red y consola de ese momento exacto. Subir tiempos o agregar pausas tapa el síntoma sin saber la causa.'
     },
     {
@@ -2479,7 +2582,7 @@ Este es el HTML del formulario: (pega aquí el fragmento)</code></pre>
       type: 'mc',
       q: 'Un test generado por el agente generator falla porque el botón cambió de «Comprar» a «Pagar ahora». ¿Qué agente está pensado para resolverlo?',
       opts: ['Healer', 'Planner', 'Generator, volviendo a generar toda la suite', 'Ninguno: los agentes solo crean tests nuevos'],
-      a: 0,
+      h: 'vj8key:1:8u7dq2z017',
       why: 'El healer ejecuta el test fallido, inspecciona la pantalla, busca el elemento equivalente y propone el parche. Aun así, revisa su cambio: si la funcionalidad está realmente rota, el arreglo correcto es reportar el bug.'
     },
     {
@@ -2491,7 +2594,7 @@ Este es el HTML del formulario: (pega aquí el fragmento)</code></pre>
         'Porque el snapshot incluye el código fuente del backend.',
         'Porque así la IA puede usar selectores CSS más precisos.'
       ],
-      a: 0,
+      h: 'uoqpd4:1:2f84tceczj7',
       why: 'El árbol de accesibilidad describe la página como la percibe un usuario: botones, campos, enlaces con sus nombres. Es preciso, liviano y se traduce directo a localizadores robustos.'
     },
     {
@@ -2508,7 +2611,7 @@ Este es el HTML del formulario: (pega aquí el fragmento)</code></pre>
         "  await page.getByRole('link', { name: 'Volver' }).click();",
         "});"
       ],
-      a: [2, 3, 4, 5],
+      h: '27uk2l:4:zlz9hcnbv9',
       why: 'Línea 3: un correo con aspecto de persona real (usa datos ficticios del equipo). Línea 4: CSS frágil con clase generada y posición. Línea 5: pausa fija. Línea 6: falta <code>await</code>, así que la aserción nunca se espera y el test «pasa» aunque no aparezca el mensaje. La URL completa (línea 2) no es ideal con baseURL, pero funciona.'
     },
     {
@@ -2535,7 +2638,7 @@ Este es el HTML del formulario: (pega aquí el fragmento)</code></pre>
         'El token de la API de producción',
         'Las reglas de estilo del equipo (getByRole, sin waitForTimeout)'
       ],
-      a: [0, 2, 4],
+      h: 'ahnupp:3:26x8iy3ea9e',
       why: 'Credenciales, tokens y datos personales nunca se pegan en un asistente. El HTML, los pasos y las reglas del equipo son justo lo que la IA necesita.'
     },
     {
@@ -2598,7 +2701,7 @@ add(1, [
       'npx playwright show-report login.spec.ts',
       'npx playwright test --headed --all'
     ],
-    a: 0,
+    h: '1shsob:1:yylvplkez2',
     why: 'El nombre del archivo filtra qué tests se ejecutan y <code>--ui</code> abre el modo UI, donde ves cada paso con su captura y su DOM. Codegen graba tests nuevos y show-report abre el reporte de la última ejecución.'
   },
   {
@@ -2612,7 +2715,7 @@ add(1, [
       "  await expect(page.getByRole('heading', { name: 'Inventario' })).toBeVisible();",
       "});"
     ],
-    a: [2],
+    h: 'rtnkmb:1:1klgmh88y20',
     why: 'La función del test no es <code>async</code>, y <code>await</code> solo se puede usar dentro de una función async. El error aparece en la línea 4, pero el arreglo va en la línea 3: <code>async ({ page }) =&gt;</code>.'
   },
   {
@@ -2642,7 +2745,7 @@ npx playwright test [[--ui]]`,
       "await page.goto('/login');",
       "await expect(page.getByTestId('cart-count')).toHaveText('2');"
     ],
-    a: [1, 3, 5],
+    h: '90sfh5:3:scachwh9pf',
     why: 'Las aserciones empiezan con <code>expect(...)</code>: son el resultado esperado de tu caso. <code>goto</code>, <code>fill</code> y <code>click</code> son acciones, los pasos del caso.'
   }
 ], []);
@@ -2658,7 +2761,7 @@ add(2, [
       'Porque getByText es más lento que getByRole.',
       'Da lo mismo: ambos encuentran solo elementos clicables.'
     ],
-    a: 0,
+    h: '1djsle:1:6akxabam8f',
     why: '<code>getByText</code> busca por texto sin importar qué tipo de elemento es. <code>getByRole</code> además exige que sea un botón, que es lo que tu caso de prueba realmente dice.'
   },
   {
@@ -2671,7 +2774,7 @@ add(2, [
       'Los tres, porque name siempre busca contenido parcial.',
       'Ninguno: name no acepta expresiones regulares.'
     ],
-    a: 0,
+    h: 'hjlxi3:1:1zinhohwi22',
     why: 'Con una expresión regular tú controlas la coincidencia: <code>^</code> y <code>$</code> obligan a que sea el texto completo y la <code>i</code> ignora mayúsculas. «Guardar borrador» queda fuera.'
   },
   {
@@ -2705,7 +2808,7 @@ page.getByRole('[[link]]', { name: 'Carro' });`,
       'Las tres, porque todas contienen «bart».',
       'Ninguna: has no se puede combinar con exact.'
     ],
-    a: 0,
+    h: '2pgxcd:1:1vijdwt9kqe',
     why: '<code>has</code> conserva las filas que contienen otro elemento. Como esa celda se busca con <code>exact: true</code>, solo cuenta la que dice exactamente «Bart». Con <code>hasText: \'Bart\'</code> habrías obtenido las tres filas.'
   }
 ], [
@@ -2759,7 +2862,7 @@ await page.getByLabel('Recibir novedades').click();`,
       'Ambas la dejan marcada.',
       'A falla porque la casilla ya estaba marcada; B la deja marcada.'
     ],
-    a: 0,
+    h: '24pms9:1:1j0b11pn2fm',
     why: '<code>check()</code> garantiza el estado final: si ya estaba marcada no hace nada. <code>click()</code> solo hace clic, así que alterna el estado. Por eso para casillas se prefiere check() o uncheck().'
   },
   {
@@ -2771,7 +2874,7 @@ await page.getByLabel('Recibir novedades').click();`,
       "await expect(orden).toHaveValue('48213')",
       "await expect(orden).toHaveText('n° de orden: 48213')"
     ],
-    a: 0,
+    h: '2g3z16:1:1mtsb5mv5yx',
     why: '<code>toHaveText</code> con un string compara el texto completo y distingue mayúsculas. <code>toContainText</code> acepta una parte. <code>toHaveValue</code> es para campos de formulario, no para textos.'
   },
   {
@@ -2786,7 +2889,7 @@ await expect.soft(page.getByTestId('pais')).toHaveText('Estados Unidos');`,
       'El test pasa, porque los fallos soft son solo advertencias.',
       'El test se reintenta automáticamente.'
     ],
-    a: 0,
+    h: '2fa7fg:1:ohi6j5eh41',
     why: 'Una aserción soft registra el fallo y deja que el test continúe, así ves todos los problemas de una pantalla en una sola ejecución. Pero el test igual termina como fallido.'
   },
   {
@@ -2798,7 +2901,7 @@ await expect.soft(page.getByTestId('pais')).toHaveText('Estados Unidos');`,
       "expect(await page.getByText('Reporte listo').isVisible({ timeout: 10000 })).toBe(true);",
       "Subir el timeout de expect a 60 segundos en la configuración para toda la suite."
     ],
-    a: 0,
+    h: 'j4anvc:1:1w1b0kuxob',
     why: 'Las aserciones aceptan <code>{ timeout }</code> para un caso puntual. Esperan como máximo 10 s pero continúan apenas aparece el texto. Subir el timeout de toda la suite haría que cada falla real tarde un minuto en reportarse.'
   }
 ], [
@@ -2846,7 +2949,7 @@ add(4, [
     type: 'mc',
     q: 'Un <code>test.describe</code> tiene un <code>beforeEach</code> que inicia sesión y 3 tests. Si ejecutas el archivo completo, ¿cuántas veces se inicia sesión?',
     opts: ['3 veces, una antes de cada test.', '1 vez, antes del primer test.', '4 veces: una por el describe y una por cada test.', 'Depende del orden en que estén escritos los tests.'],
-    a: 0,
+    h: '1scajh:1:1gknfwhzvtr',
     why: '<code>beforeEach</code> corre antes de cada test, y cada test tiene su propia página limpia. Por eso la precondición se repite.'
   },
   {
@@ -2858,7 +2961,7 @@ add(4, [
       'Hace que el método sea sincrónico.',
       'Ninguno: es la práctica recomendada.'
     ],
-    a: 0,
+    h: '34uq2k:1:277pczfol2n',
     why: 'El Page Object describe qué se puede hacer en la pantalla y el test decide qué resultado espera. Así el mismo <code>iniciarSesion()</code> sirve para el caso válido y para el caso con contraseña incorrecta.'
   },
   {
@@ -2887,7 +2990,7 @@ add(4, [
       'En un comentario al inicio del archivo de test.',
       'En el nombre del test, para que aparezca en el reporte.'
     ],
-    a: 0,
+    h: '79j966:1:qcvfu1pgu',
     why: 'Lo que está en el código termina en el repositorio, en los reportes y a veces en un prompt de IA. Las credenciales se leen del entorno.'
   }
 ], [
@@ -2949,7 +3052,7 @@ add(5, [
       'No necesita un plan: adivina qué probar.',
       'Genera tests en cualquier herramienta, no solo en Playwright.'
     ],
-    a: 0,
+    h: '28l4gr:1:16ya3263bky',
     why: 'Un chat sin acceso a la app inventa localizadores que suenan bien. El generator verifica en vivo cada selector y cada aserción mientras escribe el test.'
   },
   {
@@ -2961,7 +3064,7 @@ add(5, [
       'Borro el test para que la suite quede en verde.',
       'Le pido al healer que lo intente hasta que pase.'
     ],
-    a: 0,
+    h: 'ct2eg8:1:1mtm6lfjap9',
     why: 'Un test que falla porque la app tiene un bug está haciendo su trabajo. Tu criterio de QA decide si es un bug o un test desactualizado.'
   },
   {
@@ -2975,7 +3078,7 @@ add(5, [
       'Que ya tienes baseURL configurada y debe usar rutas relativas.',
       'Escribir el prompt en mayúsculas para que lo tome en serio.'
     ],
-    a: [0, 1, 2, 4],
+    h: 'iwg7a5:4:c2dthhwwsv',
     why: 'La IA necesita contexto concreto: qué probar, cómo es la pantalla y qué reglas seguir. Pedir que «lo haga bien» o escribir en mayúsculas no le da ninguna información.'
   },
   {
@@ -3000,7 +3103,7 @@ add(5, [
       "  await expect(page).toHaveURL(/inventario/);",
       "});"
     ],
-    a: [3, 7, 14],
+    h: '1pw7sa:3:2azw47bzi56',
     why: 'Línea 4: <code>getByText</code> puede coincidir con otros textos «Ingresar»; para un botón usa <code>getByRole(\'button\', ...)</code>. Línea 8: una contraseña escrita en el código (y el método no permite probar otra). Línea 15: falta <code>await</code>, así que el test no espera a que termine el login.'
   },
   {
@@ -3012,7 +3115,7 @@ add(5, [
       'Subirlo a 120 segundos para tener margen.',
       'Agregar waitForTimeout(60000) solo en ese test.'
     ],
-    a: 0,
+    h: '12qzd4:1:1h957oioh6r',
     why: 'La mayoría de los timeouts son localizadores que no encuentran nada. Subir el tiempo no lo arregla: solo hace que el test tarde un minuto en fallar.'
   }
 ], [
@@ -3897,7 +4000,7 @@ When('agrego {string} al carro', async ({ page }, producto) => {
         'Porque Cucumber solo acepta funciones con nombre.',
         'Es solo una convención de estilo; las dos funcionan igual.'
       ],
-      a: 0,
+      h: '2fvutv:1:dhluocjlmc',
       why: 'Cucumber llama a cada step con el World como <code>this</code>. Una función flecha ignora ese <code>this</code>, y el primer <code>this.page</code> o <code>this.login</code> falla con «Cannot read properties of undefined».'
     },
     {
@@ -3909,7 +4012,7 @@ When('agrego {string} al carro', async ({ page }, producto) => {
         'Al World le falta la propiedad <code>page</code>.',
         'La aserción del paso devolvió <code>undefined</code>.'
       ],
-      a: 0,
+      h: '1q9xvb:1:1ej9zx3udao',
       why: 'Undefined es un problema de texto, no de la página: la frase del feature no coincide con ninguna expresión registrada. Basta una palabra distinta, como «carrito» en vez de «carro», o quitar las comillas a un <code>{string}</code>.'
     },
     {
@@ -3952,7 +4055,7 @@ When('agrego {string} al carro', async ({ page }, producto) => {
         '<code>When agrego "Mochila urbana" al carrito</code>',
         '<code>Given agrego "Botella térmica" al carro</code>'
       ],
-      a: [0, 1, 4],
+      h: 'ndjhbu:3:17gvqi6ccuw',
       why: 'La palabra clave (Given, When, And) no importa para la coincidencia: solo el texto. <code>{string}</code> exige comillas, y «carrito» no es «carro».'
     },
     {
@@ -3971,7 +4074,7 @@ When('agrego {string} al carro', async ({ page }, producto) => {
         "  expect(this.carro.total).toHaveText(texto);",
         "});"
       ],
-      a: [3, 8],
+      h: 'wq48gx:2:l9hfygonsz',
       why: 'La línea 4 usa una función flecha, así que <code>this</code> no es el World. La línea 9 no tiene <code>await</code>: el step termina antes de que la aserción se cumpla y el error aparece en otro lado o nunca.'
     },
     {
@@ -3984,7 +4087,7 @@ When('agrego {string} al carro', async ({ page }, producto) => {
         '<code>chromium.launch()</code> va dentro de cada step que necesita el navegador.',
         '<code>expect(this.total).toHaveText(\'Total: $74.980\')</code> va dentro de <code>CarroPage</code>.'
       ],
-      a: [0, 1, 2],
+      h: 'jm8otq:3:2e37t3m2unl',
       why: 'El feature describe, el step ejecuta y verifica, la page sabe localizar y actuar. El navegador se abre una vez por escenario en el hook <code>Before</code>, y las pages no tienen <code>expect</code>.'
     },
     {
@@ -3996,7 +4099,7 @@ When('agrego {string} al carro', async ({ page }, producto) => {
         'Background corre una vez por archivo; Before una vez por escenario.',
         'Before solo corre si el escenario tiene la etiqueta @before.'
       ],
-      a: 0,
+      h: '1r56gw:1:17ay44a0su3',
       why: 'Los dos corren antes de cada escenario. La diferencia es para quién: «Given que inicié sesión…» le importa a quien lee el caso; abrir Chromium y crear la página no.'
     },
     {
@@ -4008,7 +4111,7 @@ When('agrego {string} al carro', async ({ page }, producto) => {
         'En la page, que no recibe <code>page</code> en el constructor.',
         'En <code>cucumber.js</code>, que no apunta a la carpeta pages.'
       ],
-      a: 0,
+      h: '1wf4nv:1:ih7dcih5xk',
       why: 'La página se crea en <code>Before</code> con <code>this.page = await this.browser.newPage()</code>. Si falta esa línea, o se guarda en una variable local, ningún step tiene página.'
     },
     {
@@ -4020,7 +4123,7 @@ When('agrego {string} al carro', async ({ page }, producto) => {
         'Playwright Test con Page Objects, sin features.',
         'Un error: los steps nunca pueden recibir <code>{ page }</code>.'
       ],
-      a: 0,
+      h: '1sdduc:1:h67zjx7bp8',
       why: 'En playwright-bdd los steps reciben fixtures como <code>{ page }</code>, por eso ahí sí sirven las funciones flecha. En nuestra estructura la página llega por <code>this</code> desde el World.'
     },
     {
@@ -4032,7 +4135,7 @@ When('agrego {string} al carro', async ({ page }, producto) => {
         '«When ejecuto page.getByRole(\'button\').nth(1).click() / Then el test pasa»',
         '«When pruebo el carro / Then funciona»'
       ],
-      a: 0,
+      h: '23iy3m:1:1dltg2qq3hh',
       why: 'Un buen escenario describe la regla de negocio con datos concretos y un resultado verificable, sin detalles de la pantalla ni del código. El último es tan vago que no se puede verificar.'
     },
 
@@ -4293,6 +4396,117 @@ const CTX = {
 for (const s of SECTIONS) for (const q of s.quiz) if (q.type === 'code' && CTX[q.q]) q.ctx = CTX[q.q];
 }
 
+/* ===== Material para la clase en vivo (solo administrador) =====
+   Preguntas para conversar y ejercicios para resolver en conjunto. Son distintos a los de la evaluación. */
+const IMP = "import { test, expect } from '@playwright/test';\n\n";
+const CLASE = {
+  1: {
+    intro: 'Primera clase: que el equipo vea un test correr y entienda qué parte del trabajo manual reemplaza.',
+    preguntas: [
+      { q: '¿Qué caso de prueba manual de tu día a día automatizarías primero, y por qué ese?', g: 'Busca casos repetitivos, estables y de alto valor: login, flujo de compra, regresión de un bug que volvió. Evita lo que cambia cada semana o lo que solo se prueba una vez.' },
+      { q: 'Si un test automatizado pasa, ¿significa que la funcionalidad está bien?', g: 'Solo significa que lo que el test verifica está bien. Un test sin aserciones o con aserciones pobres pasa aunque la app esté rota. Por eso cada test termina verificando un resultado visible para el usuario.' },
+      { q: '¿Qué hace un QA manual que un test automatizado no puede hacer?', g: 'Explorar, notar cosas raras que nadie pidió revisar, juzgar usabilidad y diseño. La automatización cubre lo repetitivo para que el tiempo humano vaya a explorar.' },
+      { q: '¿Por qué Playwright espera solo y no usamos pausas de 3 segundos?', g: 'Las pausas fijas son lentas cuando la app es rápida y fallan cuando es lenta. Playwright espera a que el elemento esté listo (auto-wait) y las aserciones reintentan hasta el timeout.' },
+      { q: 'Lean juntos un error de timeout: ¿qué información nos da para arreglarlo?', g: 'Dice qué localizador esperaba, cuánto esperó y en qué línea. Casi siempre el texto o el rol no coinciden con la pantalla, o falta una acción previa.' }
+    ],
+    ejercicios: [
+      { t: 'Login exitoso, paso a paso', task: '<p>Escriban entre todos un test que inicie sesión con <b>standard_user</b> / <b>secret123</b> y verifique que llegamos al inventario. Pidan a alguien que dicte cada paso como si fuera un caso manual, y tradúzcanlo a código.</p>', app: 'tienda',
+        start: IMP + "test('login exitoso', async ({ page }) => {\n  await page.goto('/login');\n\n});",
+        sol: IMP + "test('login exitoso', async ({ page }) => {\n  await page.goto('/login');\n  await page.getByLabel('Usuario').fill('standard_user');\n  await page.getByLabel('Contraseña').fill('secret123');\n  await page.getByRole('button', { name: 'Ingresar' }).click();\n  await expect(page).toHaveURL(/inventario/);\n  await expect(page.getByRole('heading', { name: 'Inventario' })).toBeVisible();\n});" },
+      { t: 'El caso negativo', task: '<p>Ahora el caso que más bugs encuentra: dejar la contraseña vacía. ¿Qué mensaje debería aparecer? Escriban el test y después cambien el texto esperado a propósito para ver cómo falla.</p>', app: 'tienda',
+        start: IMP + "test('login sin contraseña', async ({ page }) => {\n  await page.goto('/login');\n\n});",
+        sol: IMP + "test('login sin contraseña', async ({ page }) => {\n  await page.goto('/login');\n  await page.getByLabel('Usuario').fill('standard_user');\n  await page.getByRole('button', { name: 'Ingresar' }).click();\n  await expect(page.getByRole('alert')).toHaveText('La contraseña es obligatoria');\n});" }
+    ]
+  },
+  2: {
+    intro: 'Clase de localizadores: usen el modo Explorar del navegador del laboratorio para que el equipo vea qué localizador sugiere cada elemento.',
+    preguntas: [
+      { q: 'Si desarrollo cambia el color o la clase CSS de un botón, ¿qué tests deberían romperse?', g: 'Ninguno, si usamos getByRole o getByLabel. Los tests que dependen de clases CSS se rompen con cambios que el usuario ni nota.' },
+      { q: '¿Por qué getByRole va primero en la lista de localizadores?', g: 'Porque busca como lo hace una persona (y un lector de pantalla): un botón que dice "Ingresar". Además, si falla, suele revelar un problema real de accesibilidad.' },
+      { q: '¿Cuándo vale la pena pedirle a desarrollo un data-testid?', g: 'Cuando no hay texto ni rol estable: un total que cambia, un ícono sin texto, una tabla dinámica. Se acuerda con el equipo y no cambia con el diseño.' },
+      { q: 'Playwright reclama "strict mode violation". ¿Es un problema del test o de la app?', g: 'Del test: el localizador encontró más de un elemento. Se arregla acotando (filter, un contenedor, exact), no con first(), que esconde el problema.' },
+      { q: 'Abran el inventario en modo Explorar: ¿qué localizador elegirían para el botón de la Mochila urbana y por qué no sirve el de la Botella?', g: 'Todos los botones dicen "Agregar al carro", así que hay que partir de la tarjeta: getByRole("listitem").filter({ hasText: "Mochila urbana" }).getByRole("button").' }
+    ],
+    ejercicios: [
+      { t: 'Leer una tabla', task: '<p>En <code>/productos</code> verifiquen que el <b>Monitor 24 pulgadas</b> tiene stock <b>3</b>, sin depender del orden de las filas. Discutan: ¿qué pasa si mañana agregan un producto arriba?</p>', app: 'buscador',
+        start: IMP + "test('stock del monitor', async ({ page }) => {\n  await page.goto('/productos');\n\n});",
+        sol: IMP + "test('stock del monitor', async ({ page }) => {\n  await page.goto('/productos');\n  const fila = page.getByRole('row').filter({ hasText: 'Monitor 24 pulgadas' });\n  await expect(fila.getByRole('cell').nth(2)).toHaveText('3');\n});" },
+      { t: 'Contar sin contar a mano', task: '<p>Verifiquen que el inventario muestra exactamente <b>4</b> productos y que la <b>Botella térmica</b> cuesta <b>$12.990</b>.</p>', app: 'tienda',
+        start: IMP + "test('inventario completo', async ({ page }) => {\n  await page.goto('/inventario');\n\n});",
+        sol: IMP + "test('inventario completo', async ({ page }) => {\n  await page.goto('/inventario');\n  await expect(page.getByRole('listitem')).toHaveCount(4);\n  const botella = page.getByRole('listitem').filter({ hasText: 'Botella térmica' });\n  await expect(botella).toContainText('$12.990');\n});" }
+    ]
+  },
+  3: {
+    intro: 'Clase de acciones y aserciones: el foco es que cada test termine verificando algo que vería el usuario.',
+    preguntas: [
+      { q: '¿Qué diferencia hay entre toHaveText y toContainText? Den un ejemplo donde elegir mal oculte un bug.', g: 'toHaveText exige el texto completo. Si el total muestra "Total: $0" y verificamos con toContainText("Total"), el test pasa aunque el monto esté mal.' },
+      { q: '¿Por qué olvidar un await es tan peligroso?', g: 'El test sigue sin esperar la acción y puede terminar en verde sin haber verificado nada. Es el error más común al empezar.' },
+      { q: 'La app muestra un spinner de 2 segundos. ¿Necesitamos esperar algo a mano?', g: 'No: la aserción del resultado espera sola. Si se quiere ser explícito, se verifica que el spinner desaparece con toBeHidden.' },
+      { q: 'En un caso manual, ¿cuántas verificaciones hacen al final? ¿Y en un test automatizado?', g: 'Las mismas que importan al negocio, ni más ni menos. Verificar todo vuelve frágil el test; verificar poco lo vuelve inútil.' },
+      { q: '¿Qué acciones de su app serían difíciles de automatizar (archivos, correos, captchas)?', g: 'Algunas se resuelven con Playwright (setInputFiles), otras se dejan fuera del test o se simulan con datos preparados. Captchas y doble factor se desactivan en ambientes de prueba.' }
+    ],
+    ejercicios: [
+      { t: 'La lista de tareas de Bart', task: '<p>Agreguen la tarea <b>Copiar 100 veces la plana</b>, verifiquen que hay <b>3 pendientes</b>, márquenla como completada y verifiquen que quedan <b>2</b>.</p>', app: 'tareas',
+        start: IMP + "test('agregar y completar tarea', async ({ page }) => {\n  await page.goto('/tareas');\n\n});",
+        sol: IMP + "test('agregar y completar tarea', async ({ page }) => {\n  await page.goto('/tareas');\n  await page.getByLabel('Nueva tarea').fill('Copiar 100 veces la plana');\n  await page.getByRole('button', { name: 'Agregar' }).click();\n  await expect(page.getByTestId('pendientes')).toHaveText('3 pendientes');\n  await page.getByLabel('Completar Copiar 100 veces la plana').check();\n  await expect(page.getByTestId('pendientes')).toHaveText('2 pendientes');\n});" },
+      { t: 'Buscar con Enter', task: '<p>Busquen <b>teclado</b> presionando Enter y verifiquen que aparecen <b>2 productos</b>. Pregunten al grupo: ¿por qué no hace falta esperar a que termine de cargar?</p>', app: 'buscador',
+        start: IMP + "test('buscar teclados', async ({ page }) => {\n  await page.goto('/productos');\n\n});",
+        sol: IMP + "test('buscar teclados', async ({ page }) => {\n  await page.goto('/productos');\n  const buscar = page.getByLabel('Buscar productos');\n  await buscar.fill('teclado');\n  await buscar.press('Enter');\n  await expect(page.getByTestId('resultados')).toHaveText('2 productos');\n});" }
+    ]
+  },
+  4: {
+    intro: 'Clase de organización: el objetivo es que el equipo vea por qué una suite ordenada se mantiene sola.',
+    preguntas: [
+      { q: 'Si mañana cambia el texto del botón "Ingresar", ¿cuántos archivos tendríamos que tocar?', g: 'Con un Page Object, uno solo. Sin él, todos los tests que inician sesión.' },
+      { q: '¿Qué debería ir en un beforeEach y qué no?', g: 'La preparación común (abrir la página, iniciar sesión). No las verificaciones propias de cada caso, que deben verse dentro del test.' },
+      { q: '¿Por qué cada test debe poder correr solo y en cualquier orden?', g: 'Porque se ejecutan en paralelo y en otro orden. Si un test depende de lo que dejó otro, falla de forma intermitente y nadie confía en la suite.' },
+      { q: '¿Un Page Object debería tener expect adentro?', g: 'En general no: el page sabe cómo hacer las cosas, el test decide qué verificar. Así el mismo page sirve para casos positivos y negativos.' },
+      { q: '¿Cómo nombrarían los tests para que el reporte se entienda sin abrir el código?', g: 'Como un caso de prueba: qué se hace y qué se espera. "agregar producto actualiza el contador" dice más que "test 3".' }
+    ],
+    ejercicios: [
+      { t: 'Del copiar y pegar a beforeEach', task: '<p>Armen un <code>describe</code> con un <code>beforeEach</code> que inicie sesión, y dos tests: uno agrega la <b>Mochila urbana</b> (contador en 1) y otro cierra sesión (vuelve al login).</p>', app: 'tienda',
+        start: IMP + "test.describe('tienda con sesión iniciada', () => {\n\n});",
+        sol: IMP + "test.describe('tienda con sesión iniciada', () => {\n  test.beforeEach(async ({ page }) => {\n    await page.goto('/login');\n    await page.getByLabel('Usuario').fill('standard_user');\n    await page.getByLabel('Contraseña').fill('secret123');\n    await page.getByRole('button', { name: 'Ingresar' }).click();\n    await expect(page).toHaveURL(/inventario/);\n  });\n\n  test('agregar mochila', async ({ page }) => {\n    const mochila = page.getByRole('listitem').filter({ hasText: 'Mochila urbana' });\n    await mochila.getByRole('button', { name: 'Agregar al carro' }).click();\n    await expect(page.getByTestId('cart-count')).toHaveText('1');\n  });\n\n  test('cerrar sesión', async ({ page }) => {\n    await page.getByRole('button', { name: 'Cerrar sesión' }).click();\n    await expect(page).toHaveURL(/login/);\n  });\n});" },
+      { t: 'Nuestro primer Page Object', task: '<p>Creen la clase <code>LoginPage</code> con los localizadores y un método <code>ingresar(usuario, clave)</code>. Úsenla en un test. Discutan qué ganamos y qué cuesta.</p>', app: 'tienda',
+        start: IMP + "class LoginPage {\n  constructor(page) {\n    this.page = page;\n  }\n}\n\ntest('login con page object', async ({ page }) => {\n\n});",
+        sol: IMP + "class LoginPage {\n  constructor(page) {\n    this.page = page;\n    this.usuario = page.getByLabel('Usuario');\n    this.clave = page.getByLabel('Contraseña');\n    this.boton = page.getByRole('button', { name: 'Ingresar' });\n  }\n  async abrir() {\n    await this.page.goto('/login');\n  }\n  async ingresar(usuario, clave) {\n    await this.usuario.fill(usuario);\n    await this.clave.fill(clave);\n    await this.boton.click();\n  }\n}\n\ntest('login con page object', async ({ page }) => {\n  const login = new LoginPage(page);\n  await login.abrir();\n  await login.ingresar('standard_user', 'secret123');\n  await expect(page).toHaveURL(/inventario/);\n});" }
+    ]
+  },
+  5: {
+    intro: 'Clase de IA: la idea es que el equipo use la IA como copiloto y aprenda a revisar lo que genera.',
+    preguntas: [
+      { q: '¿Qué datos de nuestro trabajo nunca deberíamos pegar en una IA externa?', g: 'Credenciales, datos de clientes, código o URLs internas que la política de la empresa no permita compartir. Ante la duda, anonimizar.' },
+      { q: 'La IA generó un test que pasa en verde. ¿Qué revisan antes de aceptarlo?', g: 'Que verifique lo que pide el caso, que use localizadores estables, que no tenga pausas fijas ni first() de más, y que falle si la funcionalidad se rompe.' },
+      { q: '¿Qué contexto mínimo le darían a la IA para que genere un buen test?', g: 'El caso de prueba con pasos y resultado esperado, la estructura del proyecto (Cucumber + World), un ejemplo de step existente y el HTML o los textos reales de la pantalla.' },
+      { q: '¿En qué tareas de QA la IA ahorra más tiempo? ¿En cuáles puede hacer daño?', g: 'Ahorra en borradores, datos de prueba, explicar errores y refactorizar. Hace daño si se acepta código sin leerlo o si inventa funcionalidades que no existen.' },
+      { q: 'Si el healer de IA "arregla" un test cambiando el texto esperado, ¿es un arreglo o un bug escondido?', g: 'Depende: si el cambio fue intencional del producto, es un arreglo; si no, la IA acaba de ocultar un bug. Siempre lo decide una persona.' }
+    ],
+    ejercicios: [
+      { t: 'Revisar el código que generó la IA', task: '<p>Este test lo escribió una IA y pasa en verde. Encuentren juntos todo lo que lo hace frágil (selectores CSS, pausas fijas, sin verificación final) y reescríbanlo.</p>', app: 'tienda',
+        start: IMP + "test('login', async ({ page }) => {\n  await page.goto('/login');\n  await page.locator('#u').fill('standard_user');\n  await page.locator('#p').fill('secret123');\n  await page.locator('.btn-x7f2').click();\n  await page.waitForTimeout(3000);\n});",
+        sol: IMP + "test('login', async ({ page }) => {\n  await page.goto('/login');\n  await page.getByLabel('Usuario').fill('standard_user');\n  await page.getByLabel('Contraseña').fill('secret123');\n  await page.getByRole('button', { name: 'Ingresar' }).click();\n  await expect(page).toHaveURL(/inventario/);\n});" },
+      { t: 'Escribir el prompt en conjunto', task: '<p>Redacten entre todos un prompt para pedirle a la IA los steps del escenario «Tony Stark se registra desde Estados Unidos». Comparen con la propuesta.</p>',
+        sol: 'Actúa como QA automatizador. Usamos Cucumber.js + Playwright con un World (this.page y pages en this).\nEscribe los steps en JavaScript para este escenario, usando function (no flechas) y localizadores getByRole/getByLabel:\n\nScenario: Registro desde Estados Unidos\n  Given abro la página de registro\n  When me registro como "Tony Stark" con el correo "tony.stark@starkindustries.com" desde "Estados Unidos"\n  Then veo el mensaje "Cuenta creada para Tony Stark"\n\nCampos de la pantalla: Nombre completo, Correo, Confirmar correo, País (select), casilla de términos, botón Crear cuenta.\nNo inventes campos que no aparezcan en la lista. Explica en una línea cada step.' }
+    ]
+  },
+  6: {
+    intro: 'Clase final: conecten el curso con su repositorio real. Si pueden, proyecten un feature del equipo y compárenlo con los ejemplos.',
+    preguntas: [
+      { q: '¿Quién debería poder leer un .feature y entenderlo sin saber programar?', g: 'Producto, negocio y QA manual. Si el feature habla de clics y selectores, perdió su valor: debe describir comportamiento.' },
+      { q: '¿Qué diferencia hay entre un step reutilizable y uno que solo sirve una vez?', g: 'El reutilizable usa parámetros ({string}, {int}) y describe una intención ("agrego {string} al carro"), no un detalle de pantalla.' },
+      { q: '¿Por qué el World crea un objeto nuevo por escenario?', g: 'Para que cada escenario parta limpio: su propio navegador, página y pages. Si compartieran estado, un escenario podría romper al siguiente.' },
+      { q: 'Revisemos un feature del repositorio: ¿qué Background podríamos extraer?', g: 'Los Given que se repiten al inicio de todos los escenarios (por ejemplo, iniciar sesión). Si solo algunos lo usan, no va en Background.' },
+      { q: '¿Cuándo conviene un Scenario Outline y cuándo escenarios separados?', g: 'Outline cuando el flujo es idéntico y solo cambian los datos (usuarios inválidos). Escenarios separados cuando los pasos o el resultado cambian.' }
+    ],
+    ejercicios: [
+      { t: 'Escribir el feature en la pizarra', task: '<p>Escriban juntos el feature de <b>Finalizar compra</b> en la tienda: un Background con el login y dos escenarios (compra exitosa y carro vacío). Palabras clave en inglés, texto en español.</p>',
+        sol: 'Feature: Finalizar compra\n\n  Background:\n    Given inicio sesión como "standard_user"\n\n  Scenario: Compra exitosa\n    Given agrego "Gorro de lana" al carro\n    When finalizo la compra\n    Then veo el mensaje "¡Gracias por tu compra!"\n\n  Scenario: Carro vacío\n    When abro el carro\n    Then veo el mensaje "Tu carro está vacío"' },
+      { t: 'Del feature a los steps', task: '<p>Ahora escriban el step <code>agrego {string} al carro</code> usando el World y la page de inventario. ¿Qué pasa si usamos una función flecha?</p>',
+        sol: "const { When } = require('@cucumber/cucumber');\n\nWhen('agrego {string} al carro', async function (producto) {\n  await this.inventario.agregar(producto);\n});\n\n// En pages/InventarioPage.js\nasync agregar(nombre) {\n  const tarjeta = this.page.getByRole('listitem').filter({ hasText: nombre });\n  await tarjeta.getByRole('button', { name: 'Agregar al carro' }).click();\n}\n\n// Con una función flecha, this no es el World: this.inventario sería undefined." }
+    ]
+  }
+};
+
 /* ===== Interfaz del curso ===== */
 {
 const PASS = 0.8;
@@ -4395,7 +4609,10 @@ function route() {
   let m;
   if ((m = h.match(/^seccion-(\d)$/))) return showStudy(+m[1]);
   if ((m = h.match(/^evaluacion-(\d)$/))) return showQuiz(+m[1]);
+  if ((m = h.match(/^clase-(\d)$/))) return showClase(+m[1]);
   if (h === 'equipo') return showTeam();
+  if (h === 'certificado') return showCert();
+  if (h === 'referencia') return showRef();
   showHome();
 }
 addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
@@ -4410,7 +4627,7 @@ function go(h) { if (location.hash === '#' + h) route(); else location.hash = h;
 
 function renderTop() {
   const done = SECTIONS.filter(s => S.passed[s.id]).length;
-  $('#topProg').innerHTML = `<span class="bar"><i style="width:${done / SECTIONS.length * 100}%"></i></span>${done} de ${SECTIONS.length} secciones aprobadas`;
+  $('#topProg').innerHTML = `<span class="bar"><i style="width:${done / SECTIONS.length * 100}%"></i></span><span class="tp-l">${done} de ${SECTIONS.length} secciones aprobadas</span><span class="tp-s" aria-hidden="true">${done}/${SECTIONS.length}</span>`;
   $('#adminBadge').hidden = !S.admin;
   window.Curso?.onTop?.();
 }
@@ -4424,10 +4641,136 @@ function rowStatus(s) {
   return { cls: 'run', ico: '', txt: S.seen[s.id] ? `Estudiando: lección ${S.seen[s.id] + 1} de ${s.lessons.length}` : 'Disponible' };
 }
 function nextSection() { return SECTIONS.find(s => unlocked(s.id) && !S.passed[s.id]) || null; }
+/* ---------- material para la clase en vivo (solo administrador) ---------- */
+function showClase(id) {
+  const s = sec(id), c = CLASE[id];
+  if (!s || !c || !S.admin) { toast('El material para la clase es solo para el administrador.'); return go('inicio'); }
+  renderTop();
+  main.innerHTML = sectionHead(s, 'c') + `<section class="clase">
+    <p class="lead">${c.intro} Solo tú ves esta pestaña; las preguntas y ejercicios son distintos a los de la evaluación.</p>
+    <h2>Preguntas para conversar</h2>
+    <ol class="cl-q">${c.preguntas.map(p => `<li><p>${p.q}</p><details><summary>Respuesta sugerida</summary><p>${p.g}</p></details></li>`).join('')}</ol>
+    <h2>Ejercicios para resolver juntos</h2>
+    <div class="cl-ex">${c.ejercicios.map((e, i) => `<article class="cl-card"><h3>${i + 1}. ${e.t}</h3>${e.task}
+      ${e.app ? `<button class="btn" data-lab="${i}">Abrir en el laboratorio</button>` : `<details><summary>Ver propuesta</summary><pre><code class="${/^Feature|Scenario/m.test(e.sol) ? 'gk' : ''}">${escH(e.sol)}</code></pre></details>`}</article>`).join('')}</div>
+    <div id="clLab"></div></section>`;
+  $$('.cl-ex pre code.gk').forEach(cd => { cd.innerHTML = hlG(cd.textContent); cd.closest('pre').dataset.hl = 1; });
+  highlightAll(main);
+  $$('[data-lab]').forEach(b => b.onclick = () => {
+    const e = c.ejercicios[+b.dataset.lab], slot = $('#clLab');
+    $$('[data-lab]').forEach(x => x.textContent = 'Abrir en el laboratorio');
+    b.textContent = 'Abierto abajo';
+    slot.innerHTML = `<div class="quiz wide"><div class="qcard" id="clCard"></div></div>`;
+    const q = { type: 'code', q: 'Laboratorio de la clase: ' + e.t, task: e.task, app: e.app, start: e.start, sol: e.sol, reqs: [{ t: 'El test pasa y verifica un resultado con expect', f: (r, H) => H.code(r, /\bexpect\(/) }], hint: 'La propuesta completa está en «Ver solución».' };
+    rCode($('#clCard'), q, {}, {}, () => {});
+    highlightAll(slot);
+    slot.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+}
+
+/* ---------- certificado (se imprime o guarda como PDF desde el navegador) ---------- */
+function showCert() {
+  renderTop();
+  const all = SECTIONS.every(s => S.passed[s.id]);
+  if (!all && !S.admin) { main.innerHTML = `<section class="page"><p class="crumb"><a href="#inicio">‹ Inicio</a></p><h1>Certificado</h1><p class="lead">El certificado se desbloquea al aprobar las ${SECTIONS.length} secciones. Llevas ${SECTIONS.filter(s => S.passed[s.id]).length}.</p></section>`; return; }
+  const name0 = window.Curso.user?.name || S.certName || '';
+  const date = new Date().toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' });
+  main.innerHTML = `<section class="page"><p class="crumb noprint"><a href="#inicio">‹ Inicio</a></p>
+    <div class="noprint certbar"><label for="certName">Nombre en el certificado</label><input id="certName" value="${escH(name0)}" placeholder="Tu nombre completo" autocomplete="name"><button class="btn" id="certPdf">Descargar PDF</button></div>
+    <p class="noprint small">En la ventana de impresión elige «Guardar como PDF». Para que se vea igual, activa «Gráficos de fondo».</p>
+    <article class="cert" id="cert">
+      <div class="cert-top"><span class="cert-mark" aria-hidden="true">✓</span><span>Playwright para QA</span></div>
+      <p class="cert-k">Certificado de aprobación</p>
+      <h1 class="cert-name" id="certOut">${escH(name0) || 'Tu nombre'}</h1>
+      <p class="cert-txt">aprobó el curso <b>Automatización de pruebas con Playwright y Cucumber.js</b>, escribiendo y ejecutando tests en las ${SECTIONS.length} secciones del programa.</p>
+      <ol class="cert-list">${SECTIONS.map(s => `<li><span>${escH(s.title)}</span><b>${Math.round((S.best[s.id] ?? 1) * 100)}%</b></li>`).join('')}</ol>
+      <div class="cert-foot"><div><span class="cert-line"></span>Sebastián Orrego<small>Instructor</small></div><div><b>${date}</b><small>Fecha de emisión</small></div></div>
+      <p class="cert-by">© 2026 Creado por Sebastián Orrego y Claude :)</p>
+    </article></section>`;
+  const inp = $('#certName'), out = $('#certOut');
+  inp.oninput = () => { out.textContent = inp.value.trim() || 'Tu nombre'; S.certName = inp.value.trim(); save(); };
+  $('#certPdf').onclick = () => { if (!inp.value.trim()) { inp.focus(); toast('Escribe tu nombre antes de descargar.'); return; } const t = document.title; document.title = 'Certificado Playwright - ' + inp.value.trim(); print(); document.title = t; };
+}
+
+/* ---------- hoja de referencia ---------- */
+function showRef() {
+  renderTop();
+  const box = (t, rows) => `<section class="ref-box"><h2>${t}</h2><dl>${rows.map(([c, d]) => `<dt><code>${escH(c)}</code></dt><dd>${d}</dd>`).join('')}</dl></section>`;
+  main.innerHTML = `<section class="page ref"><p class="crumb noprint"><a href="#inicio">‹ Inicio</a></p>
+    <div class="ref-head"><h1>Hoja de referencia</h1><button class="btn noprint" id="refPdf">Descargar PDF</button></div>
+    <p class="lead">Lo esencial de Playwright y Cucumber.js en una página. Tenla a mano mientras automatizas.</p>
+    <div class="ref-grid">
+    ${box('Comandos', [
+      ['npm init playwright@latest', 'Crea un proyecto con Playwright Test'],
+      ['npx playwright test', 'Ejecuta todos los tests'],
+      ['npx playwright test login.spec.ts --ui', 'Un archivo, en modo UI paso a paso'],
+      ['npx playwright test --headed', 'Muestra el navegador mientras corre'],
+      ['npx playwright codegen URL', 'Graba acciones y sugiere localizadores'],
+      ['npx playwright show-report', 'Abre el reporte HTML'],
+      ['npx cucumber-js', 'Ejecuta los .feature (nuestra estructura)']])}
+    ${box('Localizadores (en este orden)', [
+      ["page.getByRole('button', { name: 'Ingresar' })", 'Rol + nombre accesible. La primera opción'],
+      ["page.getByLabel('Usuario')", 'Campos de formulario por su etiqueta'],
+      ["page.getByPlaceholder('Buscar')", 'Cuando no hay etiqueta'],
+      ["page.getByText('Total: $12.990')", 'Texto visible que no es botón ni enlace'],
+      ["page.getByTestId('total')", 'Atributo data-testid acordado con desarrollo'],
+      ["page.locator('#id')", 'CSS o XPath: último recurso'],
+      ["…filter({ hasText: 'Mochila' })", 'Acota una lista por su texto'],
+      ["{ exact: true }", 'Coincidencia exacta del nombre o texto']])}
+    ${box('Acciones', [
+      ["await page.goto('/login')", 'Abre una página'],
+      ['await loc.click()', 'Clic'],
+      ["await loc.fill('texto')", 'Escribe en un campo (reemplaza)'],
+      ["await loc.press('Enter')", 'Presiona una tecla'],
+      ['await loc.check()', 'Marca casilla o radio'],
+      ["await loc.selectOption('Chile')", 'Elige en un select'],
+      ['await loc.hover()', 'Pasa el mouse']])}
+    ${box('Aserciones (siempre con await)', [
+      ['await expect(loc).toBeVisible()', 'Se ve'],
+      ['await expect(loc).toBeHidden()', 'No se ve o no existe'],
+      ["await expect(loc).toHaveText('…')", 'Texto completo'],
+      ["await expect(loc).toContainText('…')", 'Contiene el texto'],
+      ['await expect(loc).toHaveCount(2)', 'Cantidad de elementos'],
+      ["await expect(loc).toHaveValue('…')", 'Valor de un campo'],
+      ['await expect(loc).toBeChecked()', 'Casilla marcada'],
+      ['await expect(loc).toBeDisabled()', 'Botón deshabilitado'],
+      ['await expect(page).toHaveURL(/inventario/)', 'URL actual'],
+      ['expect(loc).not.toBeVisible()', '.not invierte cualquier aserción']])}
+    ${box('Estructura de un test', [
+      ["test('nombre', async ({ page }) => { … })", 'Un caso de prueba'],
+      ["test.describe('grupo', () => { … })", 'Agrupa tests'],
+      ['test.beforeEach(async ({ page }) => { … })', 'Corre antes de cada test'],
+      ["await test.step('paso', async () => { … })", 'Nombra un paso en el reporte'],
+      ['class LoginPage { constructor(page) { … } }', 'Page Object: localizadores + acciones, sin expect']])}
+    ${box('Gherkin (.feature)', [
+      ['Feature: Carro de compras', 'El archivo describe una funcionalidad'],
+      ['Background:', 'Pasos que se repiten antes de cada escenario'],
+      ['Scenario: Eliminar un producto', 'Un caso de prueba'],
+      ['Given / When / Then / And', 'Precondición, acción, resultado, continuación'],
+      ['Scenario Outline: … "<usuario>"', 'Escenario con datos variables'],
+      ['Examples: | usuario | clave |', 'Tabla con los datos del esquema']])}
+    ${box('Steps y World (Cucumber.js)', [
+      ["When('agrego {string} al carro', async function (p) { … })", 'Step: function, nunca =>'],
+      ['{string} {int} {float} {word}', 'Parámetros de Cucumber'],
+      ['this.page / this.login', 'El World: un objeto nuevo por escenario'],
+      ['Before(async function () { … })', 'Abre navegador, página y pages'],
+      ['After(async function () { … })', 'Cierra el navegador'],
+      ['setWorldConstructor(CustomWorld)', 'Registra tu World']])}
+    ${box('Errores frecuentes', [
+      ['strict mode violation', 'El localizador encontró varios: usa filter, exact o un rol más preciso'],
+      ['Timeout esperando…', 'No apareció: revisa el texto, el rol o si falta una acción antes'],
+      ['Falta await', 'La acción no se esperó: agrega await'],
+      ['Undefined step', 'La frase del feature no coincide con ningún step'],
+      ['this es undefined', 'Usaste => en un step: cámbialo por function'],
+      ['waitForTimeout(3000)', 'Evítalo: usa aserciones web-first que esperan solas']])}
+    </div><p class="cert-by">© 2026 Creado por Sebastián Orrego y Claude :)</p></section>`;
+  $('#refPdf').onclick = () => { const t = document.title; document.title = 'Hoja de referencia Playwright y Cucumber'; print(); document.title = t; };
+}
+
 /* ---------- panel del equipo (solo la cuenta administradora puede leerlo) ---------- */
 async function showTeam() {
   renderTop();
-  main.innerHTML = `<section class="team"><p class="crumb"><a href="#inicio">‹ Inicio</a></p><h1>Avance del equipo</h1><p class="lead">Cargando…</p></section>`;
+  main.innerHTML = `<section class="team"><p class="crumb"><a href="#inicio">‹ Inicio</a></p><h1>Avance del equipo</h1><p class="lead loading"><span class="spin" aria-hidden="true"></span>Cargando el avance del equipo…</p></section>`;
   let rows;
   try { rows = await window.Curso.fetchTeam(); }
   catch { main.querySelector('.lead').textContent = 'Este panel solo está disponible para la cuenta administradora, con la sesión iniciada.'; return; }
@@ -4439,15 +4782,51 @@ async function showTeam() {
   };
   main.querySelector('.team').innerHTML = `<p class="crumb"><a href="#inicio">‹ Inicio</a></p><h1>Avance del equipo</h1>
     <p class="lead">${rows.length} ${rows.length === 1 ? 'persona ha' : 'personas han'} iniciado sesión. ✓ es sección aprobada; el porcentaje es su mejor intento sin aprobar.</p>
-    <div class="tscroll"><table class="cmp tteam"><thead><tr><th>Persona</th>${SECTIONS.map(s => `<th title="${escH(s.title)}">S${s.id}</th>`).join('')}<th>Última actividad</th></tr></thead>
-    <tbody>${rows.map(r => `<tr><th><b>${escH(r.nombre || 'Sin nombre')}</b><small>${escH(r.correo || '')}</small></th>${SECTIONS.map(s => cell(r, s)).join('')}<td class="when">${fmtD(r.actualizado)}</td></tr>`).join('') || `<tr><td colspan="${SECTIONS.length + 2}">Todavía nadie ha iniciado sesión.</td></tr>`}</tbody></table></div>`;
+    <div class="team-act"><button class="btn" id="teamCsv">Descargar Excel</button></div>
+    <div class="tscroll"><table class="cmp tteam"><thead><tr><th>Persona</th>${SECTIONS.map(s => `<th title="${escH(s.title)}">S${s.id}</th>`).join('')}<th>Última actividad</th><th><span class="sr">Acciones</span></th></tr></thead>
+    <tbody>${rows.map((r, i) => `<tr><th><b>${escH(r.nombre || 'Sin nombre')}</b><small>${escH(r.correo || '')}</small></th>${SECTIONS.map(s => cell(r, s)).join('')}<td class="when">${fmtD(r.actualizado)}</td><td><button class="linkbtn" data-reset="${i}">Reiniciar</button></td></tr>`).join('') || `<tr><td colspan="${SECTIONS.length + 3}">Todavía nadie ha iniciado sesión.</td></tr>`}</tbody></table></div>
+    <h2 class="team-h2">Preguntas que más falla el equipo</h2>
+    ${hardest(rows)}`;
+  $('#teamCsv').onclick = () => teamCsv(rows);
+  $$('[data-reset]').forEach(b => b.onclick = async () => {
+    const r = rows[+b.dataset.reset];
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = `¿Borrar todo el progreso de ${r.nombre || r.correo}? Confirmar`; return; }
+    b.disabled = true; b.textContent = 'Reiniciando…';
+    try { await window.Curso.resetUser(r.id); toast(`Se reinició el progreso de ${r.nombre || r.correo}.`); showTeam(); }
+    catch (e) { b.textContent = 'No se pudo: actualiza las reglas de Firestore'; console.warn(e); }
+  });
+}
+function qLabel(key) {
+  const [sid, idx] = key.split(':').map(Number), q = sec(sid)?.quiz[idx];
+  if (!q) return null;
+  return { sid, type: q.type === 'code' ? (q.final ? 'Desafío final' : 'Test de código') : 'Teoría', text: q.q.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim() };
+}
+function hardest(rows) {
+  const agg = {};
+  for (const r of rows) for (const [k, v] of Object.entries(r.resumen?.fallas || {})) {
+    const a = (agg[k] ||= { people: 0, failed: 0, n: 0, f: 0 });
+    a.people++; a.n += v.n || 0; a.f += v.f || 0; if (v.f) a.failed++;
+  }
+  const list = Object.entries(agg).filter(([k, a]) => a.f && qLabel(k)).sort((x, y) => y[1].failed - x[1].failed || y[1].f - x[1].f).slice(0, 10);
+  if (!list.length) return '<p class="lead">Todavía no hay respuestas suficientes.</p>';
+  return `<div class="tscroll"><table class="cmp thard"><thead><tr><th>Pregunta</th><th>Sección</th><th>Personas que fallaron</th><th>Intentos fallidos</th></tr></thead><tbody>${list.map(([k, a]) => { const l = qLabel(k); return `<tr><td><small>${l.type}</small>${escH(l.text)}</td><td>S${l.sid}</td><td>${a.failed} de ${a.people}</td><td>${a.f} de ${a.n}</td></tr>`; }).join('')}</tbody></table></div>`;
+}
+function teamCsv(rows) {
+  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const head = ['Nombre', 'Correo', ...SECTIONS.map(s => `S${s.id} ${s.title}`), 'Secciones aprobadas', 'Última actividad'];
+  const body = rows.map(r => [r.nombre, r.correo, ...SECTIONS.map(s => r.resumen?.aprobadas?.includes(s.id) ? 'Aprobada' : r.resumen?.mejor?.[s.id] !== undefined ? Math.round(r.resumen.mejor[s.id] * 100) + '%' : ''), r.resumen?.aprobadas?.length || 0, r.actualizado ? r.actualizado.toLocaleString('es-CL') : '']);
+  const csv = '\ufeff' + [head, ...body].map(l => l.map(q).join(';')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = `avance-equipo-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
 function showHome() {
   renderTop();
   const nx = nextSection();
   const all = SECTIONS.every(s => S.passed[s.id]);
-  const cta = all ? `<a class="btn" href="#evaluacion-${SECTIONS.length}">Repasar la última evaluación</a>`
+  const cta = all ? `<a class="btn" href="#certificado">Descargar tu certificado</a> <a class="btn ghost" href="#evaluacion-${SECTIONS.length}">Repasar la última evaluación</a>`
     : `<a class="btn" href="#seccion-${nx.id}">${S.seen[nx.id] !== undefined || S.best[nx.id] !== undefined ? 'Continuar' : 'Empezar'}: ${nx.title}</a>`;
   const okN = SECTIONS.filter(s => S.passed[s.id]).length;
   main.innerHTML = `
@@ -4488,6 +4867,7 @@ function sectionHead(s, tab) {
     <nav class="tabs" aria-label="Partes de la sección">
       <a href="#seccion-${s.id}" class="${tab === 'e' ? 'on' : ''}" ${tab === 'e' ? 'aria-current="page"' : ''}>Estudio</a>
       <a ${qOpen ? `href="#evaluacion-${s.id}"` : 'aria-disabled="true" title="Termina las lecciones para abrir la evaluación"'} class="${tab === 'q' ? 'on' : ''} ${qOpen ? '' : 'off'}">Evaluación${S.passed[s.id] ? ` <em>${Math.round(S.best[s.id] * 100)}%</em>` : ''}</a>
+      ${S.admin && typeof CLASE !== 'undefined' && CLASE[s.id] ? `<a href="#clase-${s.id}" class="adm-tab ${tab === 'c' ? 'on' : ''}" ${tab === 'c' ? 'aria-current="page"' : ''}>Para la clase</a>` : ''}
     </nav></div>`;
 }
 let lessonIdx = {};
@@ -4575,7 +4955,7 @@ function drawQuestion(id) {
   </div>`;
   const card = $('#qcard');
   const R = { mc: rMC, multi: rMC, blanks: rBlanks, order: rOrder, bug: rBug, code: rCode }[q.type];
-  R(card, q, ans, a, () => { save(); refreshDots(id); });
+  R(card, q, ans, a, () => { track(id, a.qs[qi], q, ans); save(); refreshDots(id); });
   highlightAll(card);
   main.onclick = e => {
     const d = e.target.closest('[data-q],[data-nav]'); if (!d) return;
@@ -4587,6 +4967,12 @@ function drawQuestion(id) {
     if (pend && !fin.dataset.sure) { fin.dataset.sure = 1; fin.textContent = `Hay ${pend} sin responder. Terminar igual`; return; }
     finish(id);
   };
+}
+/* cuántas veces se respondió cada pregunta y cuántas fue incorrecta (para el panel del equipo) */
+function track(id, idx, q, ans) {
+  const st = ((S.stats ||= {})[id + ':' + idx] ||= { n: 0, f: 0 });
+  if (q.type === 'code') { if ((ans.tries || 0) > (ans._tr || 0)) { ans._tr = ans.tries; st.n++; if (!ans.last) st.f++; } }
+  else if (ans.done && !ans._tr) { ans._tr = 1; st.n++; if (!ans.ok) st.f++; }
 }
 function refreshDots(id) {
   const a = attempt(id);
@@ -4607,7 +4993,7 @@ function rMC(card, q, ans, a, changed) {
   const sel = new Set(ans.sel || []);
   const draw = () => {
     const done = ans.done;
-    const right = new Set(multi ? q.a : [q.a]);
+    const right = done && reveal(ans.ok) ? rightSet(q, q.opts.length) : new Set();
     card.innerHTML = qhead(q, multi ? 'Marca todas las que correspondan.' : 'Elige una alternativa.') +
       (q.code ? `<pre><code>${escH(q.code)}</code></pre>` : '') +
       `<div class="opts" role="${multi ? 'group' : 'radiogroup'}">${order.map(k => {
@@ -4619,11 +5005,35 @@ function rMC(card, q, ans, a, changed) {
     const c = $('#chk', card);
     if (c) c.onclick = () => {
       ans.sel = [...sel]; ans.done = true;
-      ans.ok = multi ? (sel.size === q.a.length && q.a.every(x => sel.has(x))) : sel.has(q.a);
+      ans.ok = isRight(q, sel);
       changed(); draw();
     };
   };
   draw();
+}
+
+/* --- respuestas guardadas como hash: no se leen a simple vista en el HTML --- */
+function cyrb53(str) {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507); h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507); h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+const ansCount = q => q.a !== undefined ? [].concat(q.a).length : +q.h.split(':')[1];
+function isRight(q, sel) {
+  const arr = [...sel].sort((x, y) => x - y);
+  if (q.a !== undefined) { const r = [].concat(q.a); return arr.length === r.length && r.every(x => arr.includes(x)); }
+  const [salt, n, h] = q.h.split(':');
+  return arr.length === +n && cyrb53(salt + '|' + arr.join(',')) === h;
+}
+function rightSet(q, total) {
+  if (q.a !== undefined) return new Set([].concat(q.a));
+  if (q._right) return q._right;
+  const n = ansCount(q), pick = [];
+  const walk = from => { if (pick.length === n) return isRight(q, pick); for (let i = from; i < total; i++) { pick.push(i); if (walk(i + 1)) return true; pick.pop(); } return false; };
+  walk(0);
+  return (q._right = new Set(pick));
 }
 
 /* --- completar código --- */
@@ -4705,10 +5115,10 @@ function rOrder(card, q, ans, a, changed) {
 
 /* --- encontrar el error --- */
 function rBug(card, q, ans, a, changed) {
-  const multi = q.multi || q.a.length > 1;
+  const multi = q.multi || ansCount(q) > 1;
   const sel = new Set(ans.sel || []);
   const draw = () => {
-    const done = ans.done, right = new Set(q.a);
+    const done = ans.done, right = done && reveal(ans.ok) ? rightSet(q, q.lines.length) : new Set();
     card.innerHTML = qhead(q, multi ? 'Haz clic en cada línea con problemas.' : 'Haz clic en la línea con el error.') +
       `<div class="bug" role="group">${q.lines.map((l, i) => {
         const st = done ? (reveal(ans.ok) ? (right.has(i) ? 'right' : sel.has(i) ? 'wrong' : '') : sel.has(i) ? 'wrong' : '') : '';
@@ -4716,7 +5126,7 @@ function rBug(card, q, ans, a, changed) {
       (done ? feedback(ans.ok, q.why) : `<button class="btn" id="chk" ${sel.size ? '' : 'disabled'}>Comprobar</button>`);
     $$('.bline', card).forEach(b => b.onclick = () => { const i = +b.dataset.i; if (multi) sel.has(i) ? sel.delete(i) : sel.add(i); else { sel.clear(); sel.add(i); } draw(); });
     const c = $('#chk', card);
-    if (c) c.onclick = () => { ans.sel = [...sel]; ans.done = true; ans.ok = sel.size === q.a.length && q.a.every(x => sel.has(x)); changed(); draw(); };
+    if (c) c.onclick = () => { ans.sel = [...sel]; ans.done = true; ans.ok = isRight(q, sel); changed(); draw(); };
   };
   draw();
 }
@@ -4740,7 +5150,7 @@ function rCode(card, q, ans, a, changed) {
       </div>
       <div class="lab-act">
         <button class="btn" id="run">${multi ? 'Ejecutar cucumber-js' : 'Ejecutar test'}</button>
-        <button class="btn ghost" id="hint">Ver pista</button>
+        <button class="btn ghost" id="hint"></button>
         <button class="btn ghost" id="reset">Restaurar código inicial</button>
         ${S.admin ? '<button class="btn ghost adm" id="sol">Ver solución (administrador)</button>' : ''}
       </div>
@@ -4791,7 +5201,15 @@ function rCode(card, q, ans, a, changed) {
     if (/^[)\]}]$/.test(e.key) && v[s0] === e.key && s0 === s1) { e.preventDefault(); ta.selectionStart = ta.selectionEnd = s0 + 1; }
   };
   if (multi) $$('.ed-tab', card).forEach(b => b.onclick = () => openFile(+b.dataset.f));
-  $('#hint', card).onclick = () => { const h = $('#hintbox', card); h.hidden = !h.hidden; };
+  const HINT_AFTER = 2;
+  const drawHint = () => {
+    const b = $('#hint', card), left = HINT_AFTER - (ans.fails || 0);
+    const open = S.admin || left <= 0 || ans.ok;
+    b.disabled = !open;
+    b.textContent = open ? ($('#hintbox', card).hidden ? 'Ver pista' : 'Ocultar pista') : `Pista disponible tras ${left} ${left === 1 ? 'intento fallido más' : 'intentos fallidos'}`;
+  };
+  $('#hint', card).onclick = () => { const h = $('#hintbox', card); h.hidden = !h.hidden; drawHint(); };
+  drawHint();
   $('#reset', card).onclick = e => {
     const b = e.currentTarget;
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Se borrará tu código. Confirmar'; return; }
@@ -4889,7 +5307,7 @@ function rCode(card, q, ans, a, changed) {
     if (busy) return; busy = true;
     if (exploring) setExplore(false);
     bexp.disabled = true; $('#brun', brw).disabled = true;
-    const btn = $('#run', card); btn.disabled = true; btn.textContent = 'Ejecutando…';
+    const btn = $('#run', card); btn.disabled = true; btn.classList.add('busy'); btn.innerHTML = '<span class="spin" aria-hidden="true"></span>Ejecutando…';
     olog.innerHTML = ''; ostat.textContent = ''; ostat.className = '';
     $$('#reqs li', card).forEach(li => li.className = '');
     let res;
@@ -4913,9 +5331,12 @@ function rCode(card, q, ans, a, changed) {
     box.insertAdjacentHTML('beforeend', allReq ? '<p class="rmsg ok">Todo en orden: el test pasa y cumple los requisitos.</p>'
       : passed ? '<p class="rmsg bad">El test pasa, pero no cumple todos los requisitos de la tarea.</p>'
       : '<p class="rmsg bad">Primero haz que el test pase. Lee el error en rojo: dice qué esperaba Playwright y qué encontró.</p>');
-    ans.done = true; ans.ok = ans.ok || allReq; ans.tries = (ans.tries || 0) + 1;
+    ans.done = true; ans.ok = ans.ok || allReq; ans.tries = (ans.tries || 0) + 1; ans.last = allReq;
+    if (!allReq) ans.fails = (ans.fails || 0) + 1;
+    const hadHint = !$('#hint', card).disabled; drawHint();
+    if (!hadHint && !$('#hint', card).disabled) toast('Se desbloqueó la pista de este ejercicio.');
     changed();
-    btn.disabled = false; btn.textContent = multi ? 'Ejecutar cucumber-js' : 'Ejecutar test'; busy = false; bexp.disabled = false; $('#brun', brw).disabled = false;
+    btn.disabled = false; btn.classList.remove('busy'); btn.textContent = multi ? 'Ejecutar cucumber-js' : 'Ejecutar test'; busy = false; bexp.disabled = false; $('#brun', brw).disabled = false;
   }
   $('#run', card).onclick = run;
 }
@@ -4943,6 +5364,7 @@ function showResult(id, fresh) {
       <p>${ok ? (nx ? 'Tu progreso quedó guardado en este navegador.' : 'Terminaste el curso completo. Ahora practica automatizando un caso real de tu trabajo.') : `Para aprobar necesitas todos los tests funcionando y ${r.need} de ${r.thN} en teoría: ${why.join(' y ')}. Repasa las lecciones; el próximo intento traerá otras preguntas de teoría y tus tests quedan guardados, aunque hay que volver a ejecutarlos.`}</p>
       <div class="ract">
         ${ok && nx ? `<a class="btn" href="#seccion-${nx.id}">Ir a la sección ${nx.id}</a>` : ''}
+        ${ok && SECTIONS.every(x => S.passed[x.id]) ? '<a class="btn" href="#certificado">Descargar tu certificado</a>' : ''}
         ${!ok ? `<a class="btn ghost" href="#seccion-${id}">Repasar lecciones</a>` : ''}
         <button class="btn ${ok ? 'ghost' : ''}" id="retry">Repetir evaluación</button>
       </div>
@@ -4996,7 +5418,7 @@ const SUN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke=
 const MOON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
 function paintMode() {
   const light = document.documentElement.dataset.mode === 'light';
-  $('#modeBtn').innerHTML = light ? MOON + 'Modo oscuro' : SUN + 'Modo claro';
+  $('#modeBtn').innerHTML = light ? MOON + '<span class="ml">Modo oscuro</span>' : SUN + '<span class="ml">Modo claro</span>';
   $('#modeBtn').setAttribute('aria-label', light ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro');
 }
 $('#modeBtn').onclick = () => {
@@ -5210,22 +5632,32 @@ async function start() {
   let user = null, timer = null, ready = false;
 
   const clean = s => { const o = JSON.parse(JSON.stringify(s)); delete o.admin; delete o.owner; return o; };
-  const summary = s => ({ aprobadas: Object.keys(s.passed || {}).filter(k => s.passed[k]).map(Number), mejor: s.best || {}, vistas: s.seen || {} });
+  const summary = s => ({ aprobadas: Object.keys(s.passed || {}).filter(k => s.passed[k]).map(Number), mejor: s.best || {}, vistas: s.seen || {}, fallas: s.stats || {} });
   function merge(local, cloud) {
     const o = JSON.parse(JSON.stringify(cloud));
     for (const k of ['passed', 'studied']) for (const [id, v] of Object.entries(local[k] || {})) if (v) (o[k] ||= {})[id] = true;
     for (const k of ['best', 'seen']) for (const [id, v] of Object.entries(local[k] || {})) (o[k] ||= {})[id] = Math.max(o[k][id] ?? -1, v);
     o.drafts = { ...(local.drafts || {}), ...(cloud.drafts || {}) };
     o.att = { ...(local.att || {}), ...(cloud.att || {}) };
+    for (const [k, v] of Object.entries(local.stats || {})) { const c = (o.stats ||= {})[k]; o.stats[k] = c ? { n: Math.max(c.n, v.n), f: Math.max(c.f, v.f) } : v; }
     return o;
+  }
+  // si el administrador reinició el progreso de esta persona, se respeta antes de volver a guardar
+  function applyReset(data) {
+    if (!data?.reinicio || data.reinicio === C.S.resetSeen) return false;
+    C.replace({ owner: user.uid, admin: C.S.admin, resetSeen: data.reinicio });
+    C.toast('El administrador reinició tu progreso del curso.');
+    return true;
   }
   async function push() {
     if (!user || !ready) return;
-    const s = clean(C.S);
     try {
+      const cur = await F.getDoc(F.doc(db, 'progreso', user.uid));
+      if (cur.exists()) applyReset(cur.data());
+      const s = clean(C.S);
       await F.setDoc(F.doc(db, 'progreso', user.uid), {
         nombre: user.displayName || '', correo: user.email || '', foto: user.photoURL || '',
-        estado: JSON.stringify(s), resumen: summary(s), actualizado: F.serverTimestamp()
+        estado: JSON.stringify(s), resumen: summary(s), reinicio: s.resetSeen || null, actualizado: F.serverTimestamp()
       });
       note.textContent = `Tu progreso se guarda en tu cuenta (${user.email}).`;
     } catch (e) { note.textContent = 'No se pudo guardar en la nube. Tu progreso sigue en este navegador.'; console.warn(e); }
@@ -5237,14 +5669,22 @@ async function start() {
     const snap = await F.getDocs(F.collection(db, 'progreso'));
     return snap.docs.map(d => ({ id: d.id, ...d.data(), actualizado: d.data().actualizado?.toDate?.() || null }));
   };
+  C.resetUser = async uid => {
+    const ref = F.doc(db, 'progreso', uid), cur = await F.getDoc(ref), d = cur.exists() ? cur.data() : {};
+    const stamp = Date.now();
+    await F.setDoc(ref, { nombre: d.nombre || '', correo: d.correo || '', foto: d.foto || '', estado: JSON.stringify({ resetSeen: stamp }), resumen: { aprobadas: [], mejor: {}, vistas: {}, fallas: {} }, reinicio: stamp, actualizado: F.serverTimestamp() });
+    if (uid === user?.uid) C.replace({ owner: uid, admin: C.S.admin, resetSeen: stamp });
+  };
 
   function draw() {
     box.hidden = false;
     if (!user) {
       box.innerHTML = `<button type="button" class="gbtn" id="gIn">${G}Iniciar sesión</button>`;
       box.querySelector('#gIn').onclick = async () => {
+        const gb = box.querySelector('#gIn'); gb.disabled = true; gb.innerHTML = '<span class="spin" aria-hidden="true"></span>Conectando…';
         try { await A.signInWithPopup(auth, new A.GoogleAuthProvider()); }
         catch (e) { if (!/popup-closed|cancelled-popup/.test(e.code || '')) C.toast('No se pudo iniciar sesión: ' + (e.code || e.message)); }
+        if (!user) draw();
       };
       note.textContent = 'Tu progreso se guarda en este navegador. Inicia sesión con Google para guardarlo en tu cuenta.';
     } else {
@@ -5258,15 +5698,16 @@ async function start() {
   }
 
   A.onAuthStateChanged(auth, async u => {
-    user = u; ready = false; team.hidden = true; adm.hidden = true;
+    user = u; ready = false; team.hidden = true; adm.hidden = true; C.user = u ? { name: u.displayName || '' } : null;
     draw();
     if (!u) return;
     try {
       const snap = await F.getDoc(F.doc(db, 'progreso', u.uid));
       const cloud = snap.exists() ? JSON.parse(snap.data().estado || '{}') : null;
       const local = C.S;
-      // el progreso local se suma a la cuenta solo si no pertenece a otra persona
-      const mine = !local.owner || local.owner === u.uid;
+      // el progreso local se suma a la cuenta solo si no pertenece a otra persona ni fue reiniciado por el administrador
+      const reset = snap.exists() && snap.data().reinicio && snap.data().reinicio !== local.resetSeen;
+      const mine = !reset && (!local.owner || local.owner === u.uid);
       const next = cloud ? (mine ? merge(local, cloud) : cloud) : (mine ? clean(local) : {});
       next.owner = u.uid; next.admin = mine ? local.admin : false;
       ready = true;
