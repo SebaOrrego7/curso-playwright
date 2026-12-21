@@ -117,6 +117,7 @@ function renderTop() {
   const done = SECTIONS.filter(s => S.passed[s.id]).length;
   $('#topProg').innerHTML = `<span class="bar"><i style="width:${done / SECTIONS.length * 100}%"></i></span>${done} de ${SECTIONS.length} secciones aprobadas`;
   $('#adminBadge').hidden = !S.admin;
+  window.Curso?.onTop?.();
 }
 
 /* ---------- inicio ---------- */

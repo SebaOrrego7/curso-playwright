@@ -37,6 +37,9 @@
 .who img{width:26px;height:26px;border-radius:50%}
 .toplink{color:var(--acct);font-weight:600;font-size:14px;text-decoration:none}
 .toplink:hover{text-decoration:underline}
+.admtog{font:600 13px inherit;border-radius:99px;padding:5px 12px;cursor:pointer;background:none;color:var(--mut);border:1px solid var(--line)}
+.admtog[aria-pressed=true]{background:var(--acc);color:#2a0606;border-color:transparent}
+.admtog[hidden]{display:none}
 .team h1{font-size:clamp(32px,5vw,48px);font-weight:500;margin:8px 0 12px}
 .tscroll{overflow-x:auto}
 .tteam td{text-align:center;font-weight:600}
@@ -436,6 +439,7 @@ dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8p
   <span id="adminBadge" class="badge" hidden>Administrador</span>
   <span id="topProg"></span>
   <a id="teamLink" class="toplink" href="#equipo" hidden>Equipo</a>
+  <button id="admToggle" class="admtog" type="button" aria-pressed="false" hidden>Modo admin</button>
   <span id="authBox" hidden></span>
   <button class="modebtn" id="modeBtn" type="button"></button>
 </div></header>
