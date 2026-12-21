@@ -6,7 +6,7 @@ const add = (id, before, after) => {
   q.splice(firstCode < 0 ? q.length : firstCode, 0, ...before);
   q.push(...after);
 };
-const N = Engine.norm;
+const busca = (t, re) => t.entries.some(e => (e.name === 'fill' || e.name === 'pressSequentially') && re.test(e.args?.[0]));
 
 /* ---------------- Sección 1 ---------------- */
 add(1, [
@@ -147,7 +147,7 @@ test('completar una tarea', async ({ page }) => {
       { t: 'Marca la casilla de «Actualizar matriz de casos» (y solo esa)', f: r => r.tests.some(t => /<li class="done"><input[^>]*Actualizar matriz/.test(t.html) && !/<li class="done"><input[^>]*Preparar datos/.test(t.html)) },
       { t: 'Verifica con toBeChecked() que quedó marcada', f: (r, H) => H.assert(r, 'toBeChecked', e => /Actualizar matriz/.test(e.el?.closest('li')?.textContent || '')) },
       { t: 'Verifica que «Preparar datos de prueba» no está marcada', f: (r, H) => H.has(r, e => e.type === 'assert' && ((e.matcher === 'toBeChecked' && e.neg) || (e.matcher === 'toBeChecked' && e.expected?.checked === false)) && /Preparar datos/.test(e.el?.closest('li')?.textContent || '')) },
-      { t: 'Verifica el contador «1 pendiente»', f: (r, H) => H.assert(r, ['toHaveText', 'toContainText'], e => e.el?.dataset?.testid === 'pendientes' && /1 pendiente/.test(String(e.expected))) },
+      { t: 'Verifica el contador «1 pendiente»', f: (r, H) => H.dice(r, '[data-testid=pendientes]', '1 pendiente') },
       { t: 'No usa nth(), first() ni last()', f: (r, H) => !H.usedAny(r, ['nth', 'first', 'last']) }
     ],
     hint: 'Cada casilla tiene un nombre accesible como «Completar Actualizar matriz de casos», así que <code>getByRole(\'checkbox\', { name: ... })</code> funciona. Otra forma: filtra el <code>listitem</code> por texto y busca la casilla dentro. Para negar: <code>await expect(casilla).not.toBeChecked()</code>.',
@@ -241,8 +241,8 @@ test('registro con correos distintos', async ({ page }) => {
     reqs: [
       { t: 'Escribe correos distintos en correo y confirmación', f: (r, H) => H.act(r, 'fill', e => e.id === 'correo', 'kylian@mbappe.fr') && H.act(r, 'fill', e => e.id === 'correo2', 'kylian@mbappe.com') },
       { t: 'Selecciona Francia y acepta los términos', f: (r, H) => H.act(r, 'selectOption', e => e.id === 'pais' && e.value === 'fr') && H.act(r, 'check', e => e.id === 'tyc') },
-      { t: 'Verifica el texto exacto del error', f: (r, H) => H.assert(r, ['toHaveText', 'toContainText'], e => e.el?.getAttribute('role') === 'alert' && N(e.el.textContent) === 'Los correos no coinciden') },
-      { t: 'Verifica que el mensaje de cuenta creada no se ve', f: (r, H) => H.has(r, e => e.type === 'assert' && ((e.matcher === 'toBeHidden' && !e.neg) || (e.matcher === 'toBeVisible' && e.neg)) && /status|Cuenta creada/i.test(e.loc?.desc || '')) }
+      { t: 'Verifica el mensaje completo «Los correos no coinciden», no solo una parte', f: (r, H) => H.dice(r, '[role=alert]', 'Los correos no coinciden') },
+      { t: 'Después del clic, verifica que el mensaje de cuenta creada no se ve (con un localizador que sí lo encontraría)', f: (r, H) => H.verifs(r, e => e.name === 'click' && /Crear cuenta/.test(e.el?.textContent)).some(e => H.depende(e, c => { const m = c.querySelector('[role=status]'); m.hidden = false; m.textContent = 'Cuenta creada para Kylian Mbappé'; })) }
     ],
     hint: 'El error tiene <code>role="alert"</code> y el mensaje de éxito <code>role="status"</code>. Para verificar que algo no se ve: <code>await expect(page.getByRole(\'status\')).toBeHidden()</code>. Ojo: si verificas que algo NO aparece justo después del clic, verifica primero el error, para estar seguro de que la app ya respondió.',
     sol: `import { test, expect } from '@playwright/test';
@@ -326,11 +326,11 @@ test.describe('Buscador de productos', () => {
 
 });`,
     reqs: [
-      { t: 'Usa test.beforeEach para abrir /productos', f: (r, H) => H.code(r, /beforeEach\s*\(\s*async[\s\S]*goto\s*\(\s*['"`]\/productos/) },
+      { t: 'Usa test.beforeEach para abrir /productos', f: r => r.tests.length > 0 && r.tests.every(t => t.entries.some(e => e.type === 'goto' && e.fase === 'before' && /\/productos$/.test(e.url))) },
       { t: 'Ejecuta al menos 2 tests y todos pasan', f: r => r.tests.length >= 2 },
-      { t: 'Un test busca «mouse» y verifica «1 producto»', f: (r, H) => r.tests.some(t => t.entries.some(e => e.name === 'fill' && /^mouse$/i.test(e.args?.[0])) && t.entries.some(e => e.type === 'assert' && e.status === 'ok' && e.el?.dataset?.testid === 'resultados' && /^1 producto$/.test(String(e.expected)))) },
-      { t: 'Un test busca «xyz» y verifica «0 productos»', f: (r, H) => r.tests.some(t => t.entries.some(e => e.name === 'fill' && /^xyz$/i.test(e.args?.[0])) && t.entries.some(e => e.type === 'assert' && e.status === 'ok' && e.el?.dataset?.testid === 'resultados' && /^0 productos$/.test(String(e.expected)))) },
-      { t: 'Verifica con toHaveCount la cantidad de filas de datos (1 y 0)', f: (r, H) => H.assert(r, 'toHaveCount', e => e.expected === 1) && H.assert(r, 'toHaveCount', e => e.expected === 0) }
+      { t: 'Un test busca «mouse» y verifica «1 producto»', f: (r, H) => r.tests.some(t => busca(t, /^mouse$/i) && H.dice(t, '[data-testid=resultados]', '1 producto')) },
+      { t: 'Un test busca «xyz» y verifica «0 productos»', f: (r, H) => r.tests.some(t => busca(t, /^xyz$/i) && H.dice(t, '[data-testid=resultados]', '0 productos')) },
+      { t: 'Verifica con toHaveCount cuántas filas de datos tiene la tabla en total (1 y 0)', f: (r, H) => H.filas(r, 1, { con: ['toHaveCount'] }) && H.filas(r, 0, { con: ['toHaveCount'] }) }
     ],
     hint: 'Después de presionar Enter la tabla tarda en filtrar. Si verificas primero el texto de resultados con <code>toHaveText</code>, esa aserción espera por ti. Las filas de datos: <code>page.getByRole(\'rowgroup\').nth(1).getByRole(\'row\')</code>.',
     sol: `import { test, expect } from '@playwright/test';
@@ -457,8 +457,8 @@ test('pago', async ({ page }) => {
 });`,
     reqs: [
       { t: 'Hace clic en el botón Pagar', f: (r, H) => H.act(r, 'click', e => /Pagar/.test(e.textContent)) },
-      { t: 'Verifica «Pago aprobado» con una aserción web-first', f: (r, H) => H.assert(r, ['toBeVisible', 'toHaveText', 'toContainText'], e => e.el && /Pago aprobado/.test(e.el.textContent) && !/N° de orden/.test(e.el.textContent)) },
-      { t: 'Verifica el número de orden con una aserción web-first', f: (r, H) => H.assert(r, ['toContainText', 'toHaveText'], e => e.el && /48213/.test(e.el.textContent) && /48213/.test(String(e.expected))) },
+      { t: 'Verifica el texto «Pago aprobado» con una aserción web-first', f: (r, H) => H.dice(r, '.a-done h2', 'Pago aprobado') },
+      { t: 'Verifica que el número de orden contiene 48213, con una aserción web-first', f: (r, H) => H.dice(r, '[data-testid=orden]', '48213') },
       { t: 'No usa waitForTimeout ni isVisible()', f: (r, H) => H.noWait(r) && !H.code(r, /isVisible\s*\(/) },
       { t: 'No usa locator() con CSS ni XPath', f: (r, H) => H.noCss(r) }
     ],

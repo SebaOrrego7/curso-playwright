@@ -8,7 +8,7 @@ Creado por Sebastián Orrego y Claude :)
 
 `index.html` es el curso completo en un solo archivo. Se puede abrir directo en el navegador o publicar con GitHub Pages (Settings → Pages → Deploy from a branch → `main` / root).
 
-En https://sebaorrego7.github.io/curso-playwright/ cada alumno puede iniciar sesión con Google y su progreso se guarda en Firebase (Firestore, colección `progreso`). Sin sesión, o al abrir el archivo local, el progreso queda en el `localStorage` del navegador. La cuenta administradora ve el avance de todos en `#equipo`.
+En https://sebaorrego7.github.io/curso-playwright/ cada alumno puede iniciar sesión con Google y su progreso se guarda en Firebase (Firestore, colección `progreso`). Al guardar, el curso une lo de este navegador con lo que hay en la nube, así que se puede usar en varias pestañas o equipos sin perder avance: lo aprobado se conserva y en respuestas y borradores gana lo más reciente. El código que se escribe se sube tras 10 segundos de pausa; las respuestas y los tests, enseguida. Al abrir el archivo local, el progreso queda en el `localStorage` del navegador. La cuenta administradora ve el avance de todos en `#equipo`.
 
 ## Editarlo
 
@@ -37,6 +37,8 @@ Para revisar que todas las soluciones de los ejercicios sigan pasando:
 ```bash
 npm i -D playwright && npx playwright install chromium
 node tests/soluciones.js
+node tests/variantes.js   # soluciones alternativas y equivocadas
+node tests/regresion.js   # progreso, roles y seguridad (Firebase simulado)
 ```
 
 ## Modo administrador
@@ -45,7 +47,11 @@ El enlace «Acceso administrador» del pie de página abre todas las secciones y
 
 ## Reglas de Firestore
 
-Se pegan en Firebase → Firestore Database → Reglas. Cada persona solo lee y escribe su propio progreso; la cuenta administradora lee el de todos.
+Se pegan en Firebase → Firestore Database → Reglas, cambiando `CORREO_ADMIN@gmail.com` por el correo del super admin. El curso también funciona con las reglas anteriores, pero sin estas un alumno puede guardar en su fila el correo de otra persona.
+
+- Cada persona solo lee y escribe su propio progreso, con su correo real y con el formato que espera el panel.
+- Los administradores leen y reinician el de todos. Solo el super admin borra documentos y da o quita roles.
+- La lista de administradores solo la leen los administradores. La clase en vivo la lee cualquiera con sesión.
 
 ```
 rules_version = '2';
@@ -64,13 +70,31 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/config/admins)
         && request.auth.token.email in get(/databases/$(database)/documents/config/admins).data.correos);
     }
+    // Formato del progreso. Si el curso pasa de 6 secciones, sube también el límite de aprobadas.
+    function docValido() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['nombre', 'correo', 'foto', 'estado', 'resumen', 'reinicio', 'actualizado'])
+        && d.nombre is string && d.nombre.size() <= 120
+        && d.correo is string && d.foto is string && d.foto.size() <= 500
+        && d.estado is string && d.estado.size() <= 500000
+        && (d.reinicio == null || d.reinicio is number)
+        && d.resumen is map && d.resumen.aprobadas is list && d.resumen.aprobadas.size() <= 6
+        && d.resumen.mejor is map && d.resumen.vistas is map && d.resumen.fallas is map
+        && d.actualizado == request.time;
+    }
     match /progreso/{uid} {
       allow read: if request.auth != null && (request.auth.uid == uid || esAdmin());
-      allow write: if request.auth != null && (request.auth.uid == uid || esAdmin());
+      allow create, update: if request.auth != null && docValido()
+        && ((request.auth.uid == uid && request.resource.data.correo == request.auth.token.email) || esAdmin());
+      allow delete: if esSuper();
     }
-    match /config/{id} {
+    match /config/admins {
+      allow read: if esAdmin();
+      allow write: if esSuper();
+    }
+    match /config/clase {
       allow read: if request.auth != null;
-      allow write: if (id == 'admins' && esSuper()) || (id != 'admins' && esAdmin());
+      allow write: if esAdmin();
     }
   }
 }

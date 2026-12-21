@@ -188,7 +188,7 @@ test('login con usuario válido', async ({ page }) => {
         { t: 'Escribe standard_user en el campo Usuario', f: (r, H) => H.act(r, 'fill', el.id('u'), 'standard_user') },
         { t: 'Escribe secret123 en el campo Contraseña', f: (r, H) => H.act(r, 'fill', el.id('p'), 'secret123') },
         { t: 'Hace clic en «Ingresar»', f: (r, H) => H.act(r, 'click', e => /Ingresar/.test(e.textContent)) },
-        { t: 'Verifica la URL con expect(page).toHaveURL()', f: (r, H) => H.assert(r, 'toHaveURL') }
+        { t: 'Verifica con expect(page).toHaveURL() que la URL es /inventario (no otra página de la app)', f: (r, H) => H.url(r, '/inventario') }
       ],
       hint: 'Para la URL puedes usar una expresión regular: <code>await expect(page).toHaveURL(/inventario/)</code>. Recuerda: después del clic la app tarda un poco en cambiar de página, y toHaveURL espera sola.',
       sol: `import { test, expect } from '@playwright/test';
@@ -215,8 +215,8 @@ test('login con contraseña incorrecta', async ({ page }) => {
       reqs: [
         { t: 'Ingresa standard_user y clave_mala', f: (r, H) => H.act(r, 'fill', el.id('u'), 'standard_user') && H.act(r, 'fill', el.id('p'), 'clave_mala') },
         { t: 'Hace clic en «Ingresar»', f: (r, H) => H.act(r, 'click', e => /Ingresar/.test(e.textContent)) },
-        { t: 'Verifica el texto exacto del mensaje de error', f: (r, H) => H.assert(r, ['toHaveText', 'toContainText'], e => e.el && e.el.getAttribute('role') === 'alert' && Engine.norm(e.el.textContent) === 'Usuario o contraseña incorrectos') },
-        { t: 'Verifica que la URL sigue siendo /login', f: (r, H) => H.assert(r, 'toHaveURL', e => /login/.test(String(e.expected))) }
+        { t: 'Verifica el mensaje completo «Usuario o contraseña incorrectos», no solo una parte', f: (r, H) => H.dice(r, '[role=alert]', 'Usuario o contraseña incorrectos') },
+        { t: 'Verifica con toHaveURL() que la URL sigue siendo /login', f: (r, H) => H.url(r, '/login') }
       ],
       hint: 'El mensaje tiene <code>role="alert"</code>, así que puedes encontrarlo con <code>page.getByRole(\'alert\')</code> y verificarlo con <code>toHaveText()</code>.',
       sol: `import { test, expect } from '@playwright/test';

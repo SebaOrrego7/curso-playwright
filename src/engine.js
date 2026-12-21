@@ -23,7 +23,7 @@ const Engine = (() => {
     ['button', 'button, input[type=submit], input[type=button], input[type=reset]'],
     ['link', 'a[href]'],
     ['searchbox', 'input[type=search]'],
-    ['textbox', 'input:not([type]), input[type=text], input[type=email], input[type=tel], input[type=url], textarea'],
+    ['textbox', 'input:not([type]), input[type=text], input[type=password], input[type=email], input[type=tel], input[type=url], textarea'],
     ['spinbutton', 'input[type=number]'],
     ['checkbox', 'input[type=checkbox]'],
     ['radio', 'input[type=radio]'],
@@ -32,7 +32,7 @@ const Engine = (() => {
     ['list', 'ul,ol'], ['listitem', 'li'], ['table', 'table'], ['rowgroup', 'thead,tbody,tfoot'],
     ['row', 'tr'], ['cell', 'td'], ['columnheader', 'th'], ['img', 'img[alt]:not([alt=""])'],
     ['navigation', 'nav'], ['main', 'main'], ['banner', 'header'], ['option', 'option'], ['status', 'output'],
-    ['form', 'form[aria-label]']
+    ['form', 'form[aria-label]'], ['paragraph', 'p']
   ];
   function roleOf(el) {
     const r = el.getAttribute('role');
@@ -40,7 +40,7 @@ const Engine = (() => {
     for (const [role, sel] of IMPLICIT) if (el.matches(sel)) return role;
     return null;
   }
-  const NAME_FROM_CONTENT = new Set(['button', 'link', 'heading', 'cell', 'columnheader', 'row', 'option', 'tab', 'menuitem', 'listitem']);
+  const NAME_FROM_CONTENT = new Set(['button', 'link', 'heading', 'cell', 'columnheader', 'row', 'option', 'tab', 'menuitem']); // listitem no toma su nombre del contenido, igual que en Playwright
   function labelText(el) {
     const ls = el.labels ? [...el.labels] : [];
     return norm(ls.map(l => l.textContent).join(' '));
@@ -55,7 +55,7 @@ const Engine = (() => {
     }
     if (el.tagName === 'IMG') return norm(el.alt);
     const role = roleOf(el);
-    if (NAME_FROM_CONTENT.has(role)) return norm(visText(el));
+    if (NAME_FROM_CONTENT.has(role)) return norm(visText(el, /^(TD|TH|LI|P|DIV|H[1-6])$/));
     return norm(el.getAttribute('title') || '');
   }
   function textMatch(actual, expected, exact) {
@@ -71,14 +71,17 @@ const Engine = (() => {
     return false;
   }
   const all = scope => [...scope.querySelectorAll('*')];
-  function visText(el) {
+  // bloques: etiquetas que se separan con un espacio (así se arma el nombre accesible de una fila)
+  function visText(el, bloques) {
     let t = '';
     for (const n of el.childNodes) {
       if (n.nodeType === 3) t += n.data;
-      else if (n.nodeType === 1 && !n.hidden && n.style?.display !== 'none') t += visText(n);
+      else if (n.nodeType === 1 && !n.hidden && n.style?.display !== 'none') { const x = visText(n, bloques); t += bloques?.test(n.tagName) ? ` ${x} ` : x; }
     }
     return t;
   }
+  // el <label> de un campo lleva al campo, como en Playwright (fill, check y lecturas; no selectOption)
+  const campo = el => (el?.tagName === 'LABEL' && el.control) || el;
 
   /* ---------- motores de búsqueda: cada uno recibe un elemento contenedor ---------- */
   const Q = {
@@ -90,17 +93,17 @@ const Engine = (() => {
         (o.disabled === undefined || !!el.disabled === o.disabled));
     },
     getByText(scope, root, text, o = {}) {
-      const els = all(scope).filter(el => !hidden(el, root) && !/^(SCRIPT|STYLE|SELECT|OPTION)$/.test(el.tagName));
-      const hit = el => (/^INPUT$/.test(el.tagName) && /^(submit|button)$/.test(el.type)) ? textMatch(el.value, text, o.exact) : textMatch(visText(el), text, o.exact);
-      return els.filter(el => hit(el) && ![...el.children].some(c => !hidden(c, root) && hit(c)));
+      const els = all(scope).filter(el => !/^(SCRIPT|STYLE)$/.test(el.tagName)); // incluye elementos ocultos
+      const hit = el => (/^INPUT$/.test(el.tagName) && /^(submit|button)$/.test(el.type)) ? textMatch(el.value, text, o.exact) : textMatch(el.textContent, text, o.exact);
+      return els.filter(el => hit(el) && ![...el.children].some(hit));
     },
     getByLabel(scope, root, text, o = {}) {
-      return all(scope).filter(el => /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !hidden(el, root) &&
+      return all(scope).filter(el => /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) &&
         ((el.labels && [...el.labels].some(l => textMatch(l.textContent, text, o.exact))) ||
          (el.hasAttribute('aria-label') && textMatch(el.getAttribute('aria-label'), text, o.exact))));
     },
     getByPlaceholder(scope, root, text, o = {}) {
-      return all(scope).filter(el => el.hasAttribute('placeholder') && !hidden(el, root) && textMatch(el.getAttribute('placeholder'), text, o.exact));
+      return all(scope).filter(el => el.hasAttribute('placeholder') && textMatch(el.getAttribute('placeholder'), text, o.exact));
     },
     getByTestId(scope, root, id) {
       return all(scope).filter(el => id instanceof RegExp ? id.test(el.dataset.testid || '') : el.dataset.testid === id);
@@ -111,9 +114,12 @@ const Engine = (() => {
     getByTitle(scope, root, text, o = {}) {
       return all(scope).filter(el => el.hasAttribute('title') && textMatch(el.title, text, o.exact));
     },
-    locator(scope, root, sel) {
+    locator(scope, root, sel, o) {
+      if (o) return Q.locator(scope, root, sel).filter(el => filterOk(el, o, root));
       if (sel.__loc) return sel._resolve([scope]);
       let s = String(sel);
+      const partes = s.split(/\s*>>\s*(?=(?:[^"']|"[^"]*"|'[^']*')*$)/);
+      if (partes.length > 1) return partes.reduce((l, x) => uniq(l.flatMap(sc => Q.locator(sc, root, x))), [scope]);
       if (s.startsWith('xpath=') || s.startsWith('//') || s.startsWith('..')) {
         s = s.replace(/^xpath=/, '');
         if (s.startsWith('/') && !s.startsWith('//')) s = '.' + s;
@@ -122,12 +128,21 @@ const Engine = (() => {
         for (let i = 0; i < r.snapshotLength; i++) out.push(r.snapshotItem(i));
         return out;
       }
-      if (s.startsWith('text=')) return Q.getByText(scope, root, s.slice(5).replace(/^["']|["']$/g, ''));
-      s = s.replace(/^css=/, '');
-      try { return [...scope.querySelectorAll(s)]; }
-      catch { throw new PWError(`Selector CSS inválido: ${s}`); }
+      if (s.startsWith('text=')) { const m = s.slice(5).trim().match(/^(["'])(.*)\1$/); return Q.getByText(scope, root, m ? m[2] : s.slice(5), { exact: !!m }); }
+      return cssPW(scope, root, s.replace(/^css=/, ''));
     }
   };
+  // CSS con los agregados de Playwright (:has-text, :text, :text-is y :visible): se marcan los elementos y se busca por la marca
+  function cssPW(scope, root, sel) {
+    const marcas = [];
+    const marcar = els => { const a = 'data-pw-m' + marcas.length; els.forEach(e => e.setAttribute(a, '')); marcas.push([a, els]); return `[${a}]`; };
+    try {
+      const css = sel.replace(/:(has-text|text-is|text)\(\s*(["'])(.*?)\2\s*\)|:visible(?![\w-])/g, (_, k, q, t) => marcar(
+        !k ? all(root).filter(e => !hidden(e, root)) : k === 'has-text' ? all(root).filter(e => textMatch(e.textContent, t)) : Q.getByText(root, root, t, { exact: k === 'text-is' })));
+      return [...scope.querySelectorAll(css)];
+    } catch { throw new PWError(`Selector CSS inválido: ${sel}`); }
+    finally { marcas.forEach(([a, els]) => els.forEach(e => e.removeAttribute(a))); }
+  }
   const GETTERS = ['getByRole', 'getByText', 'getByLabel', 'getByPlaceholder', 'getByTestId', 'getByAltText', 'getByTitle', 'locator'];
 
   /* ---------- Locator ---------- */
@@ -166,38 +181,38 @@ const Engine = (() => {
         if (l.length > 1) throw new PWError(`strict mode violation: ${this.desc} encontró ${l.length} elementos.\n  Usa filter(), un nombre más específico o { exact: true } para quedarte con uno.`);
         if (!l.length) return { ok: false, why: `esperando ${this.desc}` };
         const el = l[0];
-        if (want === 'attached') return { ok: true, v: el };
+        if (want === 'attached') return { ok: true, v: campo(el) };
         if (hidden(el, r.root)) return { ok: false, why: `el elemento no es visible` };
         if (want === 'enabled' && el.disabled) return { ok: false, why: `el elemento está deshabilitado` };
         return { ok: true, v: el };
       }, entry);
     }
-    click(o) { return this._act('click', [o], async e => { const el = await this._one(e, 'enabled'); e.el = el; await this.run.flash(el); this.run.app.click(el); }); }
+    click(o) { return this._act('click', [o], async e => { const el = await this._one(e, 'enabled'); e.el = el; await this.run.flash(el); this.run.foco = campo(el); this.run.app.click(el); }); }
     dblclick(o) { return this.click(o); }
     hover() { return this._act('hover', [], async e => { e.el = await this._one(e); await this.run.flash(e.el); }); }
-    focus() { return this._act('focus', [], async e => { e.el = await this._one(e); e.el.focus?.(); }); }
+    focus() { return this._act('focus', [], async e => { e.el = campo(await this._one(e)); this.run.foco = e.el; }); }
     fill(v) {
       return this._act('fill', [v], async e => {
         if (typeof v !== 'string') throw new PWError(`fill() espera un texto (string), recibió ${typeof v}`);
-        const el = await this._one(e, 'enabled'); e.el = el;
+        const el = campo(await this._one(e, 'enabled')); e.el = el;
         if (el.tagName === 'SELECT') throw new PWError(`Error: el elemento es un <select>. fill() solo sirve para <input>, <textarea> o [contenteditable]. Para listas desplegables usa selectOption().`);
         if (!/^(INPUT|TEXTAREA)$/.test(el.tagName) || /^(checkbox|radio|submit|button)$/.test(el.type)) throw new PWError(`Error: el elemento no es un <input>, <textarea> ni [contenteditable]; no se puede usar fill().`);
         if (el.readOnly) throw new PWError('Error: el campo es de solo lectura.');
-        await this.run.flash(el); el.value = v; this.run.app.input(el);
+        await this.run.flash(el); this.run.foco = el; el.value = v; e.valor = v; this.run.app.input(el);
       });
     }
     clear() { return this.fill(''); }
-    pressSequentially(t) { return this._act('pressSequentially', [t], async e => { const el = await this._one(e, 'enabled'); e.el = el; await this.run.flash(el); el.value += t; this.run.app.input(el); }); }
+    pressSequentially(t) { return this._act('pressSequentially', [t], async e => { const el = campo(await this._one(e, 'enabled')); e.el = el; await this.run.flash(el); this.run.foco = el; el.value += t; e.valor = el.value; this.run.app.input(el); }); }
     type(t) { return this.pressSequentially(t); }
     press(key) {
       return this._act('press', [key], async e => {
-        const el = await this._one(e, 'enabled'); e.el = el; e.key = key; await this.run.flash(el);
+        const el = await this._one(e, 'enabled'); e.el = el; e.key = key; await this.run.flash(el); this.run.foco = el;
         this.run.app.press(el, key);
       });
     }
     _setChecked(on, name) {
       return this._act(name, [], async e => {
-        const el = await this._one(e, 'enabled'); e.el = el;
+        const el = campo(await this._one(e, 'enabled')); e.el = el;
         if (!/^(checkbox|radio)$/.test(el.type) && el.getAttribute('role') !== 'checkbox') throw new PWError(`Error: no es un checkbox ni un radio; no se puede usar ${name}().`);
         await this.run.flash(el);
         if (el.checked !== on) { el.checked = on; this.run.app.change(el); }
@@ -248,11 +263,12 @@ const Engine = (() => {
     allInnerTexts() { return this._now('allInnerTexts', () => this._resolve().map(e => norm(e.textContent))); }
     async all() { return this._resolve().map((_, i) => this.nth(i)); }
   }
+  const kindsDe = (g, a) => [g, ...(a[0]?.kinds || []), ...(a[1]?.has?.kinds || []), ...(a[1]?.hasNot?.kinds || [])];
   for (const g of GETTERS) {
-    Locator.prototype[g] = function (...a) { return this._add({ k: g, a }, `${g}(${fmtArgs(a)})`); };
+    Locator.prototype[g] = function (...a) { return this._add({ k: g, a, kinds: kindsDe(g, a) }, `${g}(${fmtArgs(a)})`); };
   }
   function filterOk(el, o, root) {
-    if (o.hasText !== undefined && !textMatch(visText(el), o.hasText, false)) return false;
+    if (o.hasText !== undefined && !textMatch(el.textContent, o.hasText, false)) return false;
     if (o.hasNotText !== undefined && textMatch(el.textContent, o.hasNotText, false)) return false;
     if (o.has && !o.has._resolve([el]).length) return false;
     if (o.hasNot && o.hasNot._resolve([el]).length) return false;
@@ -263,7 +279,7 @@ const Engine = (() => {
   /* ---------- Page ---------- */
   function makePage(run) {
     const page = { __page: true };
-    for (const g of GETTERS) page[g] = (...a) => new Locator(run, [{ k: g, a }], `${g === 'locator' ? 'page.locator' : 'page.' + g}(${fmtArgs(a)})`);
+    for (const g of GETTERS) page[g] = (...a) => new Locator(run, [{ k: g, a, kinds: kindsDe(g, a) }], `${g === 'locator' ? 'page.locator' : 'page.' + g}(${fmtArgs(a)})`);
     // primer paso sin prefijo "page." en la descripción del Locator para que se vea como Playwright
     page.goto = (url, o) => run.action(`page.goto(${fmt(url)})`, { type: 'goto', url }, async e => {
       if (typeof url !== 'string') throw new PWError('page.goto() necesita una URL de texto');
@@ -277,10 +293,11 @@ const Engine = (() => {
     page.title = () => run.action('page.title()', { type: 'read', name: 'title' }, async () => run.app.title());
     page.waitForTimeout = ms => run.action(`page.waitForTimeout(${ms})`, { type: 'wait', ms }, async () => { run.tick(ms); });
     page.waitForURL = (u, o = {}) => run.action(`page.waitForURL(${fmt(u)})`, { type: 'waitURL' }, async e => {
-      await run.waitUntil(() => urlMatch(run.app.url, u) ? { ok: true } : { ok: false, why: `URL actual: ${run.app.url}` }, e, o.timeout);
+      await run.waitUntil(() => urlGlob(run.app.url, u) ? { ok: true } : { ok: false, why: `URL actual: ${run.app.url}` }, e, o.timeout);
     });
     page.waitForLoadState = () => run.action('page.waitForLoadState()', { type: 'read' }, async () => {});
     page.reload = () => run.action('page.reload()', { type: 'goto' }, async () => run.app.go(run.app.path));
+    page.close = () => run.action('page.close()', { type: 'read' }, async () => {});
     page.pause = () => run.action('page.pause()', { type: 'read' }, async () => {});
     page.screenshot = () => run.action('page.screenshot()', { type: 'read' }, async () => {});
     page.click = (s, o) => page.locator(s).click(o);
@@ -288,10 +305,15 @@ const Engine = (() => {
     page.check = s => page.locator(s).check();
     page.selectOption = (s, v) => page.locator(s).selectOption(v);
     page.press = (s, k) => page.locator(s).press(k);
-    page.keyboard = { press: k => run.action(`page.keyboard.press(${fmt(k)})`, { type: 'action', name: 'press', key: k }, async e => { e.key = k; const el = run.root.ownerDocument.activeElement; if (el && run.root.contains(el)) run.app.press(el, k); }) };
+    page.keyboard = { press: k => run.action(`page.keyboard.press(${fmt(k)})`, { type: 'action', name: 'press', key: k }, async e => { e.key = k; const el = run.foco; if (el && run.root.contains(el)) { e.el = el; run.app.press(el, k); } }),
+      type: t => run.action(`page.keyboard.type(${fmt(t)})`, { type: 'action', name: 'type', args: [t] }, async e => { const el = run.foco; if (el && run.root.contains(el) && /^(INPUT|TEXTAREA)$/.test(el.tagName)) { e.el = el; el.value += t; e.valor = el.value; run.app.input(el); } }) };
     return page;
   }
-  const urlMatch = (url, u) => u instanceof RegExp ? u.test(url) : (u.startsWith('/') ? url === BASE + u : url === u);
+  // toHaveURL compara el texto completo (con baseURL); los comodines ** y * solo existen en waitForURL
+  const conBase = u => /^(\*|[a-z]+:)/i.test(u) ? u : BASE + (u.startsWith('/') ? '' : '/') + u;
+  const urlMatch = (url, u) => u instanceof RegExp ? new RegExp(u.source, u.flags.replace(/[gy]/g, '')).test(url) : typeof u === 'function' ? !!u(new URL(url)) : url === conBase(String(u));
+  const urlGlob = (url, u) => typeof u !== 'string' ? urlMatch(url, u) : new RegExp('^' + conBase(u).replace(/\*\*|[*{},.+?^$()|[\]\\]/g, (c, i, t) =>
+    c === '**' ? '.*' : c === '*' ? '[^/]*' : c === '{' ? '(?:' : c === '}' ? ')' : c === ',' && /\{[^}]*$/.test(t.slice(0, i)) ? '|' : '\\' + c) + '$').test(url);
 
   /* ---------- expect ---------- */
   function makeExpect(getRun) {
@@ -317,12 +339,13 @@ const Engine = (() => {
         if (isLoc && pageMatchers.includes(name)) throw new PWError(`${name}() se usa con page, no con un localizador: await expect(page).${name}(...)`);
         if (isPage && locMatchers.includes(name)) throw new PWError(`${name}() se usa con un localizador, no con page.`);
         const opts = (name === 'toHaveAttribute' ? args[2] : args[1]) || (name.match(/toBe(Visible|Hidden|Checked|Enabled|Disabled|Editable|Focused|Attached|Empty)/) ? args[0] : null) || {};
-        return run.action(desc, { type: 'assert', matcher: name, neg, loc: isLoc ? subject : null, expected: args[0], soft }, async e => {
+        return run.action(desc, { type: 'assert', matcher: name, neg, loc: isLoc ? subject : null, expected: args[0], args, page: isPage, soft }, async e => {
           await run.waitUntil(() => {
             const r = evalLoc(run, subject, name, args, isPage);
             e.received = r.received; e.el = r.el; e.list = r.list;
-            return (r.pass !== neg) ? { ok: true } : { ok: false, why: r.why };
-          }, e, opts.timeout, true);
+            return cumple(r, neg) ? { ok: true } : { ok: false, why: r.why };
+          }, e, opts.timeout ?? 5000, true);
+          e.foto = foto(run.root); // la página en el momento de la verificación, para revisar los requisitos
         });
       };
     }
@@ -351,10 +374,12 @@ const Engine = (() => {
     }
     return m;
   }
+  // si el elemento no existe, la aserción falla con y sin .not (salvo visible, oculto, attached y cantidad)
+  const cumple = (r, neg) => !r.falta && r.pass !== !!neg;
   function evalLoc(run, subject, name, args, isPage) {
     const exp = args[0];
     if (isPage) {
-      if (name === 'toHaveURL') return { pass: urlMatch(run.app.url, exp), received: run.app.url, why: `URL esperada: ${fmt(exp)}\nURL recibida: ${run.app.url}` };
+      if (name === 'toHaveURL') return { pass: urlMatch(run.app.url, exp), received: run.app.url, why: `URL esperada: ${fmt(exp)}\nURL recibida: ${run.app.url}` + (typeof exp === 'string' && exp.includes('*') ? '\ntoHaveURL() no acepta comodines como **: usa la ruta completa o una expresión regular, por ejemplo /inventario$/' : '') };
       const t = run.app.title(); return { pass: exp instanceof RegExp ? exp.test(t) : t === exp, received: t, why: `Título recibido: '${t}'` };
     }
     const list = subject._resolve();
@@ -363,38 +388,58 @@ const Engine = (() => {
     if (list.length > 1 && !multiOk) throw new PWError(`strict mode violation: ${subject.desc} encontró ${list.length} elementos.\n  Una aserción necesita un único elemento: usa filter(), first() o un nombre más específico.`);
     const el = list[0];
     const vis = el && !hidden(el, run.root);
+    if (!el && !multiOk && !/^toBe(Visible|Hidden|Attached)$/.test(name)) return { pass: false, falta: true, why: `no se encontró ${subject.desc}` };
+    const c = campo(el); // valor y estado se leen del campo aunque el localizador apunte a su etiqueta
     const txt = el ? norm(el.tagName === 'INPUT' ? el.value : el.textContent) : null;
     switch (name) {
-      case 'toBeVisible': return { pass: !!vis, el, why: el ? 'el elemento existe pero no es visible' : `no se encontró ${subject.desc}` };
+      case 'toBeVisible': return { pass: !!vis === (args[0]?.visible ?? true), el, why: el ? 'el elemento existe pero no es visible' : `no se encontró ${subject.desc}` };
       case 'toBeHidden': return { pass: !vis, el, why: 'el elemento sigue visible' };
       case 'toBeAttached': return { pass: !!el, el, why: 'el elemento no existe' };
       case 'toHaveText': case 'toContainText': {
-        if (multiOk) { const ts = list.map(e => norm(e.textContent)); const pass = ts.length === exp.length && exp.every((x, i) => name === 'toHaveText' ? (x instanceof RegExp ? x.test(ts[i]) : ts[i] === norm(x)) : ts[i].includes(x)); return { pass, received: ts, why: `Recibido: ${JSON.stringify(ts)}` }; }
-        if (!el) return { pass: false, why: `no se encontró ${subject.desc}` };
+        if (multiOk) { const ts = list.map(e => norm(e.textContent)); const ok = (x, t) => x instanceof RegExp ? x.test(t) : name === 'toHaveText' ? t === norm(x) : t.includes(norm(x));
+          // toHaveText exige la lista completa; toContainText acepta un subconjunto en el mismo orden
+          let k = 0; const pass = name === 'toHaveText' ? ts.length === exp.length && exp.every((x, i) => ok(x, ts[i])) : (ts.forEach(t => { if (k < exp.length && ok(exp[k], t)) k++; }), k === exp.length); return { pass, received: ts, why: `Recibido: ${JSON.stringify(ts)}` }; }
         const pass = exp instanceof RegExp ? exp.test(txt) : name === 'toHaveText' ? txt === norm(exp) : txt.includes(norm(exp));
         return { pass, el, received: txt, why: `Texto esperado: ${fmt(exp)}\nTexto recibido: '${txt}'` };
       }
-      case 'toHaveValue': return { pass: !!el && (exp instanceof RegExp ? exp.test(el.value) : el.value === exp), el, received: el?.value, why: `Valor recibido: '${el?.value ?? ''}'` };
-      case 'toBeChecked': { const want = args[0]?.checked ?? true; return { pass: !!el && el.checked === want, el, why: `checked = ${el?.checked}` }; }
-      case 'toBeEnabled': return { pass: !!el && !el.disabled, el, why: 'el elemento está deshabilitado' };
-      case 'toBeDisabled': return { pass: !!el && !!el.disabled, el, why: 'el elemento está habilitado' };
-      case 'toBeEditable': return { pass: !!el && !el.disabled && !el.readOnly, el, why: 'no es editable' };
-      case 'toBeFocused': return { pass: !!el && el === el.ownerDocument.activeElement, el, why: 'no tiene el foco' };
+      case 'toHaveValue': return { pass: exp instanceof RegExp ? exp.test(c.value) : c.value === exp, el: c, received: c.value, why: `Valor recibido: '${c.value ?? ''}'` };
+      case 'toBeChecked': { const want = args[0]?.checked ?? true; return { pass: c.checked === want, el: c, why: `checked = ${c.checked}` }; }
+      case 'toBeEnabled': return { pass: !c.disabled, el: c, why: 'el elemento está deshabilitado' };
+      case 'toBeDisabled': return { pass: !!c.disabled, el: c, why: 'el elemento está habilitado' };
+      case 'toBeEditable': return { pass: !c.disabled && !c.readOnly, el: c, why: 'no es editable' };
+      case 'toBeFocused': return { pass: el === run.foco, el, why: 'no tiene el foco' };
       case 'toBeEmpty': return { pass: !!el && !(el.value ?? el.textContent).trim(), el, why: 'no está vacío' };
       case 'toHaveAttribute': { const v = el?.getAttribute(exp); const want = args[1]; return { pass: !!el && v !== null && (want === undefined || (want instanceof RegExp ? want.test(v) : v === want)), el, why: `atributo ${exp} = ${v}` }; }
     }
     return { pass: false, why: 'aserción no soportada en el laboratorio' };
   }
 
+  // copia de la página en un documento aparte: conserva valores, casillas y etiquetas sin tocar la original
+  function foto(root) {
+    const d = document.implementation.createHTMLDocument(''), c = d.importNode(root, true);
+    d.body.append(c);
+    const de = root.querySelectorAll('select'); c.querySelectorAll('select').forEach((x, i) => { x.value = de[i].value; });
+    return c;
+  }
+
   /* ---------- una ejecución (un test) ---------- */
+  const MAX_PASOS = 600;
   class Run {
     constructor(appDef, root, ui, delay) {
       this.root = root; this.ui = ui; this.delay = delay; this.entries = [];
       this.clock = 0; this.timers = [];
+      this.plazo(30000); this.espera = Infinity; // el test tiene 30 s y cada acción espera hasta que se acaben, como en Playwright Test
+      this.foco = null; this.activas = 0; this.esperando = 0; this.repe = {}; this.ultima = performance.now(); this.fin = null;
       this.app = new AppHost(appDef, root, this);
     }
-    log(e) { this.entries.push(e); this.ui?.step(e); return e; }
-    tick(ms) {
+    log(e) {
+      if (this.fin) throw this.fin;
+      if (this.entries.length >= MAX_PASOS) throw this.cancelar(new PWError(`El test lleva más de ${MAX_PASOS} pasos: probablemente hay un bucle que nunca termina. Revisa la condición del while o del for.`));
+      this.entries.push(e); this.ui?.step(e); return e;
+    }
+    // tiempo máximo a partir de ahora; 0 significa sin límite, pero el laboratorio corta a los 5 minutos
+    plazo(ms) { this.limite = ms > 0 && ms < 300000 ? ms : 300000; this.vence = this.clock + this.limite; }
+    tick(ms, esperando) {
       const end = this.clock + ms;
       for (;;) {
         this.timers.sort((a, b) => a.at - b.at);
@@ -403,34 +448,49 @@ const Engine = (() => {
         this.timers.shift(); this.clock = Math.max(this.clock, t.at); t.fn();
       }
       this.clock = end;
+      if (end >= this.vence && !esperando) this.cancelar(new PWError((this.bdd ? `El step superó el límite de ${this.limite / 1000} segundos de Cucumber (function timed out).` : `El test superó el límite de ${this.limite / 1000} segundos (Test timeout of ${this.limite}ms exceeded).`) + `\n  Si hay un while o un for, revisa que su condición llegue a cumplirse. Para esperar algo usa una aserción como toBeVisible(), que espera sola.`));
     }
+    // termina el test: lo que quede corriendo falla en su próximo paso
+    cancelar(err) { if (!this.fin) { this.fin = err; this.alCancelar?.(err); } return this.fin; }
     later(ms, fn) { this.timers.push({ at: this.clock + ms, fn }); }
-    async waitUntil(check, entry, timeout = 5000, isAssert) {
+    async waitUntil(check, entry, timeout = this.espera, isAssert) {
       const start = this.clock; let last = '';
-      for (;;) {
-        const r = check();
-        if (r.ok) { if (entry) entry.waited = this.clock - start; return r.v; }
-        last = r.why || last;
-        if (this.clock - start >= timeout) {
-          const kind = isAssert ? 'Error: Timed out' : 'TimeoutError: Timeout';
-          throw new PWError(`${kind} ${timeout}ms esperando.\n  ${last}`);
+      this.esperando++;
+      try {
+        for (;;) {
+          if (this.fin) throw this.fin;
+          const r = check();
+          if (r.ok) { if (entry) entry.waited = this.clock - start; return r.v; }
+          last = r.why || last;
+          if (this.clock >= this.vence) throw this.cancelar(new PWError(`TimeoutError: Timeout ${this.limite}ms esperando.\n  ${last}\n  Se acabó el tiempo máximo (${this.limite / 1000} segundos).`));
+          if (this.clock - start >= timeout) throw new PWError(`${isAssert ? 'Error: Timed out' : 'TimeoutError: Timeout'} ${timeout}ms esperando.\n  ${last}`);
+          // con varias acciones a la vez (Promise.all) el reloj solo avanza cuando todas están esperando
+          if (this.activas > this.esperando) { await sleep(10); continue; }
+          if (this.esperando > 1) await null;
+          this.tick(100, true);
         }
-        this.tick(100);
-      }
+      } finally { this.esperando--; }
     }
     action(desc, meta, fn) {
-      const entry = this.log({ desc, ...meta, status: 'pending', awaited: false, t: this.clock });
+      const entry = this.log({ desc, ...meta, status: 'pending', awaited: false, t: this.clock, fase: this.fase });
       let p = null;
       const go = () => p || (p = (async () => {
-        entry.status = 'running'; this.ui?.update(entry);
-        await sleep(this.delay);
-        try { const v = await fn(entry); entry.status = 'ok'; return v; }
+        entry.status = 'running'; this.ui?.update(entry); this.activas++;
+        // repetir la misma lectura en un bucle también gasta el tiempo del test
+        const n = this.repe[desc] = (this.repe[desc] || 0) + 1;
+        try {
+          await sleep(n > 10 ? Math.min(this.delay, 20) : this.delay);
+          this.tick(0);
+          if (this.fin) throw this.fin;
+          if (meta.type === 'read' || n > 20 || this.entries.length > 150) this.tick(Math.min(20 * n, 500));
+          const v = await fn(entry); if (this.fin) throw this.fin; entry.status = 'ok'; return v;
+        }
         catch (err) {
           entry.status = 'fail'; entry.error = err.message;
-          if (meta.soft) { return; }
+          if (meta.soft && !this.fin) { return; }
           throw err;
         }
-        finally { this.ui?.update(entry); }
+        finally { this.activas--; this.ultima = performance.now(); this.ui?.update(entry); }
       })());
       return {
         then: (a, b) => { entry.awaited = true; return go().then(a, b); },
@@ -443,15 +503,18 @@ const Engine = (() => {
       el.classList.add('pw-hit');
       await sleep(Math.min(260, this.delay + 60));
       el.classList.remove('pw-hit');
+      if (this.fin) throw this.fin;
     }
   }
 
   /* ---------- host de la mini-app ---------- */
+  const duenos = new WeakMap(); // qué host está usando cada contenedor
   class AppHost {
     constructor(def, root, run) {
       this.def = def; this.root = root; this.run = run; this.state = def.state ? def.state() : {};
       this.path = null; this.url = 'about:blank';
       root.innerHTML = '<div class="app-blank">about:blank</div>';
+      duenos.set(root, this);
       run.ui?.url(this.url);
     }
     ctx() { const self = this; return { state: this.state, root: this.root, go: p => this.go(p), later: (ms, fn) => this.run.later(ms, fn), $: s => this.root.querySelector(s), $$: s => [...this.root.querySelectorAll(s)], get path() { return self.path; } }; }
@@ -481,6 +544,7 @@ const Engine = (() => {
         if (el.dataset.enter && this.def.acts[el.dataset.enter]) return this.def.acts[el.dataset.enter](el, c);
         if (el.form?.dataset.submit && el.tagName === 'INPUT') return this.def.acts[el.form.dataset.submit](el.form, c);
       }
+      if (/^(BUTTON|A)$/.test(el.tagName) ? key === 'Enter' || (key === 'Space' && el.tagName === 'BUTTON') : key === 'Space' && el.type === 'checkbox') return this.click(el);
     }
   }
 
@@ -488,42 +552,149 @@ const Engine = (() => {
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
   function prepare(code) {
     return code
-      .replace(/^\s*import\s[^;\n]*;?\s*$/mg, '')
-      .replace(/^\s*(const|let|var)\s*\{[^}]*\}\s*=\s*require\([^)]*\);?\s*$/mg, '')
+      .replace(/^[ \t]*import\s+(?:[\w$*{}\s,]+?\s+from\s*|\{[^}]*\}\s*from\s*)?(["'])[^"'\n]*\1[ \t]*;?/mg, '')
+      .replace(/^[ \t]*(const|let|var)\s*\{[^}]*\}\s*=\s*require\([^)]*\)[ \t]*;?/mg, '')
       .replace(/^\s*export\s+(default\s+)?/mg, '');
   }
-  async function execute(code, appDef, root, ui, { delay = 160 } = {}) {
+  /* Separa el código en piezas (e: espacio, c: comentario, s: texto o regex, P: plantilla abierta en ${, w: palabra, p: signo)
+     para quitar comentarios y vigilar bucles sin tocar textos, plantillas ni expresiones regulares. */
+  const ANTES_DE_REGEX = new Set(['return', 'typeof', 'case', 'in', 'of', 'do', 'else', 'await', 'yield', 'void', 'delete', 'throw', 'new', 'instanceof']);
+  function piezas(src) {
+    const out = [], pila = [];
+    let i = 0, ant = null;
+    const pon = (t, v, x) => { const k = { t, v, ...x }; out.push(k); i += v.length; if (t !== 'e' && t !== 'c') ant = k; };
+    const lee = re => { re.lastIndex = i; return re.exec(src)?.[0]; };
+    const plantilla = () => { // desde ` o desde la } que cierra ${
+      let j = i + 1;
+      while (j < src.length && src[j] !== '`' && !(src[j] === '$' && src[j + 1] === '{')) j += src[j] === '\\' ? 2 : 1;
+      const abre = src[j] === '$';
+      if (abre) pila.push({ v: '`' });
+      pon(abre ? 'P' : 's', src.slice(i, j + (abre ? 2 : 1)));
+    };
+    while (i < src.length) {
+      const c = src[i]; let v;
+      if ((v = lee(/\s+/y))) pon('e', v);
+      else if ((v = lee(/\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/y))) pon('c', v);
+      else if ((v = lee(/"(?:[^"\\\n]|\\[\s\S])*"?|'(?:[^'\\\n]|\\[\s\S])*'?/y))) pon('s', v);
+      else if (c === '`') plantilla();
+      else if ((v = lee(/[\w$\u00aa-\uffff]+/y))) pon('w', v, { prop: ant?.v === '.' || ant?.v === '?.' });
+      else if (c === '/' && (!ant || ant.t === 'P' || (ant.t === 'w' && !ant.prop && ANTES_DE_REGEX.has(ant.v)) || (ant.t === 'p' && !/^(\]|\+\+|--)$/.test(ant.v) && (ant.v !== ')' || ant.ctl))) &&
+        (v = lee(/\/(?:[^/\\[\n]|\\.|\[(?:[^\]\\\n]|\\.)*\])+\/[a-z]*/y))) pon('s', v);
+      else if (c === '}' && pila.at(-1)?.v === '`') { pila.pop(); plantilla(); }
+      else {
+        if ('([{'.includes(c)) { pila.push({ v: c, ctl: c === '(' && ant?.t === 'w' && !ant.prop && /^(if|while|for|with)$/.test(ant.v) }); pon('p', c); }
+        else if (')]}'.includes(c)) { const x = pila.pop(); pon('p', c, { ctl: x?.ctl }); }
+        else pon('p', lee(/\?\.|\+\+|--|\.\.\./y) || c);
+      }
+    }
+    return out;
+  }
+  const sinComentarios = src => piezas(String(src || '')).map(k => k.t === 'c' ? ' ' : k.v).join('');
+  // agrega __vuelta() a la condición de cada while, do-while y for; así un bucle sin fin se corta en vez de congelar la página
+  function vigilarBucles(src) {
+    const ks = piezas(src), sig = k => { while (ks[k]?.t === 'e' || ks[k]?.t === 'c') k++; return k; };
+    ks.forEach((k, n) => {
+      if (k.t !== 'w' || k.prop || (k.v !== 'while' && k.v !== 'for')) return;
+      const a = sig(n + 1); if (ks[a]?.v !== '(' || ks[a].t !== 'p') return;
+      let z = a, prof = 0; const pc = [];
+      for (; z < ks.length; z++) {
+        const x = ks[z]; if (x.t === 'P') prof++; else if (x.t === 's' && x.v[0] === '}') prof--;
+        if (x.t !== 'p') continue;
+        if ('([{'.includes(x.v)) prof++; else if (')]}'.includes(x.v) && --prof === 0) break;
+        if (x.v === ';' && prof === 1) pc.push(z);
+      }
+      if (!ks[z]) return;
+      if (k.v === 'while') { ks[a].out = '(__vuelta() && ('; ks[z].out = '))'; }
+      else if (pc.length === 2) {
+        const vacia = sig(pc[0] + 1) === pc[1];
+        ks[pc[0]].out = vacia ? '; __vuelta()' : '; __vuelta() && ('; if (!vacia) ks[pc[1]].out = ');';
+      }
+    });
+    return ks.map(k => k.out ?? k.v).join('');
+  }
+  // compila el código del alumno; el error de sintaxis siempre sale del código original
+  function compilar(nombres, code) {
+    const original = new AsyncFunction(...nombres, code);
+    try { return new AsyncFunction(...nombres, '__vuelta', vigilarBucles(code)); } catch { return original; }
+  }
+  const DETENIDO = 'Detuviste la ejecución antes de que terminara.';
+  function guardia(alCortar) {
+    const g = { t: 0, fin: null, parar: false };
+    g.vuelta = () => {
+      if (g.parar) throw new PWError(DETENIDO);
+      const ahora = performance.now();
+      if (!g.t) { g.t = ahora; setTimeout(() => { g.t = 0; }); } // vuelve a cero cada vez que el código suelta el navegador
+      else if (ahora - g.t > 1500) {
+        g.fin = new PWError('Bucle sin fin: un while o un for se repite sin parar y nunca espera nada, así que congelaría el navegador.\nRevisa la condición: algo dentro del bucle tiene que hacer que deje de cumplirse. Para esperar un elemento no necesitas un bucle: usa await expect(localizador).toBeVisible().');
+        alCortar?.(g.fin); throw g.fin;
+      }
+      return true;
+    };
+    return g;
+  }
+  // espera código del alumno que corre fuera de un test, con tope de tiempo y opción de detener
+  function conTope(p, signal) {
+    return new Promise((ok, no) => {
+      const parar = () => no(new PWError(DETENIDO)), t = setTimeout(() => no(new PWError('El código fuera de los tests tardó más de 30 segundos.')), 30000);
+      if (signal?.aborted) parar();
+      signal?.addEventListener('abort', parar);
+      Promise.resolve(p).then(ok, no).finally(() => { clearTimeout(t); signal?.removeEventListener('abort', parar); });
+    });
+  }
+  // corre una función del alumno dentro de un test: se corta si se acaba el tiempo, si se detiene o si hay un bucle sin fin
+  async function vigilar(run, g, signal, fn) {
+    if (run.fin) throw run.fin;
+    const corte = new Promise((_, no) => { run.alCancelar = no; }); corte.catch(() => {});
+    const parar = () => run.cancelar(new PWError(DETENIDO));
+    signal?.addEventListener('abort', parar);
+    run.ultima = performance.now();
+    // si el alumno espera con su propio setTimeout, el reloj del test avanza con el tiempo real
+    const reloj = setInterval(() => { const t = performance.now(); if (!run.activas && t - run.ultima > 100) { run.tick(t - run.ultima); run.ultima = t; } }, 100);
+    if (signal?.aborted) parar();
+    const p = run.fin ? Promise.resolve() : (async () => fn())();
+    try { await Promise.race([p, corte]); if (run.fin) throw run.fin; }
+    finally {
+      clearInterval(reloj); signal?.removeEventListener('abort', parar);
+      if (run.fin) { g.parar = true; await Promise.race([p.catch(() => {}), sleep(300)]); g.parar = false; }
+    }
+  }
+  async function execute(code, appDef, root, ui, { delay = 160, signal } = {}) {
     const result = { code, tests: [], error: null };
     const top = { hooks: { before: [], after: [] }, parent: null, title: '' };
     let scope = top; const tests = [];
     const test = (title, a, b) => { const fn = typeof a === 'function' ? a : b; if (typeof fn !== 'function') throw new PWError(`test('${title}') necesita una función async como segundo argumento`); tests.push({ title: (scope.title ? scope.title + ' › ' : '') + title, fn, scope }); };
     test.only = test; test.skip = () => {}; test.fixme = () => {};
     test.describe = (title, a, b) => { const fn = typeof a === 'function' ? a : b; const s = { hooks: { before: [], after: [] }, parent: scope, title: (scope.title ? scope.title + ' › ' : '') + title }; const prev = scope; scope = s; try { fn(); } finally { scope = prev; } };
-    test.describe.serial = test.describe; test.describe.parallel = test.describe; test.describe.configure = () => {}; test.describe.only = test.describe; test.describe.skip = () => {};
-    test.beforeEach = fn => scope.hooks.before.push(fn);
-    test.afterEach = fn => scope.hooks.after.push(fn);
-    test.beforeAll = fn => scope.hooks.before.push(fn);
+    test.describe.serial = test.describe; test.describe.parallel = test.describe; test.describe.configure = o => { if (o?.timeout !== undefined) tope = o.timeout; }; test.describe.only = test.describe; test.describe.skip = () => {};
+    const hook = lista => (a, b) => scope.hooks[lista].push(typeof a === 'function' ? a : b); // el título es opcional
+    test.beforeEach = hook('before'); test.afterEach = hook('after'); test.beforeAll = hook('before');
     test.afterAll = () => {};
-    test.use = () => {}; test.setTimeout = () => {}; test.slow = () => {};
+    test.use = () => {};
+    let tope = 30000;
+    test.setTimeout = ms => { if (cur) { cur.plazo(ms); cur.vence = cur.limite; } else tope = ms; };
+    test.slow = () => { if (cur) test.setTimeout(cur.limite * 3); };
     test.step = async (t, fn) => { cur?.log({ desc: `test.step('${t}')`, type: 'step', status: 'ok', awaited: true }); return fn(); };
     let cur = null;
-    const expect = makeExpect(() => cur);
+    const expect = makeExpect(() => cur), g = guardia(e => cur?.cancelar(e));
     let fn;
-    try { fn = new AsyncFunction('test', 'expect', prepare(code)); }
+    try { fn = compilar(['test', 'expect'], prepare(code)); }
     catch (e) { result.error = 'Error de sintaxis: ' + e.message + '\nRevisa paréntesis, llaves y comillas.'; return result; }
-    try { await fn(test, expect); }
-    catch (e) { result.error = (e.name === 'ReferenceError' ? 'ReferenceError: ' : '') + e.message; return result; }
+    try { await conTope(fn(test, expect, g.vuelta), signal); if (g.fin) throw g.fin; }
+    catch (e) { g.parar = true; result.error = (e.name === 'ReferenceError' ? 'ReferenceError: ' : '') + e.message; return result; }
     if (!tests.length) { result.error = 'No se encontró ningún test. Escribe tu código dentro de test(\'nombre\', async ({ page }) => { ... });'; return result; }
     for (const t of tests) {
-      cur = new Run(appDef, root, ui, delay);
+      cur = new Run(appDef, root, ui, delay); cur.plazo(tope);
       ui?.testStart(t.title);
       const page = makePage(cur);
       const chain = []; for (let s = t.scope; s; s = s.parent) chain.unshift(s);
       const tr = { title: t.title, ok: true, error: null, entries: cur.entries, run: cur };
       try {
-        for (const s of chain) for (const h of s.hooks.before) await h({ page, baseURL: BASE });
-        await t.fn({ page, baseURL: BASE, request: null });
-        for (const s of chain.slice().reverse()) for (const h of s.hooks.after) await h({ page });
+        const run = cur;
+        await vigilar(run, g, signal, async () => {
+          run.fase = 'before'; for (const s of chain) for (const h of s.hooks.before) await h({ page, baseURL: BASE });
+          run.fase = null; await t.fn({ page, baseURL: BASE, request: null });
+          for (const s of chain.slice().reverse()) for (const h of s.hooks.after) await h({ page });
+        });
         await sleep(30);
         const lost = cur.entries.filter(e => !e.awaited);
         if (lost.length) { tr.ok = false; tr.error = `Falta await en ${lost.length === 1 ? 'esta línea' : 'estas líneas'}:\n` + lost.map(e => '  • ' + e.desc).join('\n') + '\nSin await, el test no espera a que termine la acción y termina antes de tiempo.'; lost.forEach(e => { e.status = 'lost'; ui?.update(e); }); }
@@ -533,12 +704,14 @@ const Engine = (() => {
         tr.ok = false; tr.error = e.message;
         const lost = cur.entries.filter(x => !x.awaited);
         lost.forEach(x => { x.status = 'lost'; ui?.update(x); });
-        if (lost.length) tr.error = `Falta await en:\n` + lost.map(x => '  • ' + x.desc).join('\n') + '\nEsa acción nunca se esperó, por eso falló lo que venía después:\n' + e.message;
+        if (lost.length && !signal?.aborted) tr.error = `Falta await en:\n` + lost.map(x => '  • ' + x.desc).join('\n') + '\nEsa acción nunca se esperó, por eso falló lo que venía después:\n' + e.message;
       }
       tr.url = cur.app.url; tr.state = cur.app.state; tr.html = root.innerHTML;
       result.tests.push(tr);
       ui?.testEnd(tr);
+      if (signal?.aborted) { result.detenido = true; if (result.tests.length < tests.length) result.error = DETENIDO; break; }
     }
+    g.parar = true; // lo que haya quedado suelto termina en su próxima vuelta
     return result;
   }
 
@@ -625,22 +798,21 @@ const Engine = (() => {
   }
   function prepareMulti(code) {
     return prepare(code)
-      .replace(/^\s*(const|let|var)\s+\w+\s*=\s*require\([^)]*\)(\.\w+)?;?\s*$/mg, '')
-      .replace(/^\s*module\.exports\s*=.*$/mg, '')
-      .replace(/^\s*exports\.\w+\s*=.*$/mg, '');
+      .replace(/^[ \t]*(const|let|var)\s+\w+\s*=\s*require\([^)]*\)(\.\w+)?[ \t]*;?/mg, '');
   }
-  async function executeBdd(files, appDef, root, ui, { delay = 160 } = {}) {
+  async function executeBdd(files, appDef, root, ui, { delay = 160, signal } = {}) {
     const featureFiles = files.filter(f => f.name.endsWith('.feature'));
     const jsFiles = files.filter(f => f.name.endsWith('.js'));
     const code = jsFiles.map(f => `// ${f.name}\n${f.code}`).join('\n\n');
     const result = { code, files: Object.fromEntries(files.map(f => [f.name, f.code])), tests: [], error: null, feature: null };
     const defs = [], before = [], after = [], beforeAll = [], afterAll = [];
-    let World = function () {}; let cur = null;
+    let World = function () {}; let cur = null, tope = 5000; // cada step y cada hook tiene 5 s, como en Cucumber
+    const g = guardia(e => cur?.cancelar(e)), modulo = { exports: {} };
     const reg = kind => (pattern, a, b) => {
       const fn = typeof a === 'function' ? a : b;
       if (typeof fn !== 'function') throw new PWError(`${kind}('${pattern}') necesita una función como segundo argumento`);
       let c; try { c = compileExpr(pattern); } catch (e) { throw new PWError(`En el step «${pattern}»: ${e.message}`); }
-      defs.push({ kind, pattern: String(pattern), fn, ...c });
+      defs.push({ kind, pattern: String(pattern), fn, tope: typeof a === 'object' ? a?.timeout : undefined, ...c });
     };
     const hook = list => (a, b) => list.push(typeof a === 'function' ? a : b);
     const browser = { newContext: async () => ({ newPage: async () => makePage(cur), close: async () => {} }), newPage: async () => makePage(cur), close: async () => {} };
@@ -648,31 +820,33 @@ const Engine = (() => {
     const api = {
       Given: reg('Given'), When: reg('When'), Then: reg('Then'), defineStep: reg('Given'),
       Before: hook(before), After: hook(after), BeforeAll: hook(beforeAll), AfterAll: hook(afterAll),
-      setWorldConstructor: W => { World = W; }, setDefaultTimeout: () => {},
+      setWorldConstructor: W => { World = W; }, setDefaultTimeout: ms => { tope = ms; },
       World: function (opts) { this.attach = () => {}; this.parameters = opts?.parameters || {}; },
-      chromium, firefox: chromium, webkit: chromium, expect: makeExpect(() => cur)
+      chromium, firefox: chromium, webkit: chromium, expect: makeExpect(() => cur), module: modulo, exports: modulo.exports
     };
     const names = Object.keys(api);
     let fn;
-    try { fn = new AsyncFunction(...names, prepareMulti(code)); }
+    try { fn = compilar(names, prepareMulti(code)); }
     catch (e) { result.error = 'Error de sintaxis en los archivos .js: ' + e.message + '\nRevisa paréntesis, llaves y comillas.'; return result; }
-    try { await fn(...names.map(n => api[n])); }
-    catch (e) { result.error = e.message; return result; }
+    try { await conTope(fn(...names.map(n => api[n]), g.vuelta), signal); if (g.fin) throw g.fin; }
+    catch (e) { g.parar = true; result.error = e.message; return result; }
     if (!featureFiles.length) { result.error = 'No hay ningún archivo .feature.'; return result; }
     const feat = parseGherkin(featureFiles.map(f => f.code).join('\n'));
     result.feature = feat;
     if (feat.errors.length) { result.error = 'Error en el .feature:\n' + feat.errors.join('\n'); return result; }
     if (!feat.runs.length) { result.error = 'El .feature no tiene ningún Escenario.'; return result; }
-    try { for (const h of beforeAll) await h.call({}); } catch (e) { result.error = 'Falló BeforeAll: ' + e.message; return result; }
+    try { for (const h of beforeAll) await conTope(h.call({}), signal); } catch (e) { result.error = 'Falló BeforeAll: ' + e.message; return result; }
     for (const sc of feat.runs) {
-      cur = new Run(appDef, root, ui, delay);
+      cur = new Run(appDef, root, ui, delay); cur.espera = 30000; cur.bdd = true;
+      const run = cur, correr = (fn, ms = tope) => { run.plazo(ms); return vigilar(run, g, signal, fn); };
       ui?.testStart('Escenario: ' + sc.title);
       const tr = { title: sc.title, ok: true, error: null, entries: cur.entries, run: cur, steps: [] };
       let world;
       try { world = new World({ parameters: {} }); } catch (e) { world = {}; tr.ok = false; tr.error = 'Error al crear el World: ' + e.message; }
       const steps = [...feat.background, ...sc.steps];
       try {
-        if (tr.ok) for (const h of before) await h.call(world, { pickle: { name: sc.title } });
+        if (tr.ok) for (const h of before) await correr(() => h.call(world, { pickle: { name: sc.title } }));
+        tr.pages = Object.values(world).map(v => v?.constructor?.name); // lo que dejó listo el Before
         if (tr.ok && !world.page) throw new PWError('El World no tiene this.page. En un hook Before crea el navegador y la página, por ejemplo:\n  this.browser = await chromium.launch();\n  this.page = await this.browser.newPage();');
         for (const st of tr.ok ? steps : []) {
           const ge = cur.log({ desc: `${st.kw} ${st.text}`, type: 'gstep', status: 'running', awaited: true, ln: st.ln });
@@ -684,7 +858,9 @@ const Engine = (() => {
           const extra = st.table ? [{ raw: () => st.table, rows: () => st.table.slice(1), hashes: () => st.table.slice(1).map(r => Object.fromEntries(st.table[0].map((h, i) => [h, r[i]]))) }] : [];
           const n0 = cur.entries.length;
           try {
-            await d.fn.apply(world, [...args, ...extra]);
+            const nArgs = args.length + extra.length;
+            if (d.fn.length !== nArgs) throw new PWError(`La función del step «${d.pattern}» recibe ${d.fn.length} ${d.fn.length === 1 ? 'parámetro' : 'parámetros'} y debería recibir ${nArgs}: uno por cada valor que captura el texto${extra.length ? ', más la tabla' : ''}.`);
+            await correr(() => d.fn.apply(world, [...args, ...extra]), d.tope);
             await sleep(0);
             const lost = cur.entries.slice(n0).filter(e => !e.awaited);
             if (lost.length) { lost.forEach(e => { e.status = 'lost'; ui?.update(e); }); throw new PWError('Falta await dentro del step en:\n' + lost.map(e => '  • ' + e.desc).join('\n') + '\nSin await, el step termina antes de que la acción ocurra.'); }
@@ -693,19 +869,22 @@ const Engine = (() => {
           catch (e) {
             ge.status = 'fail';
             let msg = e.message;
-            if (e instanceof TypeError && !d.fn.prototype && /undefined/.test(msg)) msg = '¿Usaste una función flecha (=>)? En Cucumber los steps se escriben con async function () { ... } para poder usar this.\n' + e.message;
+            if (e instanceof TypeError && /undefined/.test(msg)) msg = (/^(async\s*)?(\([^)]*\)|[\w$]+)\s*=>/.test(String(d.fn)) ? '¿Usaste una función flecha (=>)? En Cucumber los steps se escriben con async function () { ... } para poder usar this.\n'
+              : 'El step usa algo que no existe. Si es una page de this (por ejemplo this.carro), revisa que el hook Before de world.js la cree con ese nombre.\n') + e.message;
             ge.error = msg; ui?.update(ge); throw new PWError(msg);
           }
         }
       } catch (e) { tr.ok = false; tr.error = tr.error || e.message; }
-      try { for (const h of after) await h.call(world, { result: { status: tr.ok ? 'PASSED' : 'FAILED' } }); } catch (e) { if (tr.ok) { tr.ok = false; tr.error = 'Falló el hook After: ' + e.message; } }
+      try { for (const h of after) await correr(() => h.call(world, { result: { status: tr.ok ? 'PASSED' : 'FAILED' } })); } catch (e) { if (tr.ok) { tr.ok = false; tr.error = 'Falló el hook After: ' + e.message; } }
       await sleep(30);
       const lost = cur.entries.filter(e => !e.awaited);
       if (lost.length) { lost.forEach(e => { e.status = 'lost'; ui?.update(e); }); if (tr.ok) { tr.ok = false; tr.error = 'Falta await en:\n' + lost.map(e => '  • ' + e.desc).join('\n'); } }
       tr.url = cur.app.url; tr.state = cur.app.state; tr.html = root.innerHTML;
       result.tests.push(tr); ui?.testEnd(tr);
+      if (signal?.aborted) { result.detenido = true; if (result.tests.length < feat.runs.length) result.error = DETENIDO; break; }
     }
-    try { for (const h of afterAll) await h.call({}); } catch {}
+    try { for (const h of afterAll) await conTope(h.call({}), signal); } catch {}
+    g.parar = true;
     return result;
   }
 
@@ -772,7 +951,8 @@ const Engine = (() => {
     return (ones.length ? [...ones.slice(0, 2), ...out.filter(o => o.count !== 1).slice(0, 1)] : out.slice(0, 2));
   }
   function explore(appDef, root, onUrl, path) {
-    const run = { later: (ms, fn) => setTimeout(fn, ms), ui: { url: onUrl } };
+    // si mientras tanto empezó una ejecución, la acción pendiente de Explorar se descarta
+    const run = { later: (ms, fn) => setTimeout(() => { if (duenos.get(root) === host) fn(); }, ms), ui: { url: onUrl } };
     const host = new AppHost(appDef, root, run);
     host.go(path && appDef.routes[path] ? path : Object.keys(appDef.routes)[0]);
     return host;
@@ -787,9 +967,54 @@ const Engine = (() => {
     usedAny: (r, ks) => H.kinds(r).some(k => ks.includes(k)),
     find: (r, pred) => H.entries(r).filter(e => e.status === 'ok' && pred(e)),
     has: (r, pred) => H.find(r, pred).length > 0,
-    act: (r, name, elPred, val) => H.has(r, e => e.type === 'action' && e.name === name && (!elPred || (e.el && elPred(e.el))) && (val === undefined || (e.args && (val instanceof RegExp ? val.test(e.args[0]) : e.args[0] === val)))),
+    // escribir vale con fill, pressSequentially o keyboard.type: cuenta lo que quedó en el campo
+    act: (r, name, elPred, val) => H.has(r, e => {
+      if (e.type !== 'action' || !(e.name === name || (name === 'fill' && /^(pressSequentially|type)$/.test(e.name)))) return false;
+      const v = e.valor ?? e.args?.[0];
+      return (!elPred || (e.el && elPred(e.el))) && (val === undefined || (val instanceof RegExp ? val.test(v) : v === val));
+    }),
     assert: (r, matcher, pred) => H.has(r, e => e.type === 'assert' && !e.neg && (Array.isArray(matcher) ? matcher.includes(e.matcher) : e.matcher === matcher) && (!pred || pred(e))),
-    code: (r, re) => re.test(r.code.replace(/\/\/.*$/mg, '').replace(/\/\*[\s\S]*?\*\//g, '')),
+    code: (r, re) => re.test(sinComentarios(r.code)),
+    sinComentarios,
+    /* --- qué verificó de verdad el alumno: se repite su aserción sobre una copia de la página con un cambio.
+           Si igual pasa, la aserción no estaba verificando eso. rt es el resultado completo o un solo test --- */
+    verifs: (rt, tras) => (rt.tests || [rt]).flatMap(t => {
+      const i = tras ? t.entries.findIndex(e => e.status === 'ok' && tras(e)) : -1;
+      return tras && i < 0 ? [] : t.entries.slice(i + 1).filter(e => e.type === 'assert' && e.status === 'ok' && e.loc && e.foto);
+    }),
+    pasaCon(e, cambiar) {
+      const copia = foto(e.foto), run = e.loc.run, root = run.root;
+      if (cambiar && cambiar(copia) === false) return true; // no había nada que cambiar
+      run.root = copia;
+      try { return cumple(evalLoc(run, e.loc, e.matcher, e.args, false), e.neg); } catch { return false; } finally { run.root = root; }
+    },
+    depende: (e, cambiar) => H.pasaCon(e) && !H.pasaCon(e, cambiar),
+    // verificó el texto dentro de sel: tiene que fallar si cambia cualquiera de sus palabras (con exacto, también si sobra algo)
+    dice(rt, sel, texto, { exacto, tras, con } = {}) {
+      const otros = [...texto.matchAll(/[\p{L}]+|\d+/gu)].map(m => texto.slice(0, m.index) + (/\d/.test(m[0]) ? m[0].replace(/\d/g, d => (+d + 1) % 10) : 'zqx') + texto.slice(m.index + m[0].length));
+      if (exacto) otros.push(texto + ' zqx');
+      const cambio = nuevo => c => {
+        let n = 0;
+        for (const el of c.querySelectorAll(sel)) for (const x of [el, ...all(el)]) {
+          for (const t of x.childNodes) if (t.nodeType === 3 && norm(t.data).includes(texto)) { t.data = norm(t.data).replace(texto, () => nuevo); n++; }
+          const a = x.getAttribute('aria-label'); if (a?.includes(texto)) { x.setAttribute('aria-label', a.replace(texto, () => nuevo)); n++; }
+        }
+        return n > 0;
+      };
+      return H.verifs(rt, tras).some(e => (!con || con.includes(e.matcher)) && otros.every(o => H.depende(e, cambio(o))));
+    },
+    // verificó que hay n elementos en total: tiene que fallar si aparece uno más
+    cuenta: (rt, caja, item, n, { con, extra = '<li><span>zqx</span></li>' } = {}) => H.verifs(rt).some(e => (!con || con.includes(e.matcher)) && e.foto.querySelector(caja)?.querySelectorAll(item).length === n &&
+      H.depende(e, c => { c.querySelector(caja).insertAdjacentHTML('beforeend', extra); })),
+    filas: (rt, n, o) => H.cuenta(rt, 'tbody', 'tr', n, { ...o, extra: '<tr><td>zqx</td><td>zqx</td><td>zqx</td></tr>' }),
+    // verificó que un botón quedó deshabilitado
+    apagado: (rt, sel) => H.verifs(rt).some(e => H.depende(e, c => { const b = c.querySelector(sel); if (!b) return false; b.disabled = false; })),
+    // verificó la URL: lo esperado coincide con esa ruta y con ninguna otra de la app
+    url: (rt, ruta, tras) => (rt.tests || [rt]).some(t => {
+      const i = tras ? t.entries.findIndex(e => e.status === 'ok' && tras(e)) : -1;
+      return (!tras || i >= 0) && t.entries.slice(i + 1).some(e => e.matcher === 'toHaveURL' && !e.neg && e.status === 'ok' && urlMatch(BASE + ruta, e.expected) &&
+        !Object.keys(t.run.app.def.routes).some(x => x !== ruta && urlMatch(BASE + x, e.expected)));
+    }),
     noWait: r => !H.code(r, /waitForTimeout/),
     text: el => norm(el?.textContent)
   };

@@ -110,7 +110,7 @@ Este es el HTML del formulario: (pega aquí el fragmento)</code></pre>
       lines: [
         "test('compra exitosa', async ({ page }) => {",
         "  await page.goto('https://qa.tienda.cl/checkout');",
-        "  await page.getByLabel('Email').fill('bruce.wayne@wayne-enterprises.com');",
+        "  await page.getByLabel('Email').fill('jperez@correo-personal.cl'); // cliente real, copiado de producción",
         "  await page.locator('div.sc-4f2a > button:nth-child(2)').click();",
         "  await page.waitForTimeout(4000);",
         "  expect(page.getByText('Compra confirmada')).toBeVisible();",
@@ -118,7 +118,7 @@ Este es el HTML del formulario: (pega aquí el fragmento)</code></pre>
         "});"
       ],
       a: [2, 3, 4, 5],
-      why: 'Línea 3: un correo con aspecto de persona real (usa datos ficticios del equipo). Línea 4: CSS frágil con clase generada y posición. Línea 5: pausa fija. Línea 6: falta <code>await</code>, así que la aserción nunca se espera y el test «pasa» aunque no aparezca el mensaje. La URL completa (línea 2) no es ideal con baseURL, pero funciona.'
+      why: 'Línea 3: usa el correo de un cliente real; los tests llevan datos ficticios. Línea 4: CSS frágil con clase generada y posición. Línea 5: pausa fija. Línea 6: falta <code>await</code>, así que la aserción nunca se espera y el test «pasa» aunque no aparezca el mensaje. La URL completa (línea 2) no es ideal con baseURL, pero funciona.'
     },
     {
       type: 'order',
@@ -166,8 +166,8 @@ test('agregar tarea', async ({ page }) => {
 });`,
       reqs: [
         { t: 'Escribe la tarea en el campo y la agrega', f: (r, H) => H.act(r, 'fill', e => e.getAttribute('aria-label') === 'Nueva tarea', 'Revisar casos de regresión') && r.tests.some(t => t.state.items?.includes('Revisar casos de regresión')) },
-        { t: 'Verifica que «Revisar casos de regresión» aparece en la lista', f: (r, H) => H.assert(r, ['toBeVisible', 'toHaveText', 'toContainText'], e => (e.el?.tagName === 'LI' || e.el?.tagName === 'SPAN') && /Revisar casos de regresión/.test(e.el.textContent)) || H.assert(r, ['toHaveText', 'toContainText'], e => Array.isArray(e.expected) && e.expected.some(x => /Revisar casos/.test(x))) },
-        { t: 'Verifica el contador «3 pendientes»', f: (r, H) => H.assert(r, ['toHaveText', 'toContainText'], e => e.el?.dataset?.testid === 'pendientes' && /3 pendientes|^3$/.test(String(e.expected))) },
+        { t: 'Verifica que «Revisar casos de regresión» (el texto completo) aparece en la lista', f: (r, H) => H.dice(r, '.a-todos li', 'Revisar casos de regresión') },
+        { t: 'Verifica el contador «3 pendientes»', f: (r, H) => H.dice(r, '[data-testid=pendientes]', '3') },
         { t: 'No usa waitForTimeout', f: (r, H) => H.noWait(r) },
         { t: 'No usa locator() con CSS ni XPath', f: (r, H) => H.noCss(r) }
       ],

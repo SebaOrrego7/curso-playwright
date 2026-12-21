@@ -1,9 +1,7 @@
 /* ===== Sección 6: Proyecto final con Cucumber.js + Playwright (estructura del equipo) ===== */
 {
-const strip = s => String(s || '').replace(/\/\/.*$/mg, '').replace(/\/\*[\s\S]*?\*\//g, '');
-const F = (r, name) => strip(r.files?.[name]);
-const total = (r, re) => r.tests.some(t => t.entries.some(e => e.type === 'assert' && e.status === 'ok' && e.el?.dataset?.testid === 'total' && re.test(String(e.expected))));
-const okText = (r, re) => r.tests.some(t => t.entries.some(e => e.type === 'assert' && e.status === 'ok' && re.test(String(e.expected))));
+const F = (r, name) => Engine.H.sinComentarios(r.files?.[name]);
+const total = (r, H, n) => H.dice(r, '[data-testid=total]', n);
 const sameFile = (r, q, name) => Engine.norm(r.files?.[name]) === Engine.norm(q.files.find(f => f.name === name).start);
 
 /* ---------- archivos compartidos ---------- */
@@ -171,7 +169,7 @@ module.exports = {
     format: ['progress', 'html:reports/cucumber.html']
   }
 };</code></pre>
-<p>Se ejecuta con <code>npx cucumber-js</code>. Para correr solo un archivo: <code>npx cucumber-js features/compra.feature</code>.</p>
+<p>Se ejecuta con <code>npx cucumber-js</code>. Para correr solo algunos escenarios, filtra por nombre: <code>npx cucumber-js --name "Compra"</code>, o por etiqueta: <code>npx cucumber-js --tags @compra</code>. Pasar la ruta de un archivo no sirve aquí: se suma a los <code>paths</code> de la configuración y corren todos los features.</p>
 <p class="tip">Ojo: aquí no se usa <code>npx playwright test</code>. Quien ejecuta es Cucumber; Playwright solo maneja el navegador.</p>`
     },
     {
@@ -336,7 +334,7 @@ When('agrego {string} al carro', async ({ page }, producto) => {
       q: 'El step es <code>When(\'agrego {string} al carro\', …)</code>. Marca las líneas del feature que lo ejecutan.',
       opts: [
         '<code>When agrego "Mochila urbana" al carro</code>',
-        '<code>Y agrego "Gorro de lana" al carro</code>',
+        '<code>And agrego "Gorro de lana" al carro</code>',
         '<code>When agrego Mochila urbana al carro</code>',
         '<code>When agrego "Mochila urbana" al carrito</code>',
         '<code>Given agrego "Botella térmica" al carro</code>'
@@ -459,7 +457,7 @@ Then('veo el mensaje de error {string}', async function (mensaje) {
         { t: 'El archivo empieza con <code>Feature:</code> (o Característica con <code># language: es</code>)', f: r => /^\s*(Feature|Caracter[ií]stica)\s*:/m.test(r.files['login.feature']) },
         { t: 'Un escenario de login exitoso que llega al inventario', f: r => r.tests.some(t => !/\(ejemplo/.test(t.title) && /\/inventario$/.test(t.url)) },
         { t: 'Usa Scenario Outline con al menos 3 filas en Examples', f: r => r.feature.runs.filter(x => x.outline).length >= 3 },
-        { t: 'Verifica los tres mensajes de error', f: r => [/El usuario es obligatorio/, /La contraseña es obligatoria/, /Usuario o contraseña incorrectos/].every(re => okText(r, re)) },
+        { t: 'Verifica los tres mensajes de error completos', f: (r, H) => ['El usuario es obligatorio', 'La contraseña es obligatoria', 'Usuario o contraseña incorrectos'].every(m => H.dice(r, '[role=alert]', m)) },
         { t: 'No modificaste los archivos .js', f: (r, H, q) => ['login.steps.js', 'LoginPage.js', 'world.js'].every(n => sameFile(r, q, n)) }
       ],
       hint: 'En el esquema, los valores cambiantes van entre ángulos dentro de las comillas: <code>When ingreso el usuario "&lt;usuario&gt;" y la clave "&lt;clave&gt;"</code>. La tabla de <b>Examples</b> lleva una fila de encabezados con esos nombres. Una celda vacía se escribe <code>|  |</code>.',
@@ -515,7 +513,7 @@ Then('veo el mensaje de error {string}', async function (mensaje) {
         { t: 'Un solo step con <code>{string}</code> para «agrego … al carro»', f: r => /['"`]agrego \{string\} al carro['"`]/.test(F(r, 'carro.steps.js')) && (F(r, 'carro.steps.js').match(/agrego/g) || []).length === 1 },
         { t: 'Los steps usan <code>async function</code>, sin funciones flecha', f: r => !/=>/.test(F(r, 'carro.steps.js')) },
         { t: 'Sin localizadores en los steps: todo pasa por las pages', f: r => !/getBy\w+\(|locator\(|\$\(/.test(F(r, 'carro.steps.js')) },
-        { t: 'Verifica el total $42.980 y el contador en 1', f: r => total(r, /42\.980/) && r.tests.some(t => t.entries.some(e => e.type === 'assert' && e.status === 'ok' && e.el?.dataset?.testid === 'cart-count' && String(e.expected) === '1')) },
+        { t: 'Verifica el total $42.980 y el contador en 1', f: (r, H) => total(r, H, '42.980') && H.dice(r, '[data-testid=cart-count]', '1') },
         { t: 'No modificaste el feature ni las pages', f: (r, H, q) => ['carro.feature', 'LoginPage.js', 'InventarioPage.js', 'CarroPage.js'].every(n => sameFile(r, q, n)) }
       ],
       hint: 'El login: <code>Given(\'que inicié sesión como {string} con la clave {string}\', async function (usuario, clave) { … })</code> llama a <code>this.login.abrir()</code> y a <code>this.login.ingresar(usuario, clave)</code>. Para verificar el contador usa <code>this.inventario.contador</code>.',
@@ -570,9 +568,9 @@ After(async function () {
       ],
       reqs: [
         { t: 'El feature usa Background y tiene al menos 2 escenarios', f: r => r.feature.background.length > 0 && r.feature.runs.length >= 2 },
-        { t: 'El Before del World crea las tres pages en <code>this</code>', f: r => ['LoginPage', 'InventarioPage', 'CarroPage'].every(c => new RegExp('Before\\s*\\([\\s\\S]*this\\.\\w+\\s*=\\s*new\\s+' + c + '\\s*\\(\\s*this\\.page\\s*\\)').test(F(r, 'world.js'))) && /After\s*\([\s\S]*close\s*\(/.test(F(r, 'world.js')) },
-        { t: 'Scenario 1: total $74.980 y compra finalizada', f: r => r.tests.some(t => t.state.thanks) && total(r, /74\.980/) && okText(r, /Gracias por tu compra/) },
-        { t: 'Scenario 2: elimina el gorro, queda 1 producto y $12.990', f: r => r.tests.some(t => t.state.cart.join() === 'botella' && t.entries.some(e => e.name === 'click' && e.el?.dataset.act === 'del' && e.el.dataset.id === 'gorro') && t.entries.some(e => e.matcher === 'toHaveCount' && e.status === 'ok' && e.expected === 1)) && total(r, /12\.990/) },
+        { t: 'El Before del World crea las tres pages en <code>this</code> y el After cierra el navegador', f: r => r.tests.every(t => ['LoginPage', 'InventarioPage', 'CarroPage'].every(c => t.pages?.includes(c))) && /After\s*\([\s\S]*close\s*\(/.test(F(r, 'world.js')) },
+        { t: 'Scenario 1: verifica el total $74.980, finaliza la compra y verifica «¡Gracias por tu compra!»', f: (r, H) => r.tests.some(t => t.state.thanks && total(t, H, '74.980') && H.dice(t, '.a-ok', 'Gracias por tu compra')) },
+        { t: 'Scenario 2: elimina el gorro, verifica que queda 1 producto en total y $12.990', f: (r, H) => r.tests.some(t => t.state.cart.join() === 'botella' && t.entries.some(e => e.name === 'click' && e.el?.dataset.act === 'del' && e.el.dataset.id === 'gorro') && H.cuenta(t, '.a-cartlist', 'li', 1) && total(t, H, '12.990')) },
         { t: 'Steps con <code>{string}</code> y sin localizadores', f: r => /\{string\}/.test(F(r, 'compra.steps.js')) && !/getBy\w+\(|locator\(/.test(F(r, 'compra.steps.js')) },
         { t: 'Las pages no contienen expect()', f: r => ['LoginPage.js', 'InventarioPage.js', 'CarroPage.js'].every(n => !/expect\s*\(/.test(F(r, n))) }
       ],

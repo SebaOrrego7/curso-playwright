@@ -9,16 +9,136 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const main = $('#main');
 
 /* ---------- estado ---------- */
-const blank = () => ({ seen: {}, studied: {}, best: {}, passed: {}, att: {}, drafts: {}, wait: {}, admin: false });
-let S = blank();
-function load(d) {
-  if (d && d.S) S = Object.assign(blank(), d.S);
-  else try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(blank(), JSON.parse(raw)); } catch {}
+const blank = () => ({ seen: {}, studied: {}, best: {}, passed: {}, att: {}, drafts: {}, dt: {}, admin: false });
+let S = blank(), lastRaw = null, lab = null;
+const sec = id => SECTIONS.find(s => s.id === id);
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const num = (v, max = Number.MAX_SAFE_INTEGER) => typeof v === 'number' && v > 0 ? Math.min(v, max) : 0;
+const pairs = v => isObj(v) ? Object.entries(v).filter(([k]) => k !== '__proto__') : [];
+const ints = v => Array.isArray(v) && v.every(Number.isInteger);
+
+/* Todo lo que llega de fuera (localStorage o la nube) pasa por aquí: lo que no tiene la forma esperada se descarta. */
+function cleanAttempt(id, a) {
+  const quiz = sec(id).quiz;
+  if (!isObj(a) || !ints(a.qs) || !a.qs.length || new Set(a.qs).size !== a.qs.length || !a.qs.every(i => quiz[i])) return null;
+  const ans = {};
+  for (const [k, v] of pairs(a.ans)) {
+    const q = quiz[a.qs[k]]; if (!q || !isObj(v)) continue;
+    const r = ans[k] = { ...v };
+    if (!ints(r.sel)) delete r.sel;
+    if (!(q.type === 'blanks' && Array.isArray(r.vals) && r.vals.length === q.code.split(/\[\[(.+?)\]\]/).length >> 1 && r.vals.every(t => typeof t === 'string'))) delete r.vals;
+    if (!(q.type === 'order' && ints(r.cur) && r.cur.length === q.items.length && new Set(r.cur).size === r.cur.length && r.cur.every(i => q.items[i] !== undefined))) delete r.cur;
+    for (const f of ['tries', 'fails', '_tr', 'u']) if (f in r) r[f] = num(r[f]);
+    for (const f of ['done', 'ok', 'last']) if (f in r) r[f] = !!r[f];
+  }
+  return { seed: num(a.seed) || 1, qs: [...a.qs], ans, cur: Number.isInteger(a.cur) && a.cur >= -1 && a.cur < a.qs.length ? a.cur : -1, done: !!a.done, n: num(a.n), u: num(a.u) };
 }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} window.Curso?.onSave?.(); }
+function cleanState(o) {
+  const s = blank(); if (!isObj(o)) return s;
+  const at = (m, k) => isObj(o[m]) ? o[m][k] : undefined;
+  for (const x of SECTIONS) {
+    const id = x.id, b = at('best', id), v = at('seen', id);
+    if (at('passed', id) === true) s.passed[id] = true;
+    if (at('studied', id) === true) s.studied[id] = true;
+    if (typeof b === 'number' && b >= 0) s.best[id] = Math.min(b, 1);
+    if (Number.isInteger(v) && v >= 0) s.seen[id] = Math.min(v, x.lessons.length - 1);
+    for (const k of [id, 'a' + id]) { const a = cleanAttempt(id, at('att', k)); if (a) s.att[k] = a; }
+  }
+  for (const [k, v] of pairs(o.drafts)) if (typeof v === 'string') { s.drafts[k] = v; const t = num(at('dt', k)); if (t) s.dt[k] = t; }
+  for (const [k, v] of pairs(o.stats)) if (isObj(v)) (s.stats ||= {})[k] = { n: num(v.n), f: Math.min(num(v.f), num(v.n)) };
+  if (typeof o.certName === 'string') { s.certName = o.certName; s.certT = num(o.certT); }
+  if (typeof o.owner === 'string' && o.owner) s.owner = o.owner;
+  if (num(o.resetSeen)) s.resetSeen = num(o.resetSeen);
+  s.admin = o.admin === true;
+  if (s.admin && o.clave === true) s.clave = true;   // entró con la clave local, no por el rol de su cuenta
+  return s;
+}
+
+/* ---------- unir dos copias del progreso (esta pestaña con otra, o este equipo con la nube) ----------
+   Nada aprobado, estudiado o respondido se pierde. En borradores e intentos gana lo más reciente:
+   dt = fecha de cada borrador, u = fecha del intento o respuesta, n = número de reintento.
+   Un documento antiguo sin fechas cuenta como fecha 0. En empate manda la segunda copia (la guardada). */
+const stamp = prev => Math.max(Date.now(), (prev || 0) + 1);
+const touch = (a, ans) => { ans.u = stamp(ans.u); a.u = stamp(a.u); };
+const sameAtt = (a, b) => a.seed === b.seed && a.qs.join() === b.qs.join();
+const doneN = a => Object.values(a.ans).filter(r => r.done).length;
+function mergeAns(a, b) {
+  if (!a || !b) return { ...(a || b) };
+  const o = { ...(!!a.done !== !!b.done ? (a.done ? a : b) : (a.u || 0) > (b.u || 0) ? a : b) };
+  if (a.tries || b.tries) { // tests de código: lo logrado en cualquiera de las dos copias se conserva
+    o.ok = !!(a.ok || b.ok);
+    for (const f of ['tries', 'fails', '_tr']) if (a[f] || b[f]) o[f] = Math.max(a[f] || 0, b[f] || 0);
+  }
+  if (a.u || b.u) o.u = Math.max(a.u || 0, b.u || 0);
+  return o;
+}
+function mergeAtt(a, b) {
+  if (!a || !b) return a || b;
+  if (!sameAtt(a, b)) return ((a.n || 0) - (b.n || 0) || (a.u || 0) - (b.u || 0) || doneN(a) - doneN(b)) > 0 ? a : b;
+  const top = (b.u || 0) > (a.u || 0) || a.cur < 0 ? b : a, ans = {};
+  for (const k of new Set([...Object.keys(a.ans), ...Object.keys(b.ans)])) ans[k] = mergeAns(a.ans[k], b.ans[k]);
+  return { ...top, ans, done: !!(a.done || b.done), n: Math.max(a.n || 0, b.n || 0), u: Math.max(a.u || 0, b.u || 0) };
+}
+function mergeState(mine, saved) {
+  const a = cleanState(mine), b = cleanState(saved), ra = a.resetSeen || 0, rb = b.resetSeen || 0;
+  let o = b;
+  if (ra > rb) o = a;   // hubo un reinicio posterior: lo anterior a él no vuelve
+  else if (ra === rb) {
+    for (const k of ['passed', 'studied']) Object.assign(o[k], a[k]);
+    for (const k of ['best', 'seen']) for (const [id, v] of Object.entries(a[k])) o[k][id] = Math.max(o[k][id] ?? 0, v);
+    for (const [k, v] of Object.entries(a.drafts)) if (!(k in o.drafts) || (a.dt[k] || 0) > (o.dt[k] || 0)) { o.drafts[k] = v; if (a.dt[k]) o.dt[k] = a.dt[k]; }
+    for (const [k, v] of Object.entries(a.att)) o.att[k] = mergeAtt(v, o.att[k]);
+    for (const [k, v] of Object.entries(a.stats || {})) { const c = (o.stats ||= {})[k]; o.stats[k] = c ? { n: Math.max(c.n, v.n), f: Math.max(c.f, v.f) } : v; }
+    if (a.certName !== undefined && (o.certName === undefined || a.certT > o.certT)) { o.certName = a.certName; o.certT = a.certT; }
+  }
+  for (const k of ['admin', 'clave', 'owner']) if (a[k]) o[k] = a[k]; else delete o[k];   // propios de esta pestaña
+  o.admin = a.admin;
+  return o;
+}
+
+/* qué parte del progreso se ve en la pantalla actual: si cambia desde fuera, hay que redibujar */
+function viewKey() {
+  const h = location.hash.slice(1), m = h.match(/^(evaluacion|seccion)-(\d)$/);
+  if (m) {
+    const a = m[1] === 'evaluacion' && S.att[ak(+m[2])], q = a && a.cur >= 0 && sec(+m[2]).quiz[a.qs[a.cur]], r = q && q.type !== 'code' && a.ans[a.cur];
+    return JSON.stringify([unlocked(+m[2]), a && [a.seed, a.n, a.done], r && [!!r.done, r.vals, r.cur]]);
+  }
+  if (h === 'certificado') return String(SECTIONS.every(s => S.passed[s.id]));
+  return /^(equipo|referencia|clase-\d)$/.test(h) ? '' : JSON.stringify([S.passed, S.best, S.seen, S.studied]);
+}
+/* deja `next` como estado actual sin romper lo que está en pantalla. Devuelve true si llegó un reinicio */
+function adopt(next) {
+  const before = viewKey(), reset = (next.resetSeen || 0) !== (S.resetSeen || 0), h = location.hash.slice(1);
+  if (!reset) for (const [k, x] of Object.entries(next.att)) {
+    const m = S.att[k]; if (!m || !sameAtt(m, x)) continue;
+    for (const [i, r] of Object.entries(x.ans)) m.ans[i] = m.ans[i] ? Object.assign(m.ans[i], r) : r;
+    const cur = h === 'evaluacion-' + String(k).replace('a', '') && m.cur >= 0 ? m.cur : x.cur;   // no cambia de pregunta a quien está respondiendo
+    next.att[k] = Object.assign(m, { done: x.done, n: x.n, u: x.u, cur });
+  }
+  S = next; if (reset) lessonIdx = {};
+  const redraw = reset || viewKey() !== before;
+  setTimeout(() => { if (redraw) return route(); renderTop(); drawTabs(); if ($('.qcount')) refreshDots(+h.slice(-1)); lab?.refresh(); });
+  return reset;
+}
+/* otra pestaña del mismo navegador pudo guardar algo desde la última vez */
+function pull() {
+  let raw, T; try { raw = localStorage.getItem(KEY); } catch { return; }
+  if (!raw || raw === lastRaw) return;
+  lastRaw = raw; try { T = cleanState(JSON.parse(raw)); } catch { return; }
+  // en la otra pestaña se cerró sesión o entró otra persona: esta deja de tener los datos anteriores
+  if (T.owner !== S.owner) { S = T; lessonIdx = {}; setTimeout(route); return; }
+  adopt(mergeState(S, T));
+}
+function store() { try { const raw = JSON.stringify(S); localStorage.setItem(KEY, raw); lastRaw = raw; } catch {} }
+addEventListener('storage', e => { if (e.key === KEY) pull(); });
+function load(d) {
+  if (d && d.S) S = cleanState(d.S);
+  else try { const raw = localStorage.getItem(KEY); if (raw) { lastRaw = raw; S = cleanState(JSON.parse(raw)); } } catch {}
+}
+/* now: algo importante (una respuesta, un test, una sección): se sube a la nube enseguida y no con la pausa normal */
+function save(now) { pull(); store(); window.Curso?.onSave?.(now === true); }
 window.claude?.hot?.snapshot?.(() => ({ S }));
 
-const sec = id => SECTIONS.find(s => s.id === id);
 const unlocked = id => S.admin || id === 1 || !!S.passed[id - 1];
 const studyDone = id => S.admin || !!S.studied[id];
 
@@ -72,16 +192,22 @@ function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.hidden = false;
   clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 3200);
 }
-function newAttempt(id) {
+/* el modo administrador tiene sus propios intentos y borradores: los de la vista de alumno no se tocan */
+const ak = id => S.admin ? 'a' + id : id;
+const theoryN = (id, a) => a.qs.filter(i => sec(id).quiz[i].type !== 'code').length;
+function newAttempt(id, prev) {
   const quiz = sec(id).quiz, seed = (Date.now() % 100000) + 1;
   const theory = quiz.map((q, i) => i).filter(i => quiz[i].type !== 'code');
   const code = quiz.map((q, i) => i).filter(i => quiz[i].type === 'code');
   const pick = S.admin ? theory : shuffle(theory.length, seed).slice(0, sec(id).draw || DRAW).map(k => theory[k]).sort((x, y) => x - y);
-  return { seed, qs: [...pick, ...code], ans: {}, cur: -1, done: false };
+  return { seed, qs: [...pick, ...code], ans: {}, cur: -1, done: false, n: prev ? (prev.n || 0) + 1 : 0, u: prev ? stamp(prev.u) : 0 };
 }
 function attempt(id) {
-  if (!S.att[id] || !S.att[id].qs) S.att[id] = newAttempt(id);
-  return S.att[id];
+  const k = ak(id), a = S.att[k];
+  if (!a || !a.qs) S.att[k] = newAttempt(id);
+  // antes, el intento creado como administrador (con el banco completo) quedaba en la vista de alumno: se cambia por uno normal
+  else if (!S.admin && theoryN(id, a) > (sec(id).draw || DRAW)) S.att[k] = newAttempt(id, a);
+  return S.att[k];
 }
 function score(id) {
   const quiz = sec(id).quiz, a = attempt(id);
@@ -98,8 +224,11 @@ const waitLeft = () => 0;
 function route() {
   const h = location.hash.slice(1) || 'inicio';
   let m;
+  const C = window.Curso;
+  closeLab();
+  setTitle(h);
   // en el sitio publicado, el curso exige iniciar sesión con Google; la portada y la hoja de referencia quedan libres
-  if (/^(seccion|evaluacion|clase)-\d$|^certificado$|^equipo$/.test(h) && window.Curso.requireLogin && !window.Curso.user) return showGate(h);
+  if (/^(seccion|evaluacion|clase)-\d$|^certificado$|^equipo$/.test(h) && (C.connecting || C.requireLogin && (!C.user || C.loading))) return showGate(h);
   if ((m = h.match(/^seccion-(\d)$/))) return showStudy(+m[1]);
   if ((m = h.match(/^evaluacion-(\d)$/))) return showQuiz(+m[1]);
   if ((m = h.match(/^clase-(\d)$/))) return showClase(+m[1]);
@@ -108,27 +237,45 @@ function route() {
   if (h === 'referencia') return showRef();
   showHome();
 }
-addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
+const TITLE = document.title;
+function setTitle(h) {
+  const m = h.match(/^(seccion|evaluacion|clase)-(\d)$/), s = m && sec(+m[2]);
+  const t = s ? `${{ seccion: 'Estudio', evaluacion: 'Evaluación', clase: 'Clase' }[m[1]]} · ${s.id}. ${s.title.replace(/<[^>]+>/g, '')}` : { certificado: 'Certificado', referencia: 'Hoja de referencia', equipo: 'Avance del equipo' }[h];
+  document.title = t ? t + ' · PlayLabQA' : TITLE;
+}
+/* deja el foco en un título para que el teclado y los lectores de pantalla sigan desde ahí */
+function focusOn(el) { if (el) { el.tabIndex = -1; el.focus({ preventScroll: true }); } }
+addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); if (!main.contains(document.activeElement)) focusOn($('h1', main)); });
 window.Curso = {
   get S() { return S; },
-  replace(next) { S = Object.assign(blank(), next); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} route(); },
+  replace(next) { S = cleanState(next); lessonIdx = {}; store(); route(); },
+  mergeState, cleanState, pull,
+  /* suma al estado actual una copia guardada en otra parte. Devuelve true si esa copia trae un reinicio */
+  absorb(o) { const reset = adopt(mergeState(S, o)); store(); return reset; },
   toast: m => toast(m),
-  setAdmin(v) { S.admin = !!v; save(); route(); },
+  setAdmin(v) { S.admin = !!v; delete S.clave; save(); route(); },
   live: null, setLive: null,
   onLive(v) {
+    v = v && sec(+v.seccion) ? { seccion: +v.seccion } : null;
     const prev = this.live; this.live = v;
-    const h = location.hash;
-    if (!v && prev && !S.admin && h === '#clase-' + prev.seccion) { go(unlocked(prev.seccion) ? 'seccion-' + prev.seccion : 'inicio'); toast('La clase terminó. ¡Buen trabajo!'); return; }
+    const h = location.hash, here = +(h.match(/^#clase-(\d)$/) || [])[1];
+    if (this.loading) return drawLive();
+    if (!v && prev && !S.admin && here === prev.seccion) { go(unlocked(prev.seccion) ? 'seccion-' + prev.seccion : 'inicio'); toast('La clase terminó. ¡Buen trabajo!'); return; }
     if (v && !S.admin && (!prev || prev.seccion !== v.seccion)) toast(`Empezó la clase en vivo: práctico de la sección ${v.seccion}.`);
-    if (/^#(clase|seccion|evaluacion)-/.test(h) && !document.querySelector('#run.busy')) route(); else drawLive();
+    if (here && v && !S.admin && here !== v.seccion) return route();
+    // no se redibuja la página: alguien puede estar respondiendo o escribiendo código
+    drawLive(); drawTabs(); if (here && S.admin) drawLiveCtl(here);
   },
+  // connecting: todavía no se sabe si hay sesión. loading: hay sesión y falta leer su progreso y su rol
+  connecting: /(^|\.)github\.io$|^curso-playwright\.(web\.app|firebaseapp\.com)$|^localhost$|^127\.0\.0\.1$/.test(location.hostname),
+  loading: false,
   onSave: null, fetchTeam: null, requireLogin: false, authKnown: false, user: null, signIn: null,
   refresh: () => route()
 };
 function showGate(h) {
   renderTop();
   const C = window.Curso;
-  if (!C.authKnown) { main.innerHTML = `<section class="page gate"><p class="lead loading"><span class="spin" aria-hidden="true"></span>Revisando tu sesión…</p></section>`; return; }
+  if (C.connecting || C.loading || !C.authKnown) { main.innerHTML = `<section class="page gate"><p class="lead loading"><span class="spin" aria-hidden="true"></span>Revisando tu sesión…</p></section>`; return; }
   const m = h.match(/\d/), s = m && sec(+m[0]);
   main.innerHTML = `<section class="page gate"><div class="gate-card">
     <h1>Inicia sesión para entrar${s ? ` a «${escH(s.title)}»` : ' al curso'}</h1>
@@ -150,7 +297,7 @@ function drawLive() {
   bar.hidden = !s; document.documentElement.style.setProperty('--toph', document.querySelector('.top').offsetHeight + 'px');
   if (!s) return;
   const here = location.hash === '#clase-' + s.id;
-  bar.innerHTML = `<div class="live-in"><span class="live-dot" aria-hidden="true"></span><span><b>Clase en vivo</b> · Práctico de la sección ${s.id}: ${escH(s.title)}</span>` +
+  bar.innerHTML = `<div class="live-in"><span class="live-dot" aria-hidden="true"></span><span><b>Clase en vivo</b> · Práctico de la sección ${s.id}<span class="live-t">: ${escH(s.title)}</span></span>` +
     (S.admin ? `<button class="btn ghost sm" id="liveEnd">Terminar la clase</button>` : here ? '' : `<a class="btn sm" href="#clase-${s.id}">Ir al práctico</a>`) + '</div>';
   const e = $('#liveEnd', bar);
   if (e) e.onclick = async () => { e.disabled = true; try { await window.Curso.setLive(false, s.id); } catch (er) { toast('No se pudo terminar la clase: revisa las reglas de Firestore.'); e.disabled = false; } };
@@ -174,6 +321,18 @@ function rowStatus(s) {
 }
 function nextSection() { return SECTIONS.find(s => unlocked(s.id) && !S.passed[s.id]) || null; }
 /* ---------- material para la clase en vivo (solo administrador) ---------- */
+function drawLiveCtl(id) {
+  const box = $('.live-ctl'); if (!box) return;
+  const L = window.Curso.live, on = L?.seccion === id;
+  box.innerHTML = `<div><b>${on ? 'La clase en vivo está activa' : 'Clase en vivo'}</b><p>${on ? 'Tu equipo ve esta pestaña ahora, sin las respuestas sugeridas ni las soluciones.' : L ? `Ahora está activa la sección ${L.seccion}. Al activar esta, el equipo cambia a esta sección.` : 'Actívala y cada persona con sesión iniciada verá este práctico al instante, sin respuestas ni soluciones.'}</p></div>
+      <button class="btn ${on ? 'ghost' : ''}" id="liveTog">${on ? 'Terminar la clase' : 'Activar para todo el equipo'}</button>`;
+  const lt = $('#liveTog', box);
+  lt.onclick = async () => {
+    lt.disabled = true; lt.innerHTML = '<span class="spin" aria-hidden="true"></span>Guardando…';
+    try { await window.Curso.setLive(!on, id); toast(on ? 'Terminaste la clase en vivo.' : 'Clase en vivo activada: tu equipo ya ve este práctico.'); }
+    catch (er) { console.warn(er); toast('No se pudo cambiar: pega la regla nueva de Firestore.'); drawLiveCtl(id); }
+  };
+}
 function showClase(id) {
   const s = sec(id), c = CLASE[id];
   const L = window.Curso.live, guest = !S.admin;
@@ -182,20 +341,14 @@ function showClase(id) {
   main.innerHTML = sectionHead(s, 'c') + `<section class="clase">
     ${guest ? `<p class="lead">Práctico de la clase en vivo. Conversen las preguntas y resuelvan los ejercicios en el laboratorio; no cuentan para tu evaluación.</p>`
       : `<p class="lead">${c.intro} Las preguntas y ejercicios son distintos a los de la evaluación.</p>
-    ${window.Curso.setLive ? `<div class="live-ctl"><div><b>${L?.seccion === id ? 'La clase en vivo está activa' : 'Clase en vivo'}</b><p>${L?.seccion === id ? 'Tu equipo ve esta pestaña ahora, sin las respuestas sugeridas ni las soluciones.' : L ? `Ahora está activa la sección ${L.seccion}. Al activar esta, el equipo cambia a esta sección.` : 'Actívala y cada persona con sesión iniciada verá este práctico al instante, sin respuestas ni soluciones.'}</p></div>
-      <button class="btn ${L?.seccion === id ? 'ghost' : ''}" id="liveTog">${L?.seccion === id ? 'Terminar la clase' : 'Activar para todo el equipo'}</button></div>` : `<p class="small">Para activar la clase en vivo para todo el equipo, abre el curso desde el sitio publicado con tu cuenta de Google.</p>`}`}
+    ${window.Curso.setLive ? `<div class="live-ctl"></div>` : `<p class="small">Para activar la clase en vivo para todo el equipo, abre el curso desde el sitio publicado con tu cuenta de Google.</p>`}`}
     <h2>Preguntas para conversar</h2>
     <ol class="cl-q">${c.preguntas.map(p => `<li><p>${p.q}</p>${guest ? '' : `<details><summary>Respuesta sugerida</summary><p>${p.g}</p></details>`}</li>`).join('')}</ol>
     <h2>Ejercicios para resolver juntos</h2>
     <div class="cl-ex">${c.ejercicios.map((e, i) => `<article class="cl-card"><h3>${i + 1}. ${e.t}</h3>${e.task}
       ${e.app ? `<button class="btn" data-lab="${i}">Abrir en el laboratorio</button>` : guest ? '<p class="small">Resuélvanlo en la pizarra con el grupo.</p>' : `<details><summary>Ver propuesta</summary><pre><code class="${/^Feature|Scenario/m.test(e.sol) ? 'gk' : ''}">${escH(e.sol)}</code></pre></details>`}</article>`).join('')}</div>
     <div id="clLab"></div></section>`;
-  const lt = $('#liveTog');
-  if (lt) lt.onclick = async () => {
-    lt.disabled = true; lt.innerHTML = '<span class="spin" aria-hidden="true"></span>Guardando…';
-    try { await window.Curso.setLive(L?.seccion !== id, id); toast(L?.seccion === id ? 'Terminaste la clase en vivo.' : 'Clase en vivo activada: tu equipo ya ve este práctico.'); }
-    catch (er) { console.warn(er); toast('No se pudo cambiar: pega la regla nueva de Firestore.'); showClase(id); }
-  };
+  drawLiveCtl(id);
   $$('.cl-ex pre code.gk').forEach(cd => { cd.innerHTML = hlG(cd.textContent); cd.closest('pre').dataset.hl = 1; });
   highlightAll(main);
   $$('[data-lab]').forEach(b => b.onclick = () => {
@@ -215,7 +368,7 @@ function showCert() {
   renderTop();
   const all = SECTIONS.every(s => S.passed[s.id]);
   if (!all && !S.admin) { main.innerHTML = `<section class="page"><p class="crumb"><a href="#inicio">‹ Inicio</a></p><h1>Certificado</h1><p class="lead">El certificado se desbloquea al aprobar las ${SECTIONS.length} secciones. Llevas ${SECTIONS.filter(s => S.passed[s.id]).length}.</p></section>`; return; }
-  const name0 = window.Curso.user?.name || S.certName || '';
+  const name0 = S.certName || window.Curso.user?.name || '';
   const date = new Date().toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' });
   main.innerHTML = `<section class="page"><p class="crumb noprint"><a href="#inicio">‹ Inicio</a></p>
     <div class="noprint certbar"><label for="certName">Nombre en el certificado</label><input id="certName" value="${escH(name0)}" placeholder="Tu nombre completo" autocomplete="name"><button class="btn" id="certPdf">Descargar PDF</button></div>
@@ -230,7 +383,7 @@ function showCert() {
       <p class="cert-by">© 2026 Creado por Sebastián Orrego y Claude :)</p>
     </article></section>`;
   const inp = $('#certName'), out = $('#certOut');
-  inp.oninput = () => { out.textContent = inp.value.trim() || 'Tu nombre'; S.certName = inp.value.trim(); save(); };
+  inp.oninput = () => { out.textContent = inp.value.trim() || 'Tu nombre'; S.certName = inp.value.trim(); S.certT = stamp(S.certT); save(); };
   $('#certPdf').onclick = () => { if (!inp.value.trim()) { inp.focus(); toast('Escribe tu nombre antes de descargar.'); return; } const t = document.title; document.title = 'Certificado Playwright - ' + inp.value.trim(); print(); document.title = t; };
 }
 
@@ -277,7 +430,7 @@ function showRef() {
       ['await expect(loc).toBeChecked()', 'Casilla marcada'],
       ['await expect(loc).toBeDisabled()', 'Botón deshabilitado'],
       ['await expect(page).toHaveURL(/inventario/)', 'URL actual'],
-      ['expect(loc).not.toBeVisible()', '.not invierte cualquier aserción']])}
+      ['await expect(loc).not.toBeVisible()', '.not invierte cualquier aserción']])}
     ${box('Estructura de un test', [
       ["test('nombre', async ({ page }) => { … })", 'Un caso de prueba'],
       ["test.describe('grupo', () => { … })", 'Agrupa tests'],
@@ -310,64 +463,99 @@ function showRef() {
 }
 
 /* ---------- panel del equipo (solo la cuenta administradora puede leerlo) ---------- */
-async function showTeam() {
+/* Cada fila la escribe el propio alumno: puede traer cualquier cosa. Aquí queda con tipos conocidos o vacía. */
+function teamRow(d) {
+  const r = { id: String(d.id), nombre: '', correo: '', aprobadas: [], mejor: {}, fallas: {}, actualizado: null };
+  try {
+    const txt = v => typeof v === 'string' ? v.trim().slice(0, 200) : '', x = isObj(d.resumen) ? d.resumen : {};
+    r.nombre = txt(d.nombre); r.correo = txt(d.correo).toLowerCase();
+    if (d.actualizado instanceof Date && !isNaN(d.actualizado)) r.actualizado = d.actualizado;
+    r.aprobadas = SECTIONS.map(s => s.id).filter(id => Array.isArray(x.aprobadas) && x.aprobadas.includes(id));
+    for (const s of SECTIONS) { const b = isObj(x.mejor) ? x.mejor[s.id] : undefined; if (typeof b === 'number' && b >= 0) r.mejor[s.id] = Math.min(b, 1); }
+    for (const [k, v] of pairs(x.fallas)) if (isObj(v) && qLabel(k)) { const n = Math.floor(num(v.n, 9999)); r.fallas[k] = { n, f: Math.min(Math.floor(num(v.f)), n) }; }
+  } catch (e) { console.warn(e); }
+  return r;
+}
+async function showTeam(rows) {
+  const C = window.Curso, frame = html => `<p class="crumb"><a href="#inicio">‹ Inicio</a></p><h1>Avance del equipo</h1>${html}`;
   renderTop();
-  main.innerHTML = `<section class="team"><p class="crumb"><a href="#inicio">‹ Inicio</a></p><h1>Avance del equipo</h1><p class="lead loading"><span class="spin" aria-hidden="true"></span>Cargando el avance del equipo…</p></section>`;
-  let rows, admins = [];
-  try { rows = await window.Curso.fetchTeam(); admins = (await window.Curso.fetchAdmins?.()) || []; }
-  catch { main.querySelector('.lead').textContent = 'Este panel solo está disponible para la cuenta administradora, con la sesión iniciada.'; return; }
-  rows.sort((a, b) => (b.resumen?.aprobadas?.length || 0) - (a.resumen?.aprobadas?.length || 0) || (b.actualizado || 0) - (a.actualizado || 0));
+  let admins = [];
+  if (!rows) {
+    main.innerHTML = `<section class="team">${frame('<p class="lead loading"><span class="spin" aria-hidden="true"></span>Cargando el avance del equipo…</p>')}</section>`;
+    const at = main.firstElementChild;
+    try { rows = (await C.fetchTeam()).map(teamRow); }
+    catch (e) {
+      if (!at.isConnected) return;
+      const deny = !C.fetchTeam || e.code === 'permission-denied';
+      at.querySelector('.lead').textContent = deny ? 'Este panel solo está disponible para la cuenta administradora, con la sesión iniciada.' : 'No se pudo cargar el avance del equipo. Revisa tu conexión y vuelve a entrar.';
+      if (deny) C.checkRole?.();
+      return;
+    }
+    if (!at.isConnected) return;
+  }
+  const at = main.firstElementChild;
+  try { admins = (await C.fetchAdmins?.()) || []; } catch (e) { console.warn(e); }
+  if (!at.isConnected) return;
+  rows.sort((a, b) => b.aprobadas.length - a.aprobadas.length || (b.actualizado || 0) - (a.actualizado || 0));
   const fmtD = d => d ? d.toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–';
   const cell = (r, s) => {
-    const ok = r.resumen?.aprobadas?.includes(s.id), best = r.resumen?.mejor?.[s.id];
+    const ok = r.aprobadas.includes(s.id), best = r.mejor[s.id];
     return `<td class="${ok ? 'ok' : best !== undefined ? 'try' : ''}" title="${escH(s.title)}">${ok ? '✓' : best !== undefined ? Math.round(best * 100) + '%' : ''}</td>`;
   };
-  const sup = window.Curso.role === 'super';
-  const role = r => r.super ? '<span class="role sup">Super admin</span>' : admins.includes((r.correo || '').toLowerCase()) ? '<span class="role">Admin</span>' : '';
-  rows.forEach(r => { r.super = window.Curso.isSuperEmail?.(r.correo); });
-  const roleBtn = (r, i) => !sup || r.super || !r.correo ? '' : `<button class="linkbtn" data-role="${i}">${admins.includes(r.correo.toLowerCase()) ? 'Quitar admin' : 'Hacer admin'}</button>`;
-  main.querySelector('.team').innerHTML = `<p class="crumb"><a href="#inicio">‹ Inicio</a></p><h1>Avance del equipo</h1>
+  const sup = C.role === 'super', me = C.user || {}, mine = (me.email || '').toLowerCase();
+  // el correo de una fila lo escribe su dueño: si es el tuyo pero la cuenta no, o si se repite, no se le cree
+  const fake = r => r.correo && r.correo === mine && r.id !== me.uid;
+  const twice = r => r.correo && rows.some(x => x !== r && x.correo === r.correo && !fake(x));
+  const isSup = r => !!C.isSuperEmail?.(r.correo);
+  const role = r => fake(r) ? '<span class="role warn">Correo falso</span>' : r.id !== me.uid && twice(r) ? '<span class="role warn">Correo repetido</span>'
+    : isSup(r) ? '<span class="role sup">Super admin</span>' : admins.includes(r.correo) ? '<span class="role">Admin</span>' : '';
+  const roleBtn = (r, i) => !sup || !r.correo || fake(r) || isSup(r) ? '' : `<button class="linkbtn" data-role="${i}">${admins.includes(r.correo) ? 'Quitar admin' : 'Hacer admin'}</button>`;
+  at.innerHTML = frame(`
     <p class="lead">${rows.length} ${rows.length === 1 ? 'persona ha' : 'personas han'} iniciado sesión. ✓ es sección aprobada; el porcentaje es su mejor intento sin aprobar.</p>
     <div class="team-act"><button class="btn" id="teamCsv">Descargar Excel</button></div>
     <div class="tscroll"><table class="cmp tteam"><thead><tr><th>Persona</th>${SECTIONS.map(s => `<th title="${escH(s.title)}">S${s.id}</th>`).join('')}<th>Última actividad</th><th><span class="sr">Acciones</span></th></tr></thead>
     <tbody>${rows.map((r, i) => `<tr><th><b>${escH(r.nombre || 'Sin nombre')}</b>${role(r)}<small>${escH(r.correo || '')}</small></th>${SECTIONS.map(s => cell(r, s)).join('')}<td class="when">${fmtD(r.actualizado)}</td><td class="acts"><button class="linkbtn" data-reset="${i}">Reiniciar</button>${roleBtn(r, i)}</td></tr>`).join('') || `<tr><td colspan="${SECTIONS.length + 3}">Todavía nadie ha iniciado sesión.</td></tr>`}</tbody></table></div>
+    ${sup ? `<h2 class="team-h2">Administradores</h2>${admins.length ? `<ul class="adm-list">${admins.map((m, i) => `<li><span>${escH(m)}${rows.some(r => r.correo === m) ? '' : ' <small>no aparece en la tabla</small>'}</span><button class="linkbtn" data-unrole="${i}">Quitar admin</button></li>`).join('')}</ul>` : '<p class="small">Además de ti, nadie tiene el rol de administrador.</p>'}` : ''}
     <h2 class="team-h2">Preguntas que más falla el equipo</h2>
-    ${hardest(rows)}`;
+    ${hardest(rows)}`);
   $('#teamCsv').onclick = () => teamCsv(rows);
-  if (sup) main.querySelector('.team-act').insertAdjacentHTML('beforeend', '<p class="small">Como super admin puedes dar o quitar el rol de administrador. Un admin ve todas las secciones, las soluciones, este panel y la clase en vivo, pero no puede cambiar roles.</p>');
-  $$('[data-role]').forEach(b => b.onclick = async () => {
-    const r = rows[+b.dataset.role], mail = r.correo.toLowerCase(), on = !admins.includes(mail);
+  if (sup) at.querySelector('.team-act').insertAdjacentHTML('beforeend', '<p class="small">Como super admin puedes dar o quitar el rol de administrador. El rol se da al correo que ves en la fila. Un admin ve todas las secciones, las soluciones, este panel y la clase en vivo, pero no puede cambiar roles.</p>');
+  const setRole = async (b, mail, on) => {
+    if (on && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = `¿Hacer admin a ${mail}? Confirmar`; return; }
     b.disabled = true; b.innerHTML = '<span class="spin" aria-hidden="true"></span>Guardando…';
-    try { await window.Curso.setAdmins(on ? [...admins, mail] : admins.filter(x => x !== mail)); toast(on ? `${r.nombre || mail} ahora es administrador.` : `${r.nombre || mail} ya no es administrador.`); showTeam(); }
+    try { await C.setAdminRole(mail, on); toast(on ? `${mail} ahora es administrador.` : `${mail} ya no es administrador.`); if (at.isConnected) showTeam(rows); }
     catch (e) { console.warn(e); b.disabled = false; b.textContent = 'No se pudo: pega las reglas nuevas'; }
-  });
+  };
+  $$('[data-role]').forEach(b => b.onclick = () => { const m = rows[+b.dataset.role].correo; setRole(b, m, !admins.includes(m)); });
+  $$('[data-unrole]').forEach(b => b.onclick = () => setRole(b, admins[+b.dataset.unrole], false));
   $$('[data-reset]').forEach(b => b.onclick = async () => {
-    const r = rows[+b.dataset.reset];
-    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = `¿Borrar todo el progreso de ${r.nombre || r.correo}? Confirmar`; return; }
+    const r = rows[+b.dataset.reset], who = r.nombre || r.correo || 'esta persona';
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = `¿Borrar todo el progreso de ${who}? Confirmar`; return; }
     b.disabled = true; b.textContent = 'Reiniciando…';
-    try { await window.Curso.resetUser(r.id); toast(`Se reinició el progreso de ${r.nombre || r.correo}.`); showTeam(); }
+    try { await C.resetUser(r.id); toast(`Se reinició el progreso de ${who}.`); Object.assign(r, { aprobadas: [], mejor: {}, fallas: {}, actualizado: new Date() }); if (at.isConnected) showTeam(rows); }
     catch (e) { b.textContent = 'No se pudo: actualiza las reglas de Firestore'; console.warn(e); }
   });
 }
 function qLabel(key) {
-  const [sid, idx] = key.split(':').map(Number), q = sec(sid)?.quiz[idx];
+  const [, sid, idx] = (key.match(/^(\d+):(\d+)$/) || []).map(Number), q = sec(sid)?.quiz[idx];
   if (!q) return null;
   return { sid, type: q.type === 'code' ? (q.final ? 'Desafío final' : 'Test de código') : 'Teoría', text: q.q.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim() };
 }
 function hardest(rows) {
   const agg = {};
-  for (const r of rows) for (const [k, v] of Object.entries(r.resumen?.fallas || {})) {
+  for (const r of rows) for (const [k, v] of Object.entries(r.fallas)) {
     const a = (agg[k] ||= { people: 0, failed: 0, n: 0, f: 0 });
-    a.people++; a.n += v.n || 0; a.f += v.f || 0; if (v.f) a.failed++;
+    a.people++; a.n += v.n; a.f += v.f; if (v.f) a.failed++;
   }
   const list = Object.entries(agg).filter(([k, a]) => a.f && qLabel(k)).sort((x, y) => y[1].failed - x[1].failed || y[1].f - x[1].f).slice(0, 10);
   if (!list.length) return '<p class="lead">Todavía no hay respuestas suficientes.</p>';
   return `<div class="tscroll"><table class="cmp thard"><thead><tr><th>Pregunta</th><th>Sección</th><th>Personas que fallaron</th><th>Intentos fallidos</th></tr></thead><tbody>${list.map(([k, a]) => { const l = qLabel(k); return `<tr><td><small>${l.type}</small>${escH(l.text)}</td><td>S${l.sid}</td><td>${a.failed} de ${a.people}</td><td>${a.f} de ${a.n}</td></tr>`; }).join('')}</tbody></table></div>`;
 }
 function teamCsv(rows) {
-  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  // un texto que empieza como fórmula se ejecutaría al abrir el archivo en Excel: el apóstrofo lo deja como texto
+  const q = v => `"${String(v ?? '').replace(/^(?=\s*[=+\-@\t\r])/, "'").replace(/"/g, '""')}"`;
   const head = ['Nombre', 'Correo', ...SECTIONS.map(s => `S${s.id} ${s.title}`), 'Secciones aprobadas', 'Última actividad'];
-  const body = rows.map(r => [r.nombre, r.correo, ...SECTIONS.map(s => r.resumen?.aprobadas?.includes(s.id) ? 'Aprobada' : r.resumen?.mejor?.[s.id] !== undefined ? Math.round(r.resumen.mejor[s.id] * 100) + '%' : ''), r.resumen?.aprobadas?.length || 0, r.actualizado ? r.actualizado.toLocaleString('es-CL') : '']);
+  const body = rows.map(r => [r.nombre, r.correo, ...SECTIONS.map(s => r.aprobadas.includes(s.id) ? 'Aprobada' : r.mejor[s.id] !== undefined ? Math.round(r.mejor[s.id] * 100) + '%' : ''), r.aprobadas.length, r.actualizado ? r.actualizado.toLocaleString('es-CL') : '']);
   const csv = '\ufeff' + [head, ...body].map(l => l.map(q).join(';')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -413,15 +601,18 @@ function showHome() {
 
 /* ---------- estudio ---------- */
 function sectionHead(s, tab) {
-  const qOpen = studyDone(s.id);
   return `<div class="shead">
     <a href="#inicio" class="back">Inicio</a>
     <h1><span class="snum">Sección ${s.id}</span>${s.title}</h1>
-    <nav class="tabs" aria-label="Partes de la sección">
+    <nav class="tabs" aria-label="Partes de la sección" data-s="${s.id}" data-tab="${tab}">${tabsHtml(s, tab)}</nav></div>`;
+}
+function drawTabs() { const n = $('.tabs[data-s]', main); if (n) n.innerHTML = tabsHtml(sec(+n.dataset.s), n.dataset.tab); }
+function tabsHtml(s, tab) {
+  const qOpen = studyDone(s.id);
+  return `
       <a href="#seccion-${s.id}" class="${tab === 'e' ? 'on' : ''}" ${tab === 'e' ? 'aria-current="page"' : ''}>Estudio</a>
       <a ${qOpen ? `href="#evaluacion-${s.id}"` : 'aria-disabled="true" title="Termina las lecciones para abrir la evaluación"'} class="${tab === 'q' ? 'on' : ''} ${qOpen ? '' : 'off'}">Evaluación${S.passed[s.id] ? ` <em>${Math.round(S.best[s.id] * 100)}%</em>` : ''}</a>
-      ${(S.admin || window.Curso?.live?.seccion === s.id) && typeof CLASE !== 'undefined' && CLASE[s.id] ? `<a href="#clase-${s.id}" class="adm-tab ${tab === 'c' ? 'on' : ''}" ${tab === 'c' ? 'aria-current="page"' : ''}>Para la clase</a>` : ''}
-    </nav></div>`;
+      ${(S.admin || window.Curso?.live?.seccion === s.id) && typeof CLASE !== 'undefined' && CLASE[s.id] ? `<a href="#clase-${s.id}" class="adm-tab ${tab === 'c' ? 'on' : ''}" ${tab === 'c' ? 'aria-current="page"' : ''}>Para la clase</a>` : ''}`;
 }
 let lessonIdx = {};
 function showStudy(id) {
@@ -454,7 +645,7 @@ function showStudy(id) {
   main.onclick = e => {
     const b = e.target.closest('[data-go],[data-l]'); if (!b) return;
     i = b.dataset.l !== undefined ? +b.dataset.l : i + +b.dataset.go;
-    draw(); $('.lesson h2')?.focus?.(); window.scrollTo({ top: 0 });
+    draw(); focusOn($('.lesson h2')); window.scrollTo({ top: 0 });
   };
   draw();
 }
@@ -482,13 +673,14 @@ function showQuiz(id) {
       <p class="small">La teoría se responde una sola vez y, si te equivocas, no verás la respuesta correcta: vuelve a las lecciones. Los tests los puedes ejecutar todas las veces que quieras.</p>
       <button class="btn" id="qstart">Comenzar</button>
     </div>`;
-    $('#qstart').onclick = () => { a.cur = 0; save(); showQuiz(id); };
+    $('#qstart').onclick = () => { const x = attempt(id); x.cur = 0; save(); showQuiz(id); focusOn($('.qq')); };
     return;
   }
   drawQuestion(id);
 }
 
 function drawQuestion(id) {
+  closeLab();
   const s = sec(id), a = attempt(id), qi = a.cur, q = s.quiz[a.qs[qi]];
   const ans = a.ans[qi] || (a.ans[qi] = {});
   const answered = a.qs.filter((_, k) => a.ans[k]?.done).length;
@@ -508,14 +700,15 @@ function drawQuestion(id) {
   </div>`;
   const card = $('#qcard');
   const R = { mc: rMC, multi: rMC, blanks: rBlanks, order: rOrder, bug: rBug, code: rCode }[q.type];
-  R(card, q, ans, a, () => { track(id, a.qs[qi], q, ans); save(); refreshDots(id); });
+  R(card, q, ans, a, () => { touch(a, ans); track(id, a.qs[qi], q, ans); save(true); refreshDots(id); });
   highlightAll(card);
   main.onclick = e => {
     const d = e.target.closest('[data-q],[data-nav]'); if (!d) return;
-    a.cur = d.dataset.q !== undefined ? +d.dataset.q : a.cur + +d.dataset.nav; save(); drawQuestion(id); window.scrollTo({ top: 0 });
+    a.cur = d.dataset.q !== undefined ? +d.dataset.q : a.cur + +d.dataset.nav; save(); drawQuestion(id); focusOn($('.qq')); window.scrollTo({ top: 0 });
   };
   const fin = $('#finish');
   if (fin) fin.onclick = () => {
+    if (lab?.busy) { toast('Espera a que termine el test, o detenlo, antes de terminar la evaluación.'); return; }
     const pend = a.qs.filter((_, k) => !a.ans[k]?.done).length;
     if (pend && !fin.dataset.sure) { fin.dataset.sure = 1; fin.textContent = `Hay ${pend} sin responder. Terminar igual`; return; }
     finish(id);
@@ -528,16 +721,18 @@ function track(id, idx, q, ans) {
   else if (ans.done && !ans._tr) { ans._tr = 1; st.n++; if (!ans.ok) st.f++; }
 }
 function refreshDots(id) {
-  const a = attempt(id);
+  const a = attempt(id), n = $('.qcount'); if (!n) return;
   $$('.qdots button').forEach(b => { const r = a.ans[+b.dataset.q]; b.classList.toggle('ok', !!(r?.done && r.ok)); b.classList.toggle('bad', !!(r?.done && !r.ok)); });
-  $('.qcount').textContent = `${a.qs.filter((_, k) => a.ans[k]?.done).length} de ${a.qs.length} respondidas`;
+  n.textContent = `${a.qs.filter((_, k) => a.ans[k]?.done).length} de ${a.qs.length} respondidas`;
 }
 const reveal = ok => ok || S.admin;
+/* al comprobar, el botón desaparece: el foco pasa a la corrección */
+const showFb = card => focusOn($('.fb', card));
 function feedback(ok, why, extra = '') {
   const txt = reveal(ok) ? why : 'La respuesta correcta no se muestra. Vuelve a las lecciones de esta sección: ahí está todo lo que necesitas.';
   return `<div class="fb ${ok ? 'ok' : 'bad'}" role="status"><b>${ok ? 'Correcto' : 'Incorrecto'}</b>${extra}<p>${txt}</p>${!ok && S.admin ? '<p class="small">Estás viendo la explicación porque eres administrador.</p>' : ''}</div>`;
 }
-const qhead = (q, sub) => `${q.final ? '<p class="finchip">Desafío final de la sección</p>' : ''}<h2 class="qq">${q.q}</h2>${sub ? `<p class="qsub">${sub}</p>` : ''}`;
+const qhead = (q, sub) => `${q.final ? '<p class="finchip">Desafío final de la sección</p>' : ''}<h2 class="qq" id="qq">${q.q}</h2>${sub ? `<p class="qsub">${sub}</p>` : ''}`;
 
 /* --- alternativas (una o varias) --- */
 function rMC(card, q, ans, a, changed) {
@@ -549,17 +744,23 @@ function rMC(card, q, ans, a, changed) {
     const right = done && reveal(ans.ok) ? rightSet(q, q.opts.length) : new Set();
     card.innerHTML = qhead(q, multi ? 'Marca todas las que correspondan.' : 'Elige una alternativa.') +
       (q.code ? `<pre><code>${escH(q.code)}</code></pre>` : '') +
-      `<div class="opts" role="${multi ? 'group' : 'radiogroup'}">${order.map(k => {
+      `<div class="opts" role="${multi ? 'group' : 'radiogroup'}" aria-labelledby="qq">${order.map((k, n) => {
         const st = done ? (right.has(k) && reveal(ans.ok) ? 'right' : sel.has(k) && !right.has(k) && reveal(ans.ok) ? 'wrong' : sel.has(k) && !ans.ok ? 'wrong' : sel.has(k) ? 'right' : '') : '';
-        return `<button class="opt ${sel.has(k) ? 'sel' : ''} ${st} ${multi ? 'box' : 'radio'}" role="${multi ? 'checkbox' : 'radio'}" aria-checked="${sel.has(k)}" data-k="${k}" ${done ? 'disabled' : ''}><span class="mk" aria-hidden="true"></span><span>${/^(page|await|expect)/.test(q.opts[k]) ? `<code>${escH(q.opts[k])}</code>` : q.opts[k]}</span></button>`; }).join('')}</div>` +
+        return `<button class="opt ${sel.has(k) ? 'sel' : ''} ${st} ${multi ? 'box' : 'radio'}" role="${multi ? 'checkbox' : 'radio'}" aria-checked="${sel.has(k)}" ${multi || (sel.size ? sel.has(k) : !n) ? '' : 'tabindex="-1"'} data-k="${k}" ${done ? 'disabled' : ''}><span class="mk" aria-hidden="true"></span><span>${/^(page|await|expect)/.test(q.opts[k]) ? `<code>${escH(q.opts[k])}</code>` : q.opts[k]}</span></button>`; }).join('')}</div>` +
       (done ? feedback(ans.ok, q.why) : `<button class="btn" id="chk" ${sel.size ? '' : 'disabled'}>Comprobar</button>`);
     highlightAll(card);
-    $$('.opt', card).forEach(b => b.onclick = () => { const k = +b.dataset.k; if (multi) sel.has(k) ? sel.delete(k) : sel.add(k); else { sel.clear(); sel.add(k); } draw(); });
+    $$('.opt', card).forEach((b, i, all) => {
+      b.onclick = () => { const k = +b.dataset.k; if (multi) sel.has(k) ? sel.delete(k) : sel.add(k); else { sel.clear(); sel.add(k); } draw(); $(`.opt[data-k="${k}"]`, card)?.focus({ preventScroll: true }); };
+      if (!multi) b.onkeydown = e => { // flechas entre alternativas, como en cualquier grupo de opciones
+        const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+        if (d) { e.preventDefault(); all[(i + d + all.length) % all.length].click(); }
+      };
+    });
     const c = $('#chk', card);
     if (c) c.onclick = () => {
       ans.sel = [...sel]; ans.done = true;
       ans.ok = isRight(q, sel);
-      changed(); draw();
+      changed(); draw(); showFb(card);
     };
   };
   draw();
@@ -607,14 +808,14 @@ function rBlanks(card, q, ans, a, changed) {
     card.innerHTML = qhead(q, 'Escribe en cada espacio. Las mayúsculas importan.') + `<pre class="blanks"><code data-hl="1">${html}</code></pre>` +
       (done ? feedback(ans.ok, q.why) : `<button class="btn" id="chk">Comprobar</button>`);
     $$('.blank', card).forEach(inp => {
-      inp.oninput = () => { vals[+inp.dataset.b] = inp.value; inp.style.width = Math.max(inp.value.length + 1, parseInt(inp.style.width)) + 'ch'; ans.vals = vals; save(); };
+      inp.oninput = () => { vals[+inp.dataset.b] = inp.value; inp.style.width = Math.max(inp.value.length + 1, parseInt(inp.style.width)) + 'ch'; ans.vals = vals; touch(a, ans); save(); };
       inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const n = $(`.blank[data-b="${+inp.dataset.b + 1}"]`, card); n ? n.focus() : $('#chk', card)?.focus(); } };
     });
     const c = $('#chk', card);
     if (c) c.onclick = () => {
       if (vals.some(v => !v.trim()) && !c.dataset.sure) { c.dataset.sure = 1; c.textContent = 'Hay espacios vacíos. Comprobar igual'; return; }
       ans.vals = vals; ans.done = true; ans.ok = keys.every((k, i) => k.some(x => normB(x) === normB(vals[i])));
-      changed(); draw();
+      changed(); draw(); showFb(card);
     };
   };
   draw();
@@ -642,12 +843,12 @@ function rOrder(card, q, ans, a, changed) {
         return `<li class="${fx ? 'fixed' : ''} ${st}" data-i="${i}" ${fx || done ? '' : 'draggable="true"'}>
           ${fx || done ? '<span class="grip"></span>' : `<span class="grip" aria-hidden="true">⋮⋮</span>`}
           <span class="otext">${isCode ? `<code>${q.lang === 'gherkin' ? hlG(q.items[k]) : hl(q.items[k])}</code>` : q.items[k]}</span>
-          ${fx || done ? '' : `<span class="obtn"><button data-mv="-1" data-i="${i}" aria-label="Subir">↑</button><button data-mv="1" data-i="${i}" aria-label="Bajar">↓</button></span>`}</li>`; }).join('')}</ol>` +
+          ${fx || done ? '' : `<span class="obtn"><button data-mv="-1" data-i="${i}" aria-label="Subir línea ${i + 1}">↑</button><button data-mv="1" data-i="${i}" aria-label="Bajar línea ${i + 1}">↓</button></span>`}</li>`; }).join('')}</ol>` +
       (done ? feedback(ans.ok, q.why) : `<button class="btn" id="chk">Comprobar</button>`);
     const swapTo = (i, j) => {
       if (j < 0 || j >= cur.length || fixed.has(cur[i])) return;
       while (fixed.has(cur[j])) { j += j > i ? 1 : -1; if (j < 0 || j >= cur.length) return; }
-      const [x] = cur.splice(i, 1); cur.splice(j, 0, x); ans.cur = cur; save(); draw();
+      const [x] = cur.splice(i, 1); cur.splice(j, 0, x); ans.cur = cur; touch(a, ans); save(); draw();
       $(`.order li[data-i="${j}"] button[data-mv="${j > i ? 1 : -1}"]`, card)?.focus();
     };
     $$('[data-mv]', card).forEach(b => b.onclick = () => swapTo(+b.dataset.i, +b.dataset.i + +b.dataset.mv));
@@ -658,10 +859,10 @@ function rOrder(card, q, ans, a, changed) {
     $$('.order li', card).forEach(li => {
       li.ondragover = e => { e.preventDefault(); li.classList.add('over'); };
       li.ondragleave = () => li.classList.remove('over');
-      li.ondrop = e => { e.preventDefault(); const to = +li.dataset.i; if (dragFrom !== null && !fixed.has(cur[to])) { const [x] = cur.splice(dragFrom, 1); cur.splice(to, 0, x); ans.cur = cur; save(); } dragFrom = null; draw(); };
+      li.ondrop = e => { e.preventDefault(); const to = +li.dataset.i; if (dragFrom !== null && !fixed.has(cur[to])) { const [x] = cur.splice(dragFrom, 1); cur.splice(to, 0, x); ans.cur = cur; touch(a, ans); save(); } dragFrom = null; draw(); };
     });
     const c = $('#chk', card);
-    if (c) c.onclick = () => { ans.cur = cur; ans.done = true; const grp = k => { const g = (q.same || []).find(g => g.includes(k)); return g ? g[0] : k; }; ans.ok = cur.every((k, i) => grp(k) === grp(i)); changed(); draw(); };
+    if (c) c.onclick = () => { ans.cur = cur; ans.done = true; const grp = k => { const g = (q.same || []).find(g => g.includes(k)); return g ? g[0] : k; }; ans.ok = cur.every((k, i) => grp(k) === grp(i)); changed(); draw(); showFb(card); };
   };
   draw();
 }
@@ -673,36 +874,46 @@ function rBug(card, q, ans, a, changed) {
   const draw = () => {
     const done = ans.done, right = done && reveal(ans.ok) ? rightSet(q, q.lines.length) : new Set();
     card.innerHTML = qhead(q, multi ? 'Haz clic en cada línea con problemas.' : 'Haz clic en la línea con el error.') +
-      `<div class="bug" role="group">${q.lines.map((l, i) => {
+      `<div class="bug" role="group" aria-labelledby="qq">${q.lines.map((l, i) => {
         const st = done ? (reveal(ans.ok) ? (right.has(i) ? 'right' : sel.has(i) ? 'wrong' : '') : sel.has(i) ? 'wrong' : '') : '';
         return `<button class="bline ${sel.has(i) ? 'sel' : ''} ${st}" data-i="${i}" aria-pressed="${sel.has(i)}" ${done ? 'disabled' : ''}><span class="ln">${i + 1}</span><code>${q.lang === 'gherkin' ? hlG(l) : hl(l)}</code></button>`; }).join('')}</div>` +
       (done ? feedback(ans.ok, q.why) : `<button class="btn" id="chk" ${sel.size ? '' : 'disabled'}>Comprobar</button>`);
-    $$('.bline', card).forEach(b => b.onclick = () => { const i = +b.dataset.i; if (multi) sel.has(i) ? sel.delete(i) : sel.add(i); else { sel.clear(); sel.add(i); } draw(); });
+    $$('.bline', card).forEach(b => b.onclick = () => { const i = +b.dataset.i; if (multi) sel.has(i) ? sel.delete(i) : sel.add(i); else { sel.clear(); sel.add(i); } draw(); $(`.bline[data-i="${i}"]`, card)?.focus({ preventScroll: true }); });
     const c = $('#chk', card);
-    if (c) c.onclick = () => { ans.sel = [...sel]; ans.done = true; ans.ok = isRight(q, sel); changed(); draw(); };
+    if (c) c.onclick = () => { ans.sel = [...sel]; ans.done = true; ans.ok = isRight(q, sel); changed(); draw(); showFb(card); };
   };
   draw();
 }
 
 /* --- laboratorio de código --- */
+const closeLab = () => lab?.close();
 function rCode(card, q, ans, a, changed) {
+  closeLab();
   const sid = location.hash.match(/\d/)[0], key = sid + '-' + q.q;
   const multi = !!q.files;
   const fkey = n => key + '::' + n;
-  const files = multi ? q.files.map(f => ({ name: f.name, code: S.drafts[fkey(f.name)] ?? f.start })) : null;
+  // en modo administrador se edita una copia propia: el borrador de la vista de alumno queda igual
+  const adm = S.admin, draft = (k, start) => (adm ? S.drafts['a|' + k] : undefined) ?? S.drafts[k] ?? start;
+  const setDraft = (k, start, v) => { // abrir un ejercicio sin tocarlo no cuenta como cambio
+    if (draft(k, start) === v) return;
+    const d = adm ? 'a|' + k : k; S.drafts[d] = v; (S.dt ||= {})[d] = stamp(S.dt[d]); save();
+  };
+  const files = multi ? q.files.map(f => ({ name: f.name, start: f.start, code: draft(fkey(f.name), f.start) })) : null;
   let fi = 0;
-  const code0 = multi ? files[0].code : (S.drafts[key] ?? q.start);
+  const code0 = multi ? files[0].code : draft(key, q.start);
   card.innerHTML = qhead(q) + `
   <div class="lab">
     <div class="lab-l">
       ${q.ctx ? `<div class="ctx"><b>Contexto</b><p>${q.ctx}</p></div>` : ''}
       <div class="task">${q.task}</div>
       <div class="editor">
-        <div class="ed-bar">${multi ? `<div class="ed-tabs" role="tablist" aria-label="Archivos del proyecto">${q.files.map((f, i) => `<button role="tab" class="ed-tab ${i ? '' : 'on'}" aria-selected="${!i}" data-f="${i}" title="${f.dir ? f.dir + '/' : ''}${f.name}">${f.name}</button>`).join('')}</div>` : '<span>prueba.spec.js</span>'}<span class="ed-keys">Ctrl + Enter para ejecutar</span></div>
-        <div class="ed-body"><div class="gutter" aria-hidden="true"></div><div class="ed-wrap"><pre class="ed-hl" aria-hidden="true"><code></code></pre><textarea class="ed-ta" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Editor de código del test"></textarea></div></div>
+        <div class="ed-bar">${multi ? `<div class="ed-tabs" role="tablist" aria-label="Archivos del proyecto">${q.files.map((f, i) => `<button role="tab" class="ed-tab ${i ? '' : 'on'}" aria-selected="${!i}" data-f="${i}" title="${f.dir ? f.dir + '/' : ''}${f.name}">${f.name}</button>`).join('')}</div>` : '<span>prueba.spec.js</span>'}</div>
+        <div class="ed-body"><div class="gutter" aria-hidden="true"></div><div class="ed-wrap"><pre class="ed-hl" aria-hidden="true"><code></code></pre><textarea class="ed-ta" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Editor de código del test" aria-describedby="edTip"></textarea></div></div>
       </div>
+      <p class="ed-tip" id="edTip">Ctrl + Enter ejecuta. Para salir del editor con el teclado: Esc y luego Tab.</p>
       <div class="lab-act">
         <button class="btn" id="run">${multi ? 'Ejecutar cucumber-js' : 'Ejecutar test'}</button>
+        <button class="btn ghost" id="stop" hidden>Detener</button>
         <button class="btn ghost" id="hint"></button>
         <button class="btn ghost" id="reset">Restaurar código inicial</button>
         ${S.admin ? '<button class="btn ghost adm" id="sol">Ver solución (administrador)</button>' : ''}
@@ -720,24 +931,31 @@ function rCode(card, q, ans, a, changed) {
   </div>
   ${ans.done ? feedback(ans.ok, ans.ok ? 'El test pasa y cumple todos los requisitos.' : 'El último intento no cumplió todos los requisitos. Puedes seguir intentando.') : ''}`;
   const ta = $('.ed-ta', card), pre = $('.ed-hl code', card), gut = $('.gutter', card), wrap = $('.ed-wrap', card);
-  const sync = () => {
+  const paint = () => {
     const isG = multi && files[fi].name.endsWith('.feature');
     pre.innerHTML = (isG ? hlG(ta.value) : hl(ta.value)) + '\n'; pre.dataset.hl = 1;
     gut.innerHTML = ta.value.split('\n').map((_, i) => `<span>${i + 1}</span>`).join('');
-    if (multi) { files[fi].code = ta.value; S.drafts[fkey(files[fi].name)] = ta.value; } else S.drafts[key] = ta.value;
-    save();
+  };
+  const sync = () => {
+    paint();
+    if (multi) { const f = files[fi]; f.code = ta.value; setDraft(fkey(f.name), f.start, f.code); } else setDraft(key, q.start, ta.value);
   };
   const openFile = i => {
-    fi = i; ta.value = files[i].code; sync(); ta.scrollTop = 0; ta.onscroll();
+    fi = i; ta.value = files[i].code; paint(); ta.scrollTop = 0; ta.onscroll();
     $$('.ed-tab', card).forEach((b, k) => { b.classList.toggle('on', k === i); b.setAttribute('aria-selected', k === i); });
     ta.setAttribute('aria-label', 'Editor del archivo ' + files[i].name);
   };
-  ta.value = code0; sync();
+  ta.value = code0; paint();
   ta.oninput = sync;
+  let freeTab = false;   // Esc suelta el siguiente Tab para poder salir del editor
+  ta.onblur = () => { freeTab = false; };
   ta.onscroll = () => { $('.ed-hl', card).scrollTop = ta.scrollTop; $('.ed-hl', card).scrollLeft = ta.scrollLeft; gut.scrollTop = ta.scrollTop; };
   ta.onkeydown = e => {
     const v = ta.value, s0 = ta.selectionStart, s1 = ta.selectionEnd;
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); return run(); }
+    if (e.key === 'Escape') { freeTab = true; return; }
+    if (e.key === 'Tab' && freeTab) return;
+    if (!/^(Shift|Control|Alt|Meta)$/.test(e.key)) freeTab = false;
     if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); ta.setRangeText('  ', s0, s1, 'end'); return sync(); }
     if (e.key === 'Enter' && multi && files[fi].name.endsWith('.feature')) {
       const ls = v.lastIndexOf('\n', s0 - 1) + 1, ln = v.slice(ls, s0), ind = ln.match(/^\s*/)[0];
@@ -766,12 +984,12 @@ function rCode(card, q, ans, a, changed) {
   $('#reset', card).onclick = e => {
     const b = e.currentTarget;
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Se borrará tu código. Confirmar'; return; }
-    if (multi) { files.forEach(f => { f.code = q.files.find(x => x.name === f.name).start; S.drafts[fkey(f.name)] = f.code; }); openFile(fi); }
+    if (multi) { files.forEach(f => { f.code = f.start; setDraft(fkey(f.name), f.start, f.code); }); openFile(fi); }
     else { ta.value = q.start; sync(); }
     b.dataset.sure = ''; b.textContent = 'Restaurar código inicial';
   };
   if ($('#sol', card)) $('#sol', card).onclick = () => {
-    if (multi) { files.forEach(f => { f.code = q.files.find(x => x.name === f.name).sol; S.drafts[fkey(f.name)] = f.code; }); openFile(fi); }
+    if (multi) { files.forEach(f => { f.code = q.files.find(x => x.name === f.name).sol; setDraft(fkey(f.name), f.start, f.code); }); openFile(fi); }
     else { ta.value = q.sol; sync(); }
   };
 
@@ -797,8 +1015,15 @@ function rCode(card, q, ans, a, changed) {
   /* --- navegador: ampliar y explorar --- */
   const brw = $('#brw', card), bbig = $('#bbig', card), bexp = $('#bexp', card), broute = $('#broute', card), binsp = $('#binsp', card);
   let big = false, exploring = false, host = null, hov = null, picked = null, ph = null, shade = null;
+  const life = new AbortController();   // al salir de este laboratorio se corta la ejecución y se sueltan sus oyentes
+  let job = null;                       // ejecución en curso
+  // cada ejecución o exploración usa su propio contenedor: lo que quede pendiente de la anterior no toca a la nueva
+  const stage = () => { const d = document.createElement('div'); vp.replaceChildren(d); return d; };
+  brw.setAttribute('aria-label', 'Navegador de práctica');
   const setBig = on => {
-    big = on; brw.classList.toggle('big', on); document.body.classList.toggle('b-open', on);
+    big = on; if (on) { brw.setAttribute('role', 'dialog'); brw.setAttribute('aria-modal', 'true'); } else { brw.removeAttribute('role'); brw.removeAttribute('aria-modal'); }
+    ['.top', '#liveBar', '#main', '.foot'].forEach(q => { $(q).inert = on; });   // el foco no sale de la vista ampliada
+    brw.classList.toggle('big', on); document.body.classList.toggle('b-open', on);
     bbig.textContent = on ? 'Reducir' : 'Ampliar'; bbig.setAttribute('aria-pressed', on);
     $('#brun', brw).hidden = !on; $('#bstep', brw).hidden = !on || !$('#bstep', brw).textContent;
     // se mueve al body para que ningún contenedor animado limite la vista ampliada
@@ -806,13 +1031,21 @@ function rCode(card, q, ans, a, changed) {
       ph = document.createComment('browser'); brw.before(ph);
       shade = document.createElement('div'); shade.className = 'b-shade'; shade.onclick = () => setBig(false);
       document.body.append(shade, brw); bbig.focus();
-    } else if (ph) { ph.replaceWith(brw); shade?.remove(); ph = shade = null; }
+    } else if (ph) { ph.replaceWith(brw); shade?.remove(); ph = shade = null; bbig.focus({ preventScroll: true }); }
   };
   bbig.onclick = () => setBig(!big);
-  $('#brun', brw).onclick = () => run();
-  const onEsc = e => { if (e.key === 'Escape' && big) setBig(false); };
-  window.addEventListener('hashchange', () => { if (big) setBig(false); });
-  document.addEventListener('keydown', onEsc);
+  $('#brun', brw).onclick = () => job ? job.abort() : run();
+  $('#stop', card).onclick = () => job?.abort();
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && big) setBig(false); }, { signal: life.signal });
+  const me = lab = {
+    get busy() { return !!job; },
+    close() { life.abort(); job?.abort(); if (big) setBig(false); if (lab === me) lab = null; },
+    refresh() { // llegó un borrador más nuevo desde otra pestaña o equipo
+      if (multi) files.forEach(f => { f.code = draft(fkey(f.name), f.start); });
+      const v = multi ? files[fi].code : draft(key, q.start); if (v === ta.value) return;
+      const at = ta.selectionStart; ta.value = v; ta.selectionStart = ta.selectionEnd = Math.min(at, v.length); paint();
+    }
+  };
   const clearMarks = () => $$('.pw-hover,.pw-pick', vp).forEach(x => x.classList.remove('pw-hover', 'pw-pick'));
   const showPick = el => {
     picked = el; clearMarks(); el.classList.add('pw-pick');
@@ -837,17 +1070,18 @@ function rCode(card, q, ans, a, changed) {
     broute.hidden = !on; burl.hidden = on; binsp.hidden = true; clearMarks();
     if (on) {
       const cur = (burl.textContent.match(/^https?:\/\/[^/]+(\/[^?#]*)/) || [])[1];
-      host = Engine.explore(APPS[q.app], vp, u => { burl.textContent = u; const p = u.replace(Engine.BASE, ''); if (broute.querySelector(`option[value="${p}"]`)) broute.value = p; }, cur);
+      const mine = stage();
+      host = Engine.explore(APPS[q.app], mine, u => { if (!mine.isConnected) return; burl.textContent = u; const p = u.replace(Engine.BASE, ''); if (broute.querySelector(`option[value="${p}"]`)) broute.value = p; }, cur);
     } else host = null;
   };
-  bexp.onclick = () => { if (!busy) setExplore(!exploring); };
+  bexp.onclick = () => { if (!job) setExplore(!exploring); };
   broute.onchange = () => { host?.go(broute.value); binsp.hidden = true; };
-  vp.addEventListener('mouseover', e => { if (!exploring || e.target === vp) return; const t = Engine.pickTarget(e.target, vp); if (hov !== t) { hov?.classList.remove('pw-hover'); hov = t; if (t !== picked) t.classList.add('pw-hover'); } });
+  vp.addEventListener('mouseover', e => { if (!exploring || e.target === vp || e.target.parentNode === vp) return; const t = Engine.pickTarget(e.target, vp); if (hov !== t) { hov?.classList.remove('pw-hover'); hov = t; if (t !== picked) t.classList.add('pw-hover'); } });
   vp.addEventListener('mouseleave', () => { hov?.classList.remove('pw-hover'); hov = null; });
   vp.addEventListener('click', e => {
     if (!exploring) return;
     if (e.target.closest('a,button,label') || e.target.type === 'checkbox' || e.target.type === 'radio') e.preventDefault();
-    if (e.target === vp) return;
+    if (e.target === vp || e.target.parentNode === vp) return;
     showPick(Engine.pickTarget(e.target, vp));
   });
   vp.addEventListener('input', e => { if (exploring) host?.input(e.target); });
@@ -855,18 +1089,29 @@ function rCode(card, q, ans, a, changed) {
   vp.addEventListener('keydown', e => { if (exploring && e.key === 'Enter') { e.preventDefault(); host?.press(e.target, 'Enter'); } });
   vp.addEventListener('submit', e => e.preventDefault(), true);
 
-  let busy = false;
   async function run() {
-    if (busy) return; busy = true;
+    if (job) return;
+    const now = job = new AbortController(), { signal } = now;
     if (exploring) setExplore(false);
-    bexp.disabled = true; $('#brun', brw).disabled = true;
-    const btn = $('#run', card); btn.disabled = true; btn.classList.add('busy'); btn.innerHTML = '<span class="spin" aria-hidden="true"></span>Ejecutando…';
+    const btn = $('#run', card), stop = $('#stop', card), brun = $('#brun', brw);
+    bexp.disabled = true; brun.textContent = 'Detener'; stop.hidden = false; if (document.activeElement === btn) stop.focus({ preventScroll: true });
+    $('.reqs .rmsg', card)?.remove(); if (ans.done) $('.fb', card)?.remove();
+    btn.disabled = true; btn.classList.add('busy'); btn.innerHTML = '<span class="spin" aria-hidden="true"></span>Ejecutando…';
     olog.innerHTML = ''; ostat.textContent = ''; ostat.className = '';
     $$('#reqs li', card).forEach(li => li.className = '');
-    let res;
-    try { res = multi ? await Engine.executeBdd(files.map(f => ({ name: f.name, code: f.code })), APPS[q.app], vp, ui, { delay: 170 })
-                      : await Engine.execute(ta.value, APPS[q.app], vp, ui, { delay: 170 }); }
-    catch (e) { res = { code: ta.value, tests: [], error: e.message }; }
+    // si se detiene, lo que siga llegando del motor se ignora; un paso nuevo corta el código que siga corriendo
+    const live = Object.fromEntries(Object.entries(ui).map(([k, f]) => [k, x => { if (!signal.aborted) return f(x); if (k === 'step') throw new Error('Ejecución detenida'); }]));
+    const code = ta.value, opts = { delay: 170, signal };
+    const exec = (async () => multi ? Engine.executeBdd(files.map(f => ({ name: f.name, code: f.code })), APPS[q.app], stage(), live, opts) : Engine.execute(code, APPS[q.app], stage(), live, opts))()
+      .catch(e => ({ code, tests: [], error: e.message }));
+    const res = await Promise.race([exec, new Promise(ok => signal.addEventListener('abort', () => setTimeout(ok, 300)))]);
+    job = null;
+    if (life.signal.aborted) return;   // se cambió de pregunta o de página: esta ejecución no cuenta
+    const onStop = document.activeElement === stop;
+    stop.hidden = true; bexp.disabled = false; brun.textContent = 'Ejecutar';
+    btn.disabled = false; btn.classList.remove('busy'); btn.textContent = multi ? 'Ejecutar cucumber-js' : 'Ejecutar test';
+    if (onStop) btn.focus({ preventScroll: true });
+    if (signal.aborted) { ostat.textContent = 'Detenido'; olog.insertAdjacentHTML('beforeend', '<li class="muted">Detuviste la ejecución. No cuenta como intento.</li>'); olog.scrollTop = olog.scrollHeight; return; }
     if (res.error) { const li = document.createElement('li'); li.className = 'st-fail'; li.innerHTML = `<span class="si">✕</span><pre class="err">${escH(res.error)}</pre>`; olog.appendChild(li); }
     const passed = Engine.H.allOk(res);
     let allReq = passed;
@@ -880,16 +1125,14 @@ function rCode(card, q, ans, a, changed) {
     ostat.className = passed ? 'ok' : 'bad';
     if (!passed) $$('#reqs li', card).forEach(li => li.className = 'wait');
     const box = $('.reqs', card);
-    box.querySelector('.rmsg')?.remove();
     box.insertAdjacentHTML('beforeend', allReq ? '<p class="rmsg ok">Todo en orden: el test pasa y cumple los requisitos.</p>'
       : passed ? '<p class="rmsg bad">El test pasa, pero no cumple todos los requisitos de la tarea.</p>'
       : '<p class="rmsg bad">Primero haz que el test pase. Lee el error en rojo: dice qué esperaba Playwright y qué encontró.</p>');
     ans.done = true; ans.ok = ans.ok || allReq; ans.tries = (ans.tries || 0) + 1; ans.last = allReq;
     if (!allReq) ans.fails = (ans.fails || 0) + 1;
     const hadHint = !$('#hint', card).disabled; drawHint();
-    if (!hadHint && !$('#hint', card).disabled) toast('Se desbloqueó la pista de este ejercicio.');
+    if (!allReq && !hadHint && !$('#hint', card).disabled) toast('Se desbloqueó la pista de este ejercicio.');
     changed();
-    btn.disabled = false; btn.classList.remove('busy'); btn.textContent = multi ? 'Ejecutar cucumber-js' : 'Ejecutar test'; busy = false; bexp.disabled = false; $('#brun', brw).disabled = false;
   }
   $('#run', card).onclick = run;
 }
@@ -898,14 +1141,17 @@ function rCode(card, q, ans, a, changed) {
 let waitTimer = null;
 function finish(id) {
   const a = attempt(id), r = score(id);
-  a.done = true;
+  a.done = true; a.u = stamp(a.u);
   S.best[id] = Math.max(S.best[id] ?? 0, r.pct);
   if (r.pass) S.passed[id] = true;
-  save(); showResult(id, true);
+  save(true); showResult(id, true); focusOn($('.rtext h2'));
 }
 function showResult(id, fresh) {
+  closeLab();
   const s = sec(id), a = attempt(id), r = score(id), ok = r.pass, pct = Math.round(r.pct * 100);
-  const nx = sec(id + 1);
+  // el resultado y la aprobación siempre coinciden, también si las respuestas llegaron de dos equipos
+  if (ok && !S.passed[id]) { S.passed[id] = true; S.best[id] = Math.max(S.best[id] ?? 0, r.pct); save(true); }
+  const nx = sec(id + 1), before = !ok && S.passed[id];
   const why = [];
   if (r.co < r.coN) why.push(`te faltan ${r.coN - r.co} de ${r.coN} tests por hacer funcionar`);
   if (r.th < r.need) why.push(`en teoría tuviste ${r.th} de ${r.thN} y necesitas ${r.need}`);
@@ -913,8 +1159,8 @@ function showResult(id, fresh) {
   <div class="result ${ok ? 'ok' : 'bad'}">
     <div class="rscore"><span class="big">${pct}%</span><span>Tests: ${r.co} de ${r.coN}</span><span>Teoría: ${r.th} de ${r.thN}</span></div>
     <div class="rtext">
-      <h2>${ok ? (nx ? `Aprobaste. Se abrió «${nx.title}»` : 'Aprobaste la última sección') : 'Todavía no apruebas esta sección'}</h2>
-      <p>${ok ? (nx ? 'Tu progreso quedó guardado en este navegador.' : 'Terminaste el curso completo. Ahora practica automatizando un caso real de tu trabajo.') : `Para aprobar necesitas todos los tests funcionando y ${r.need} de ${r.thN} en teoría: ${why.join(' y ')}. Repasa las lecciones; el próximo intento traerá otras preguntas de teoría y tus tests quedan guardados, aunque hay que volver a ejecutarlos.`}</p>
+      <h2>${ok ? (nx ? `Aprobaste. Se abrió «${nx.title}»` : 'Aprobaste la última sección') : before ? 'Esta vez no alcanzó, pero la sección sigue aprobada' : 'Todavía no apruebas esta sección'}</h2>
+      <p>${ok ? (nx ? (window.Curso.user ? 'Tu progreso se guarda en tu cuenta.' : 'Tu progreso quedó guardado en este navegador.') : 'Terminaste el curso completo. Ahora practica automatizando un caso real de tu trabajo.') : `${before ? `Tu mejor resultado sigue siendo ${Math.round(S.best[id] * 100)}%. ` : ''}Para aprobar necesitas todos los tests funcionando y ${r.need} de ${r.thN} en teoría: ${why.join(' y ')}. Repasa las lecciones; el próximo intento traerá otras preguntas de teoría y tus tests quedan guardados, aunque hay que volver a ejecutarlos.`}</p>
       <div class="ract">
         ${ok && nx ? `<a class="btn" href="#seccion-${nx.id}">Ir a la sección ${nx.id}</a>` : ''}
         ${ok && SECTIONS.every(x => S.passed[x.id]) ? '<a class="btn" href="#certificado">Descargar tu certificado</a>' : ''}
@@ -938,8 +1184,8 @@ function showResult(id, fresh) {
   tick(); waitTimer = setInterval(tick, 1000);
   btn.onclick = () => {
     if (waitLeft(id) > 0) return;
-    S.att[id] = newAttempt(id); S.att[id].cur = 0;
-    save(); showQuiz(id);
+    const k = ak(id); S.att[k] = newAttempt(id, S.att[k]); S.att[k].cur = 0;
+    save(true); showQuiz(id); focusOn($('.qq'));
   };
   renderTop();
   if (fresh && ok) $('.result').classList.add('pop');
@@ -948,7 +1194,9 @@ function showResult(id, fresh) {
 /* ---------- acceso administrador ---------- */
 function fnv(s) { let h = 0x811c9dc5; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); }
 const dlg = $('#adm');
+const RESET_TXT = () => window.Curso.user ? 'Borrar mi progreso (también en mi cuenta)' : 'Borrar progreso de este navegador';
 $('#admOpen').onclick = () => {
+  $('#admReset').textContent = RESET_TXT(); $('#admReset').dataset.sure = '';
   $('#admIn').hidden = S.admin; $('#admOut').hidden = !S.admin; $('#admErr').hidden = true; $('#admPass').value = '';
   dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', '');
   if (!S.admin) $('#admPass').focus();
@@ -956,14 +1204,15 @@ $('#admOpen').onclick = () => {
 $('#admClose').onclick = () => dlg.close();
 $('#admForm').onsubmit = e => {
   e.preventDefault();
-  if (fnv($('#admPass').value.trim()) === ADMIN_HASH) { S.admin = true; save(); dlg.close(); toast('Modo administrador activo: todas las secciones abiertas.'); route(); }
+  if (fnv($('#admPass').value.trim()) === ADMIN_HASH) { S.admin = S.clave = true; save(); dlg.close(); toast('Modo administrador activo: todas las secciones abiertas.'); route(); }
   else { $('#admErr').hidden = false; }
 };
-$('#admExit').onclick = () => { S.admin = false; save(); dlg.close(); toast('Saliste del modo administrador.'); go('inicio'); route(); };
+$('#admExit').onclick = () => { S.admin = false; delete S.clave; save(); dlg.close(); toast('Saliste del modo administrador.'); go('inicio'); route(); };
 $('#admReset').onclick = e => {
   const b = e.currentTarget;
   if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Se borrará todo el progreso. Confirmar'; return; }
-  const adm = S.admin; S = blank(); S.admin = adm; lessonIdx = {}; save(); dlg.close(); b.dataset.sure = ''; b.textContent = 'Borrar progreso de este navegador'; go('inicio'); route();
+  // resetSeen marca el borrado para que otra pestaña o equipo no lo deshaga
+  S = cleanState({ admin: S.admin, clave: S.clave, owner: S.owner, resetSeen: stamp(S.resetSeen) }); lessonIdx = {}; save(true); dlg.close(); b.dataset.sure = ''; go('inicio'); route();
 };
 
 /* ---------- modo claro / oscuro ---------- */

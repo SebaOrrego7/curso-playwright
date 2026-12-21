@@ -72,7 +72,7 @@ await mochila.getByRole('button', { name: 'Agregar al carro' }).click();</code><
 <li><b>DevTools del navegador</b>, pestaña Accesibilidad: muestra el rol y el nombre de cada elemento.</li>
 </ul>
 <p>Y una prueba rápida: si un localizador no te convence, pregúntate «¿esto lo entendería alguien que solo ve la pantalla?». Si la respuesta es no, busca otro.</p>
-<p class="tip">Los campos de contraseña (<code>type="password"</code>) no tienen rol <code>textbox</code>. Para ellos usa <code>getByLabel</code>.</p>`
+<p class="tip">Los campos de contraseña (<code>type="password"</code>) no tienen un rol propio en el estándar de accesibilidad, pero Playwright los trata como <code>textbox</code>. Sirven <code>getByLabel('Contraseña')</code> y <code>getByRole('textbox', { name: 'Contraseña' })</code>.</p>`
     }
   ],
   quiz: [
@@ -130,15 +130,15 @@ await mochila.getByRole('button', { name: 'Agregar al carro' }).click();</code><
     },
     {
       type: 'mc',
-      q: 'Un campo de contraseña tiene <code>&lt;label for="p"&gt;Contraseña&lt;/label&gt;&lt;input id="p" type="password"&gt;</code>. ¿Qué localizador lo encuentra?',
+      q: 'Un campo de contraseña tiene <code>&lt;label for="p"&gt;Contraseña&lt;/label&gt;&lt;input id="p" type="password"&gt;</code>. ¿Qué localizador encuentra el campo?',
       opts: [
         "page.getByLabel('Contraseña')",
-        "page.getByRole('textbox', { name: 'Contraseña' })",
+        "page.getByPlaceholder('Contraseña')",
         "page.getByText('Contraseña')",
         "page.getByRole('password')"
       ],
       a: 0,
-      why: 'Los campos <code>type="password"</code> no tienen rol <code>textbox</code> (por seguridad). <code>getByText</code> encontraría la etiqueta, no el campo, y fill() fallaría.'
+      why: '<code>getByLabel</code> va de la etiqueta al campo. <code>getByText</code> encuentra la etiqueta, no el campo; este campo no tiene <code>placeholder</code>, y el rol <code>password</code> no existe. También funciona <code>getByRole(\'textbox\', { name: \'Contraseña\' })</code>.'
     },
     {
       type: 'code',
@@ -155,8 +155,8 @@ test('agregar chaqueta polar al carro', async ({ page }) => {
 });`,
       reqs: [
         { t: 'Hace clic en «Agregar al carro» de la Chaqueta polar (y solo de ese producto)', f: r => r.tests.some(t => t.state.cart?.length === 1 && t.state.cart[0] === 'chaqueta') },
-        { t: 'Verifica que el contador muestra 1', f: (r, H) => H.assert(r, ['toHaveText', 'toContainText'], e => e.el?.dataset?.testid === 'cart-count' && String(e.expected) === '1') },
-        { t: 'Verifica que el botón de la chaqueta dice «Quitar»', f: (r, H) => H.assert(r, ['toHaveText', 'toBeVisible', 'toContainText'], e => e.el?.tagName === 'BUTTON' && e.el.dataset.id === 'chaqueta' && /Quitar/.test(e.el.textContent)) },
+        { t: 'Verifica que el contador muestra 1', f: (r, H) => H.dice(r, '[data-testid=cart-count]', '1') },
+        { t: 'Verifica que el botón de la chaqueta dice «Quitar»', f: (r, H) => H.dice(r, 'button[data-id=chaqueta]', 'Quitar') },
         { t: 'No usa nth(), first() ni last()', f: (r, H) => !H.usedAny(r, ['nth', 'first', 'last']) && !H.code(r, /\.(nth|first|last)\(/) }
       ],
       hint: 'Guarda la tarjeta en una constante: <code>const chaqueta = page.getByRole(\'listitem\').filter({ hasText: \'Chaqueta polar\' });</code> Después busca los botones dentro de <code>chaqueta</code>. El contador tiene <code>data-testid="cart-count"</code>.',
@@ -188,7 +188,7 @@ test('registro exitoso', async ({ page }) => {
         { t: 'Completa nombre, correo y confirmación', f: (r, H) => H.act(r, 'fill', el.id('nombre'), 'Tony Stark') && H.act(r, 'fill', el.id('correo'), 'tony.stark@starkindustries.com') && H.act(r, 'fill', el.id('correo2'), 'tony.stark@starkindustries.com') },
         { t: 'Selecciona Estados Unidos en la lista de países', f: (r, H) => H.act(r, 'selectOption', e => e.id === 'pais' && e.value === 'us') },
         { t: 'Marca la casilla de términos con check()', f: (r, H) => H.act(r, 'check', el.id('tyc')) },
-        { t: 'Verifica el mensaje «Cuenta creada para Tony Stark»', f: (r, H) => H.assert(r, ['toHaveText', 'toContainText', 'toBeVisible'], e => e.el?.getAttribute('role') === 'status' && /Cuenta creada para Tony Stark/.test(e.el.textContent)) },
+        { t: 'Verifica el mensaje completo «Cuenta creada para Tony Stark», no solo una parte', f: (r, H) => H.dice(r, '[role=status]', 'Cuenta creada para Tony Stark') },
         { t: 'No usa locator(), CSS ni XPath', f: (r, H) => H.noCss(r) }
       ],
       hint: '<code>getByLabel(\'Correo electrónico\')</code> coincide con dos campos. Prueba <code>{ exact: true }</code>. Para la lista usa <code>selectOption(\'Chile\')</code> y para la casilla <code>check()</code>. El mensaje final tiene <code>role="status"</code>.',

@@ -1,11 +1,11 @@
 /* ===== Ejercicios de código adicionales y desafíos finales ===== */
 {
 const push = (id, ...qs) => SECTIONS.find(s => s.id === id).quiz.push(...qs);
-const N = Engine.norm;
 const login = (r, H) => H.act(r, 'fill', e => e.id === 'u', 'standard_user') && H.act(r, 'fill', e => e.id === 'p', 'secret123');
-const loginEach = r => r.tests.every(t => t.entries.some(e => e.name === 'fill' && e.el?.id === 'p' && e.status === 'ok'));
-const txtAssert = (r, H, re, pred = () => true) => H.assert(r, ['toHaveText', 'toContainText', 'toBeVisible'], e => e.el && re.test(N(e.el.textContent)) && pred(e.el));
-const hiddenAssert = (r, re) => r.tests.some(t => t.entries.some(e => e.type === 'assert' && e.status === 'ok' && ((e.matcher === 'toBeHidden' && !e.neg) || (e.matcher === 'toBeVisible' && e.neg) || (e.matcher === 'toHaveCount' && e.expected === 0)) && re.test(e.loc?.desc || '')));
+const loginEach = r => r.tests.every(t => t.entries.some(e => e.type === 'action' && e.el?.id === 'p' && e.status === 'ok'));
+const clic = re => e => e.name === 'click' && re.test(e.el?.textContent);
+const quedaUno = (rt, H, o) => H.cuenta(rt, '.a-cartlist', 'li', 1, o);
+const busca = (t, txt) => t.entries.some(e => (e.name === 'fill' || e.name === 'pressSequentially') && e.args?.[0] === txt);
 const noVis = (r, H) => !H.code(r, /isVisible\s*\(/);
 const START = `import { test, expect } from '@playwright/test';\n\n`;
 
@@ -21,8 +21,8 @@ push(1,
     reqs: [
       { t: 'Escribe solo la contraseña (el usuario queda vacío)', f: (r, H) => H.act(r, 'fill', e => e.id === 'p', 'secret123') && !H.act(r, 'fill', e => e.id === 'u', /./) },
       { t: 'Hace clic en «Ingresar»', f: (r, H) => H.act(r, 'click', e => /Ingresar/.test(e.textContent)) },
-      { t: 'Verifica el texto exacto del error', f: (r, H) => H.assert(r, ['toHaveText', 'toContainText'], e => e.el?.getAttribute('role') === 'alert' && N(e.el.textContent) === 'El usuario es obligatorio') },
-      { t: 'Verifica que la URL sigue en /login', f: (r, H) => H.assert(r, 'toHaveURL', e => /login/.test(String(e.expected))) }
+      { t: 'Verifica el mensaje completo «El usuario es obligatorio», no solo una parte', f: (r, H) => H.dice(r, '[role=alert]', 'El usuario es obligatorio') },
+      { t: 'Verifica con toHaveURL() que la URL sigue siendo /login', f: (r, H) => H.url(r, '/login') }
     ],
     hint: 'Es casi igual al caso de contraseña incorrecta: simplemente no llenes el campo Usuario.',
     sol: START + `test('login sin usuario', async ({ page }) => {
@@ -43,9 +43,9 @@ push(1,
     reqs: [
       { t: 'Inicia sesión', f: login },
       { t: 'Hace clic en el enlace «Carro»', f: (r, H) => H.act(r, 'click', e => !!e.closest('a[href="/carro"]')) },
-      { t: 'Verifica la URL /carro', f: (r, H) => H.assert(r, 'toHaveURL', e => /carro/.test(String(e.expected))) },
-      { t: 'Verifica el título «Tu carro»', f: (r, H) => txtAssert(r, H, /^Tu carro$/, el => el.tagName === 'H1') },
-      { t: 'Verifica el mensaje de carro vacío', f: (r, H) => txtAssert(r, H, /^Tu carro está vacío$/) }
+      { t: 'Verifica con toHaveURL() que la URL es /carro', f: (r, H) => H.url(r, '/carro') },
+      { t: 'Verifica el título «Tu carro»', f: (r, H) => H.dice(r, 'h1', 'Tu carro') },
+      { t: 'Verifica el mensaje completo «Tu carro está vacío»', f: (r, H) => H.dice(r, 'p', 'Tu carro está vacío') }
     ],
     hint: 'Un enlace tiene el rol <code>link</code>: <code>page.getByRole(\'link\', { name: \'Carro\' })</code>. Para el título usa el rol <code>heading</code>, y para el mensaje <code>getByText</code>.',
     sol: START + `test('ir al carro vacío', async ({ page }) => {
@@ -71,11 +71,11 @@ push(1,
     app: 'tienda',
     start: START + `test('sesión completa', async ({ page }) => {\n\n});`,
     reqs: [
-      { t: 'Inicia sesión y verifica el título «Inventario»', f: (r, H) => login(r, H) && txtAssert(r, H, /^Inventario$/, el => el.tagName === 'H1') },
-      { t: 'Cierra sesión y verifica la URL /login', f: (r, H) => H.act(r, 'click', e => /Cerrar sesión/.test(e.textContent)) && H.assert(r, 'toHaveURL', e => /login/.test(String(e.expected))) },
-      { t: 'Verifica que el botón «Ingresar» es visible', f: (r, H) => H.assert(r, 'toBeVisible', e => e.el?.tagName === 'BUTTON' && /Ingresar/.test(e.el.textContent)) },
+      { t: 'Inicia sesión y verifica el título «Inventario»', f: (r, H) => login(r, H) && H.dice(r, 'h1', 'Inventario') },
+      { t: 'Cierra sesión y, después, verifica con toHaveURL() que la URL es /login', f: (r, H) => H.url(r, '/login', clic(/Cerrar sesión/)) },
+      { t: 'Después de cerrar sesión, verifica que el botón «Ingresar» es visible', f: (r, H) => H.dice(r, 'form button', 'Ingresar', { tras: clic(/Cerrar sesión/) }) },
       { t: 'Reintenta con la contraseña Secret123', f: (r, H) => H.act(r, 'fill', e => e.id === 'p', 'Secret123') },
-      { t: 'Verifica el mensaje de error exacto', f: (r, H) => H.assert(r, ['toHaveText', 'toContainText'], e => e.el?.getAttribute('role') === 'alert' && N(e.el.textContent) === 'Usuario o contraseña incorrectos') }
+      { t: 'Verifica el mensaje completo «Usuario o contraseña incorrectos»', f: (r, H) => H.dice(r, '[role=alert]', 'Usuario o contraseña incorrectos') }
     ],
     hint: '«Cerrar sesión» es un botón de la barra superior. Después de cerrar sesión, la página de login es nueva: vuelve a llenar ambos campos.',
     sol: START + `test('sesión completa', async ({ page }) => {
@@ -110,8 +110,8 @@ push(2,
     reqs: [
       { t: 'Agrega los dos productos desde el inventario', f: (r, H) => H.act(r, 'click', e => e.dataset.act === 'add' && e.dataset.id === 'mochila') && H.act(r, 'click', e => e.dataset.act === 'add' && e.dataset.id === 'botella') },
       { t: 'Elimina la Botella térmica y no la mochila', f: r => r.tests.some(t => t.state.cart.join() === 'mochila' && t.entries.some(e => e.name === 'click' && e.el?.dataset.act === 'del' && e.el.dataset.id === 'botella')) },
-      { t: 'Verifica con toHaveCount(1) los productos del carro', f: (r, H) => H.assert(r, 'toHaveCount', e => e.expected === 1 && e.list?.[0]?.closest('.a-cartlist')) },
-      { t: 'Verifica que el producto que queda es la Mochila urbana', f: (r, H) => H.assert(r, ['toHaveText', 'toContainText'], e => (e.el?.closest?.('.a-cartlist') || (Array.isArray(e.expected) && e.list)) && /Mochila urbana/.test(JSON.stringify(e.expected))) || H.assert(r, ['toContainText', 'toHaveText'], e => /Mochila urbana/.test(String(e.expected)) && !!e.el?.closest('.a-cartlist')) },
+      { t: 'Verifica con toHaveCount(1) que en el carro queda un solo producto en total (sin filtrar por nombre)', f: (r, H) => quedaUno(r, H, { con: ['toHaveCount'] }) },
+      { t: 'Verifica en el carro que el producto que queda es la Mochila urbana', f: (r, H) => H.dice(r, '.a-cartlist li', 'Mochila urbana') },
       { t: 'No usa nth(), first() ni last()', f: (r, H) => !H.usedAny(r, ['nth', 'first', 'last']) }
     ],
     hint: 'En el carro, cada fila es un <code>listitem</code>. Filtra por texto y busca el botón dentro: <code>page.getByRole(\'listitem\').filter({ hasText: \'Botella térmica\' }).getByRole(\'button\', { name: \'Eliminar\' })</code>. Después de eliminar, la lista tarda un instante en actualizarse; toHaveCount espera.',
@@ -137,13 +137,13 @@ push(2,
     start: START + `test('carro con dos productos', async ({ page }) => {\n  await page.goto('/inventario');\n\n});`,
     reqs: [
       { t: 'Agrega solo el gorro y la botella, en ese orden', f: r => r.tests.some(t => t.state.cart.join() === 'gorro,botella') },
-      { t: 'Verifica el contador en 2', f: (r, H) => H.assert(r, ['toHaveText', 'toContainText'], e => e.el?.dataset?.testid === 'cart-count' && String(e.expected) === '2') },
-      { t: 'Verifica «Quitar» en ambas tarjetas', f: (r, H) => ['gorro', 'botella'].every(id => H.assert(r, ['toHaveText', 'toBeVisible', 'toContainText'], e => e.el?.dataset?.id === id && /Quitar/.test(e.el.textContent))) },
-      { t: 'Verifica los dos productos del carro en orden', f: (r, H) => H.assert(r, ['toHaveText', 'toContainText'], e => Array.isArray(e.expected) && e.expected.length === 2 && /Gorro/.test(String(e.expected[0])) && /Botella/.test(String(e.expected[1]))) },
-      { t: 'Verifica el total exacto', f: (r, H) => H.assert(r, ['toHaveText', 'toContainText'], e => e.el?.dataset?.testid === 'total' && /22\.980/.test(String(e.expected))) },
+      { t: 'Verifica el contador en 2', f: (r, H) => H.dice(r, '[data-testid=cart-count]', '2') },
+      { t: 'Verifica «Quitar» en ambas tarjetas', f: (r, H) => ['gorro', 'botella'].every(id => H.dice(r, `button[data-id=${id}]`, 'Quitar')) },
+      { t: 'Verifica los dos productos del carro y su orden en una sola aserción, con una lista', f: (r, H) => H.dice(r, '.a-cartlist li:first-child', 'Gorro de lana') && H.dice(r, '.a-cartlist li:last-child', 'Botella térmica') && H.verifs(r).some(e => H.depende(e, c => { const l = c.querySelector('.a-cartlist'); if (!l) return false; l.append(l.firstElementChild); })) },
+      { t: 'Verifica el total $22.980', f: (r, H) => H.dice(r, '[data-testid=total]', '22.980') },
       { t: 'Sin CSS/XPath ni nth(), first(), last()', f: (r, H) => H.noCss(r) && !H.usedAny(r, ['nth', 'first', 'last']) }
     ],
-    hint: 'Para verificar varios elementos en orden, pasa una lista: <code>await expect(page.getByRole(\'listitem\')).toContainText([\'Gorro de lana\', \'Botella térmica\'])</code>. El total tiene <code>data-testid="total"</code>.',
+    hint: 'Para verificar varios elementos en orden, pasa una lista: <code>await expect(page.getByRole(\'listitem\')).toContainText([\'Gorro de lana\', \'Botella térmica\'])</code>. Esa aserción acepta que haya más productos; <code>toHaveCount(2)</code> confirma que son solo esos dos. El total tiene <code>data-testid="total"</code>.',
     sol: START + `test('carro con dos productos', async ({ page }) => {
   await page.goto('/inventario');
   const gorro = page.getByRole('listitem').filter({ hasText: 'Gorro de lana' });
@@ -155,6 +155,7 @@ push(2,
   await expect(botella.getByRole('button')).toHaveText('Quitar');
 
   await page.getByRole('link', { name: 'Carro' }).click();
+  await expect(page.getByRole('listitem')).toHaveCount(2);
   await expect(page.getByRole('listitem')).toContainText(['Gorro de lana', 'Botella térmica']);
   await expect(page.getByTestId('total')).toHaveText('Total: $22.980');
 });`
@@ -172,10 +173,10 @@ push(3,
     app: 'pago',
     start: START + `test('estados del pago', async ({ page }) => {\n  await page.goto('/checkout');\n\n});`,
     reqs: [
-      { t: 'Verifica que el botón Pagar queda deshabilitado', f: (r, H) => H.assert(r, 'toBeDisabled', e => /Pagar/.test(e.el?.textContent || '')) },
-      { t: 'Verifica que se ve «Procesando pago…»', f: (r, H) => txtAssert(r, H, /Procesando pago/) },
-      { t: 'Verifica «Pago aprobado»', f: (r, H) => txtAssert(r, H, /^Pago aprobado$/) },
-      { t: 'Verifica que el mensaje de procesando desaparece', f: r => hiddenAssert(r, /status|Procesando/) },
+      { t: 'Verifica que el botón Pagar queda deshabilitado', f: (r, H) => H.apagado(r, '[data-act=pagar]') },
+      { t: 'Verifica el texto «Procesando pago…»', f: (r, H) => H.dice(r, '[role=status]', 'Procesando pago') },
+      { t: 'Verifica el texto «Pago aprobado»', f: (r, H) => H.dice(r, '.a-done h2', 'Pago aprobado') },
+      { t: 'Al final, verifica que el mensaje de procesando ya no se ve', f: (r, H) => H.verifs(r).some(e => e.foto.querySelector('.a-done:not([hidden])') && H.depende(e, c => { c.querySelector('[role=status]').hidden = false; })) },
       { t: 'Sin waitForTimeout ni isVisible()', f: (r, H) => H.noWait(r) && noVis(r, H) }
     ],
     hint: 'Hay aserciones para cada estado: <code>toBeDisabled()</code>, <code>toBeVisible()</code> y <code>toBeHidden()</code>. El mensaje «Procesando pago…» tiene <code>role="status"</code>.',
@@ -200,10 +201,14 @@ push(3,
     start: START + `test('compra completa', async ({ page }) => {\n\n});`,
     reqs: [
       { t: 'Inicia sesión y agrega la chaqueta y el gorro', f: (r, H) => login(r, H) && H.act(r, 'click', e => e.dataset.id === 'chaqueta' && e.dataset.act === 'add') && H.act(r, 'click', e => e.dataset.id === 'gorro' && e.dataset.act === 'add') },
-      { t: 'Verifica el total exacto en el carro', f: (r, H) => H.assert(r, ['toHaveText', 'toContainText'], e => e.el?.dataset?.testid === 'total' && /54\.980/.test(String(e.expected))) },
-      { t: 'Verifica que «Finalizar compra» queda deshabilitado', f: (r, H) => H.assert(r, 'toBeDisabled', e => /Finalizar compra/.test(e.el?.textContent || '')) },
-      { t: 'Verifica «¡Gracias por tu compra!»', f: (r, H) => r.tests.some(t => t.state.thanks) && txtAssert(r, H, /Gracias por tu compra/) },
-      { t: 'Verifica que el contador desaparece y la lista queda vacía', f: r => hiddenAssert(r, /cart-count/) && hiddenAssert(r, /listitem|Eliminar/) },
+      { t: 'Verifica el total $54.980 en el carro', f: (r, H) => H.dice(r, '[data-testid=total]', '54.980') },
+      { t: 'Verifica que «Finalizar compra» queda deshabilitado', f: (r, H) => H.apagado(r, '[data-act=buy]') },
+      { t: 'Verifica el mensaje completo «¡Gracias por tu compra!»', f: (r, H) => H.dice(r, '.a-ok', 'Gracias por tu compra') },
+      { t: 'Después de comprar, verifica que el contador ya no se ve y que no queda ninguno de los dos productos en la lista', f: (r, H) => {
+        const fin = H.verifs(r, clic(/Finalizar compra/));
+        return fin.some(e => H.depende(e, c => { const b = c.querySelector('[data-testid=cart-count]'); if (!b) return false; b.hidden = false; b.textContent = '2'; })) &&
+          ['Chaqueta polar', 'Gorro de lana'].every(n => fin.some(e => e.foto.querySelector('.a-ok') && H.depende(e, c => { c.querySelector('main').insertAdjacentHTML('beforeend', `<ul class="a-cartlist"><li><span>${n}</span><button>Eliminar</button></li></ul>`); })));
+      } },
       { t: 'Sin waitForTimeout ni isVisible()', f: (r, H) => H.noWait(r) && noVis(r, H) }
     ],
     hint: 'Para «ya no hay productos» puedes usar <code>await expect(page.getByRole(\'listitem\')).toHaveCount(0)</code>. Para el contador, <code>toBeHidden()</code>. Ojo con el orden: verifica primero el mensaje de gracias, así sabes que la compra terminó.',
@@ -241,11 +246,14 @@ push(4,
     app: 'tienda',
     start: START + `class InventarioPage {\n  constructor(page) {\n    this.page = page;\n  }\n}\n\ntest('agregar con Page Object', async ({ page }) => {\n\n});`,
     reqs: [
-      { t: 'La clase tiene un método async agregar(nombre)', f: (r, H) => H.code(r, /class\s+InventarioPage[\s\S]*async\s+agregar\s*\(\s*\w+\s*\)/) },
+      { t: 'La clase tiene un método async agregar(nombre)', f: (r, H) => H.code(r, /class\s+InventarioPage[\s\S]*(async\s+agregar\s*\(\s*\w+\s*\)|agregar\s*=\s*async\b)/) },
       { t: 'La clase define this.contador', f: (r, H) => H.code(r, /this\.contador\s*=/) },
-      { t: 'El test usa new InventarioPage(page) y llama dos veces a agregar()', f: (r, H) => H.code(r, /new\s+InventarioPage\s*\(\s*page\s*\)/) && (r.code.match(/\.agregar\s*\(/g) || []).length >= 2 },
+      { t: 'El test usa new InventarioPage(page) y agrega los productos con agregar(), una llamada por producto o en un bucle', f: (r, H) => {
+        const usos = (H.sinComentarios(r.code).match(/\.agregar\s*\(/g) || []).length;
+        return H.code(r, /new\s+InventarioPage\s*\(\s*page\s*\)/) && (usos >= 2 || (usos === 1 && H.code(r, /\bfor\s*\(|\.(forEach|map)\s*\(/)));
+      } },
       { t: 'Quedan en el carro solo la mochila y el gorro', f: r => r.tests.some(t => [...t.state.cart].sort().join() === 'gorro,mochila') },
-      { t: 'Verifica el contador en 2', f: (r, H) => H.assert(r, ['toHaveText', 'toContainText'], e => e.el?.dataset?.testid === 'cart-count' && String(e.expected) === '2') }
+      { t: 'Verifica el contador en 2', f: (r, H) => H.dice(r, '[data-testid=cart-count]', '2') }
     ],
     hint: 'Dentro del método usa el parámetro para filtrar: <code>this.page.getByRole(\'listitem\').filter({ hasText: nombre })</code>. En el test: <code>await expect(inventario.contador).toHaveText(\'2\')</code>.',
     sol: START + `class InventarioPage {
@@ -284,8 +292,8 @@ test('agregar con Page Object', async ({ page }) => {
     reqs: [
       { t: 'Crea los tests dentro de un for o forEach', f: (r, H) => H.code(r, /(for\s*\(|\.forEach\s*\()[\s\S]*test\s*\(/) },
       { t: 'Se ejecutan 3 tests con nombres distintos', f: r => r.tests.length >= 3 && new Set(r.tests.map(t => t.title)).size === r.tests.length },
-      { t: 'Cada mensaje esperado se verifica en su propio test', f: r => ['El usuario es obligatorio', 'La contraseña es obligatoria', 'Usuario o contraseña incorrectos'].every(m => r.tests.some(t => t.entries.some(e => e.type === 'assert' && e.status === 'ok' && e.el?.getAttribute('role') === 'alert' && N(e.el.textContent) === m && String(e.expected) === m))) },
-      { t: 'Cada test verifica que sigue en /login', f: r => r.tests.filter(t => t.entries.some(e => e.matcher === 'toHaveURL' && e.status === 'ok')).length >= 3 }
+      { t: 'Cada mensaje completo se verifica en su propio test', f: (r, H) => ['El usuario es obligatorio', 'La contraseña es obligatoria', 'Usuario o contraseña incorrectos'].every(m => r.tests.some(t => H.dice(t, '[role=alert]', m))) },
+      { t: 'Cada test verifica con toHaveURL() que sigue en /login', f: (r, H) => r.tests.every(t => H.url(t, '/login')) }
     ],
     hint: 'Estructura: <code>for (const caso of casos) { test(`login: ${caso.mensaje}`, async ({ page }) => { ... }); }</code>. Puedes llamar <code>fill(caso.usuario)</code> aunque el valor sea un texto vacío.',
     sol: START + `const casos = [
@@ -318,10 +326,10 @@ for (const caso of casos) {
     start: START + `class LoginPage {\n  constructor(page) {\n    this.page = page;\n  }\n}\n\nclass InventarioPage {\n  constructor(page) {\n    this.page = page;\n  }\n}\n\nclass CarroPage {\n  constructor(page) {\n    this.page = page;\n  }\n}\n\ntest.describe('Compras', () => {\n\n});`,
     reqs: [
       { t: 'Define las tres clases', f: (r, H) => ['LoginPage', 'InventarioPage', 'CarroPage'].every(c => H.code(r, new RegExp('class\\s+' + c + '\\b'))) },
-      { t: 'beforeEach inicia sesión con new LoginPage(page) en cada test', f: (r, H) => H.code(r, /beforeEach\s*\(\s*async[\s\S]*new\s+LoginPage\s*\(\s*page\s*\)/) && r.tests.length >= 2 && loginEach(r) },
-      { t: 'Las clases no contienen expect()', f: r => !/class\s+\w+Page\s*\{(?:(?!\n\}).)*expect\s*\(/s.test(r.code) },
-      { t: 'Test 1: total $74.980 y compra finalizada', f: (r, H) => r.tests.some(t => t.state.thanks && t.entries.some(e => e.type === 'assert' && e.status === 'ok' && e.el?.dataset?.testid === 'total' && /74\.980/.test(String(e.expected)))) && txtAssert(r, H, /Gracias por tu compra/) },
-      { t: 'Test 2: elimina el gorro y verifica 1 producto y $12.990', f: r => r.tests.some(t => t.state.cart.join() === 'botella' && t.entries.some(e => e.name === 'click' && e.el?.dataset.act === 'del' && e.el.dataset.id === 'gorro') && t.entries.some(e => e.matcher === 'toHaveCount' && e.status === 'ok' && e.expected === 1) && t.entries.some(e => e.status === 'ok' && e.el?.dataset?.testid === 'total' && /12\.990/.test(String(e.expected)))) }
+      { t: 'beforeEach inicia sesión con new LoginPage(page) en cada test', f: (r, H) => H.code(r, /beforeEach\s*\([\s\S]*new\s+LoginPage\s*\(/) && r.tests.length >= 2 && r.tests.every(t => t.entries.some(e => e.fase === 'before' && e.el?.id === 'p' && e.status === 'ok')) },
+      { t: 'Las clases no contienen expect()', f: (r, H) => !/class\s+\w+Page\s*\{(?:(?!\n\}).)*expect\s*\(/s.test(H.sinComentarios(r.code)) },
+      { t: 'Test 1: verifica el total $74.980, finaliza la compra y verifica «¡Gracias por tu compra!»', f: (r, H) => r.tests.some(t => t.state.thanks && H.dice(t, '[data-testid=total]', '74.980') && H.dice(t, '.a-ok', 'Gracias por tu compra')) },
+      { t: 'Test 2: elimina el gorro y verifica que queda 1 producto en total y $12.990', f: (r, H) => r.tests.some(t => t.state.cart.join() === 'botella' && t.entries.some(e => e.name === 'click' && e.el?.dataset.act === 'del' && e.el.dataset.id === 'gorro') && quedaUno(t, H) && H.dice(t, '[data-testid=total]', '12.990')) }
     ],
     hint: 'Ideas de métodos: <code>LoginPage.ingresar(usuario, clave)</code>, <code>InventarioPage.agregar(nombre)</code> e <code>irAlCarro()</code>, <code>CarroPage.eliminar(nombre)</code> y <code>finalizar()</code>. Guarda en <code>CarroPage</code> los localizadores <code>this.total</code> y <code>this.productos</code> para usarlos en las aserciones.',
     sol: START + `class LoginPage {
@@ -420,10 +428,10 @@ test('registro', async ({ page }) => {
       { t: 'Completa nombre, correo y confirmación', f: (r, H) => H.act(r, 'fill', e => e.id === 'nombre', 'Ippo Makunouchi') && H.act(r, 'fill', e => e.id === 'correo', 'ippo@kamogawagym.jp') && H.act(r, 'fill', e => e.id === 'correo2', 'ippo@kamogawagym.jp') },
       { t: 'Selecciona Japón con selectOption()', f: (r, H) => H.act(r, 'selectOption', e => e.id === 'pais' && e.value === 'jp') },
       { t: 'Marca los términos con check()', f: (r, H) => H.act(r, 'check', e => e.id === 'tyc') },
-      { t: 'Verifica el mensaje completo con toHaveText', f: (r, H) => H.assert(r, 'toHaveText', e => e.el?.getAttribute('role') === 'status' && String(e.expected) === 'Cuenta creada para Ippo Makunouchi') },
+      { t: 'Verifica el mensaje completo «Cuenta creada para Ippo Makunouchi» con toHaveText', f: (r, H) => H.dice(r, '[role=status]', 'Cuenta creada para Ippo Makunouchi', { exacto: true, con: ['toHaveText'] }) },
       { t: 'Sin CSS/XPath ni waitForTimeout', f: (r, H) => H.noCss(r) && H.noWait(r) }
     ],
-    hint: 'Ejecuta primero el test tal como está y lee cada error: te dirá qué línea falla y por qué. Hay cinco problemas distintos.',
+    hint: 'Ejecuta primero el test tal como está y lee cada error: te dirá qué línea falla y por qué. Hay siete problemas distintos.',
     sol: START + `test('registro', async ({ page }) => {
   await page.goto('/registro');
   await page.getByLabel('Nombre completo').fill('Ippo Makunouchi');
@@ -454,9 +462,9 @@ Esperado:
     start: START + `test.describe('Buscador (plan 2)', () => {\n\n});`,
     reqs: [
       { t: 'Hay un test por escenario (al menos 2)', f: r => r.tests.length >= 2 },
-      { t: '2.1: busca «tablet» y verifica 0 filas y «0 productos»', f: r => r.tests.some(t => t.entries.some(e => e.name === 'fill' && e.args?.[0] === 'tablet') && t.entries.some(e => e.matcher === 'toHaveCount' && e.status === 'ok' && e.expected === 0) && t.entries.some(e => e.status === 'ok' && e.el?.dataset?.testid === 'resultados' && String(e.expected) === '0 productos')) },
-      { t: '2.2: busca «MONITOR» en mayúsculas y verifica 1 fila con el monitor', f: r => r.tests.some(t => t.entries.some(e => e.name === 'fill' && e.args?.[0] === 'MONITOR') && t.entries.some(e => e.matcher === 'toHaveCount' && e.status === 'ok' && e.expected === 1) && t.entries.some(e => e.type === 'assert' && e.status === 'ok' && /Monitor 24 pulgadas/.test(String(e.expected)))) },
-      { t: '2.2: verifica «1 producto»', f: r => r.tests.some(t => t.entries.some(e => e.status === 'ok' && e.el?.dataset?.testid === 'resultados' && String(e.expected) === '1 producto')) },
+      { t: '2.1: busca «tablet» y verifica «0 productos» y que la tabla no tiene ninguna fila de datos (sin filtrar por texto)', f: (r, H) => r.tests.some(t => busca(t, 'tablet') && H.filas(t, 0) && H.dice(t, '[data-testid=resultados]', '0 productos')) },
+      { t: '2.2: busca «MONITOR» en mayúsculas y verifica que queda 1 fila en total y que contiene «Monitor 24 pulgadas»', f: (r, H) => r.tests.some(t => busca(t, 'MONITOR') && H.filas(t, 1) && H.dice(t, 'tbody tr', 'Monitor 24 pulgadas')) },
+      { t: '2.2: verifica «1 producto»', f: (r, H) => r.tests.some(t => busca(t, 'MONITOR') && H.dice(t, '[data-testid=resultados]', '1 producto')) },
       { t: 'Sin waitForTimeout', f: (r, H) => H.noWait(r) }
     ],
     hint: 'Las filas de datos: <code>page.getByRole(\'rowgroup\').nth(1).getByRole(\'row\')</code>. Verifica primero el texto de resultados: esa aserción espera a que termine la búsqueda.',
@@ -515,9 +523,9 @@ Esperado:
 });`,
     reqs: [
       { t: 'La suite tiene al menos 3 tests y todos inician sesión', f: r => r.tests.length >= 3 && loginEach(r) },
-      { t: 'El título se verifica con su texto nuevo exacto', f: (r, H) => H.assert(r, ['toBeVisible', 'toHaveText'], e => e.el?.tagName === 'H1' && N(e.el.textContent) === 'Productos' && (/exact:\s*true/.test(e.loc?.desc || '') || /^Productos$/.test(String(e.expected)) || /\^Productos\$/.test(e.loc?.desc || '') || /name: 'Productos'/.test(e.loc?.desc || ''))) },
-      { t: 'El contador se sigue verificando en 1', f: (r, H) => H.assert(r, ['toHaveText'], e => e.el?.dataset?.testid === 'cart-count' && String(e.expected) === '1') },
-      { t: 'Escenario 3: saca la mochila y verifica «Tu bolsa está vacía»', f: (r, H) => r.tests.some(t => t.entries.some(e => e.name === 'click' && e.el?.dataset.act === 'del') && t.state.cart.length === 0) && txtAssert(r, H, /^Tu bolsa está vacía$/) },
+      { t: 'El título se verifica con su texto nuevo exacto: con exact: true o con toHaveText', f: (r, H) => H.dice(r, 'h1', 'Productos', { exacto: true }) },
+      { t: 'El contador se sigue verificando en 1, con toHaveText', f: (r, H) => H.dice(r, '[data-testid=cart-count]', '1', { exacto: true }) },
+      { t: 'Escenario 3: saca la mochila y verifica «Tu bolsa está vacía»', f: (r, H) => r.tests.some(t => t.state.cart.length === 0 && H.dice(t, 'p', 'Tu bolsa está vacía', { tras: e => e.name === 'click' && e.el?.dataset.act === 'del' })) },
       { t: 'Sin CSS/XPath, waitForTimeout ni nth/first/last', f: (r, H) => H.noCss(r) && H.noWait(r) && !H.usedAny(r, ['nth', 'first', 'last']) }
     ],
     hint: 'Revisa en el navegador simulado los textos nuevos: el botón de login, el título, el botón de agregar y el enlace de la bolsa cambiaron de nombre. La URL sigue siendo /inventario. En la bolsa, el botón para quitar un producto también cambió.',

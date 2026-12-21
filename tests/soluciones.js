@@ -1,11 +1,15 @@
+/* Las soluciones de referencia deben pasar y cumplir todos los requisitos; el código inicial no.
+   Uso: python3 build.py && node tests/soluciones.js (termina con código 1 si algo falla) */
 const { chromium } = require('playwright');
 const path = require('path');
+const EJERCICIOS = 28;
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage();
-  p.on('pageerror', e => console.log('PAGEERROR', e.message));
+  let fallas = 0;
+  p.on('pageerror', e => { fallas++; console.log('PAGEERROR', e.message); });
   await p.goto('file://' + path.resolve(__dirname, '..', 'index.html'));
-  const out = await p.evaluate(async () => {
+  const { res, resumen } = await p.evaluate(async () => {
     const root = document.createElement('div'); document.body.appendChild(root);
     const res = [];
     for (const s of SECTIONS) for (const [i, q] of s.quiz.entries()) if (q.type === 'code') {
@@ -14,11 +18,18 @@ const path = require('path');
                           : await Engine.execute(code, APPS[q.app], root, null, { delay: 0 });
         const passed = Engine.H.allOk(r);
         const reqs = q.reqs.map(x => { try { return passed && !!x.f(r, Engine.H, q); } catch (e) { return 'ERR ' + e.message; } });
-        res.push(`S${s.id}Q${i + 1} ${lab.padEnd(5)} ${passed ? 'PASS' : 'FAIL'} | ${reqs.map(x => x === true ? '✓' : x === false ? '✗' : x).join(' ')} | ${(r.error || r.tests.filter(t => !t.ok).map(t => t.error).join(' | ')).slice(0, 160).replace(/\n/g, ' ')}`);
+        const todo = passed && reqs.every(x => x === true);
+        res.push({ lab, bien: lab === 'sol' ? todo : !todo && !reqs.some(x => typeof x === 'string'),
+          txt: `S${s.id}Q${i + 1} ${lab.padEnd(5)} ${passed ? 'PASS' : 'FAIL'} | ${reqs.map(x => x === true ? '✓' : x === false ? '✗' : x).join(' ')} | ${(r.error || r.tests.filter(t => !t.ok).map(t => t.error).join(' | ')).slice(0, 160).replace(/\n/g, ' ')}` });
       }
     }
-    return res.concat(SECTIONS.map(s => `S${s.id}: ${s.quiz.length} preguntas, ${s.quiz.filter(q => q.type === 'code').length} código`));
+    return { res, resumen: SECTIONS.map(s => `S${s.id}: ${s.quiz.length} preguntas, ${s.quiz.filter(q => q.type === 'code').length} código`) };
   });
-  console.log(out.join('\n'));
+  for (const r of res) { if (!r.bien) fallas++; console.log(r.bien ? '     ' : 'FALLA', r.txt); }
+  console.log(resumen.join('\n'));
+  const n = res.filter(r => r.lab === 'sol').length;
+  if (n !== EJERCICIOS) { fallas++; console.log(`FALLA: se esperaban ${EJERCICIOS} ejercicios de código y hay ${n}`); }
+  console.log(fallas ? `${fallas} fallas` : `${n} soluciones pasan y ningún código inicial cumple todo`);
   await b.close();
+  process.exit(fallas ? 1 : 0);
 })();

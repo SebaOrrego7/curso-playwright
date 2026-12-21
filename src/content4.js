@@ -173,6 +173,7 @@ test('agregar mochila', async ({ page }) => {
         "});"
       ],
       fixed: [0, 9],
+      same: [[5, 8]],
       why: 'El beforeEach va dentro del describe y antes de los tests. Dentro de él, primero se crea el Page Object, luego se abre la página y luego se inicia sesión.'
     },
     {
@@ -203,11 +204,11 @@ test.describe('Tienda con sesión iniciada', () => {
 
 });`,
       reqs: [
-        { t: 'Define la clase LoginPage con un método async', f: (r, H) => H.code(r, /class\s+LoginPage[\s\S]*async\s+\w+\s*\(/) },
-        { t: 'Usa new LoginPage(page) dentro de test.beforeEach', f: (r, H) => H.code(r, /beforeEach\s*\(\s*async[\s\S]*new\s+LoginPage\s*\(\s*page\s*\)/) },
+        { t: 'Define la clase LoginPage con un método async', f: (r, H) => H.code(r, /class\s+LoginPage[\s\S]*(async\s+\w+\s*\(|=\s*async\b)/) },
+        { t: 'Usa new LoginPage(page) dentro de test.beforeEach para iniciar sesión', f: (r, H) => H.code(r, /beforeEach\s*\([\s\S]*new\s+LoginPage\s*\(/) && r.tests.every(t => t.entries.some(e => e.fase === 'before' && e.el?.id === 'p' && e.status === 'ok')) },
         { t: 'Ejecuta al menos 2 tests y en cada uno se inicia sesión', f: r => r.tests.length >= 2 && r.tests.every(t => t.entries.some(e => e.type === 'action' && e.name === 'fill' && e.el?.id === 'p' && e.status === 'ok')) },
-        { t: 'Un test verifica que el título «Inventario» es visible', f: (r, H) => H.assert(r, ['toBeVisible', 'toHaveText'], e => e.el?.tagName === 'H1' && /Inventario/.test(e.el.textContent)) },
-        { t: 'Un test agrega «Mochila urbana» y verifica el contador en 1', f: (r, H) => r.tests.some(t => t.state.cart?.join() === 'mochila') && H.assert(r, ['toHaveText', 'toContainText'], e => e.el?.dataset?.testid === 'cart-count' && String(e.expected) === '1') }
+        { t: 'Un test verifica que el título «Inventario» es visible', f: (r, H) => H.dice(r, 'h1', 'Inventario') },
+        { t: 'Un test agrega «Mochila urbana» y verifica el contador en 1', f: (r, H) => r.tests.some(t => t.state.cart?.join() === 'mochila' && H.dice(t, '[data-testid=cart-count]', '1')) }
       ],
       hint: 'En el beforeEach: <code>const login = new LoginPage(page); await login.abrir(); await login.iniciarSesion(\'standard_user\', \'secret123\');</code>. Como después del login la app cambia de página, puedes esperar la URL con <code>await expect(page).toHaveURL(/inventario/)</code> al final del beforeEach.',
       sol: `import { test, expect } from '@playwright/test';

@@ -21,9 +21,10 @@
     {
       t: 'Playwright espera por ti',
       body: `
-<p class="lead">Antes de cada acción, Playwright espera hasta 5 segundos (configurable) a que el elemento esté listo.</p>
+<p class="lead">Antes de cada acción, Playwright espera a que el elemento esté listo. Una acción no tiene límite propio: espera hasta que se acaba el tiempo del test, que por defecto es de 30 segundos.</p>
 <p>Para un <code>click()</code> verifica que el elemento:</p>
 <ul class="dl"><li>exista y sea único,</li><li>esté visible,</li><li>esté estable (sin animación),</li><li>esté habilitado,</li><li>reciba el clic (que nada lo tape).</li></ul>
+<p>Las aserciones como <code>toBeVisible()</code> también esperan, pero hasta 5 segundos. Los dos límites se pueden configurar.</p>
 <p>Por eso casi nunca necesitas pausas. Si la app tarda, Playwright espera solo lo necesario.</p>
 <pre><code>// ✗ Pausa fija: lenta si la app es rápida, insuficiente si es lenta
 await page.waitForTimeout(3000);
@@ -162,8 +163,8 @@ test('pago aprobado', async ({ page }) => {
 });`,
       reqs: [
         { t: 'Hace clic en el botón Pagar', f: (r, H) => H.act(r, 'click', e => /Pagar/.test(e.textContent)) },
-        { t: 'Verifica «Pago aprobado» con una aserción web-first', f: (r, H) => H.assert(r, ['toBeVisible', 'toHaveText', 'toContainText'], e => e.el && /Pago aprobado/.test(e.el.textContent) && !/N° de orden/.test(e.el.textContent)) },
-        { t: 'Verifica que el número de orden contiene 48213', f: (r, H) => H.assert(r, ['toContainText', 'toHaveText'], e => e.el && /48213/.test(e.el.textContent) && /48213/.test(String(e.expected))) },
+        { t: 'Verifica el texto «Pago aprobado» con una aserción web-first', f: (r, H) => H.dice(r, '.a-done h2', 'Pago aprobado') },
+        { t: 'Verifica que el número de orden contiene 48213', f: (r, H) => H.dice(r, '[data-testid=orden]', '48213') },
         { t: 'No usa waitForTimeout', f: (r, H) => H.noWait(r) }
       ],
       hint: 'El tiempo de espera por defecto (5 s) alcanza. El número de orden tiene <code>data-testid="orden"</code>; como el texto completo es «N° de orden: 48213», te conviene <code>toContainText</code>.',
@@ -190,13 +191,10 @@ test('buscar teclados', async ({ page }) => {
 
 });`,
       reqs: [
-        { t: 'Escribe «teclado» en el buscador', f: (r, H) => H.act(r, 'fill', e => e.type === 'search', /^teclado$/i) || H.act(r, 'pressSequentially', e => e.type === 'search', /^teclado$/i) },
+        { t: 'Escribe «teclado» en el buscador', f: (r, H) => H.act(r, 'fill', e => e.type === 'search', /^teclado$/i) },
         { t: 'Presiona Enter', f: (r, H) => H.has(r, e => e.name === 'press' && e.key === 'Enter') },
-        { t: 'Verifica con toHaveCount que la tabla quedó con 2 filas de datos (no solo que existen 2 teclados)', f: (r, H) => H.assert(r, 'toHaveCount', e => {
-          const body = e.list?.[0]?.closest('table')?.querySelectorAll('tbody tr');
-          return !!body && body.length === 2 && [...body].every(tr => e.list.includes(tr)) && e.expected === e.list.length;
-        }) },
-        { t: 'Verifica que la primera fila contiene «Teclado mecánico»', f: (r, H) => H.assert(r, ['toContainText', 'toHaveText'], e => e.el?.tagName === 'TR' || e.el?.tagName === 'TD' ? /Teclado mecánico/.test(e.el.textContent) && /Teclado mecánico/.test(String(e.expected)) : false) },
+        { t: 'Verifica con toHaveCount que la tabla quedó con 2 filas de datos en total (no solo que existen 2 teclados)', f: (r, H) => H.filas(r, 2, { con: ['toHaveCount'] }) },
+        { t: 'Verifica que la primera fila de resultados contiene «Teclado mecánico», por ejemplo con first()', f: (r, H) => H.dice(r, 'tbody tr:first-child', 'Teclado mecánico') && H.verifs(r).some(e => /Teclado mecánico/.test(e.foto.querySelector('tbody tr')?.textContent) && H.depende(e, c => { const f = c.querySelector('tbody tr'); f.parentElement.append(f); })) },
         { t: 'No usa waitForTimeout', f: (r, H) => H.noWait(r) }
       ],
       hint: 'Antes de buscar ya hay 2 filas con «Teclado» en la tabla, así que contar filas filtradas por texto pasaría aunque el buscador no funcionara. Cuenta todas las filas del cuerpo de la tabla: <code>page.getByRole(\'rowgroup\').nth(1).getByRole(\'row\')</code> (el primer rowgroup es el encabezado).',
