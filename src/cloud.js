@@ -16,6 +16,9 @@ const team = document.getElementById('teamLink');
 const note = document.getElementById('saveNote');
 const adm = document.getElementById('admToggle');
 const PREF = 'pw-curso-qa.admin-cuenta';
+// la cuenta super admin se reconoce por un hash del correo (el correo no queda escrito en la página)
+const SUPER = '23rgvvn2dac';
+C.isSuperEmail = m => !!m && cyrb53(String(m).trim().toLowerCase()) === SUPER;
 const drawAdm = () => { const on = !!C.S.admin; adm.setAttribute('aria-pressed', on); adm.textContent = on ? 'Modo admin: sí' : 'Modo admin: no'; };
 C.onTop = () => { if (!adm.hidden) drawAdm(); };
 adm.onclick = () => { const on = !C.S.admin; localStorage.setItem(PREF, on ? 'on' : 'off'); C.setAdmin(on); drawAdm(); C.toast(on ? 'Modo administrador activado: todo abierto y con soluciones.' : 'Modo administrador desactivado: ves el curso como un alumno.'); };
@@ -83,6 +86,8 @@ async function start() {
     try { liveOff = F.onSnapshot(F.doc(db, 'config', 'clase'), d => { const v = d.exists() ? d.data() : null; C.onLive(v?.activa ? { seccion: v.seccion } : null); }, () => C.onLive(null)); }
     catch { C.onLive(null); }
   }
+  C.fetchAdmins = async () => { const d = await F.getDoc(F.doc(db, 'config', 'admins')); return d.exists() ? (d.data().correos || []).map(x => String(x).toLowerCase()) : []; };
+  C.setAdmins = async list => { await F.setDoc(F.doc(db, 'config', 'admins'), { correos: [...new Set(list)], actualizado: F.serverTimestamp() }); };
   C.resetUser = async uid => {
     const ref = F.doc(db, 'progreso', uid), cur = await F.getDoc(ref), d = cur.exists() ? cur.data() : {};
     const stamp = Date.now();
@@ -115,7 +120,7 @@ async function start() {
   }
 
   A.onAuthStateChanged(auth, async u => {
-    user = u; ready = false; team.hidden = true; adm.hidden = true; C.user = u ? { name: u.displayName || '' } : null;
+    user = u; ready = false; team.hidden = true; adm.hidden = true; C.role = null; C.user = u ? { name: u.displayName || '' } : null;
     C.authKnown = true;
     draw();
     watchLive(u);
@@ -139,6 +144,7 @@ async function start() {
     // solo una cuenta administradora (según las reglas de Firestore) puede leer a todos: esa cuenta entra en modo administrador
     try {
       await C.fetchTeam(); team.hidden = false; adm.hidden = false;
+      C.role = C.isSuperEmail(u.email) ? 'super' : 'admin';
       const off = localStorage.getItem(PREF) === 'off';
       if (!off && !C.S.admin) C.setAdmin(true);
       drawAdm();

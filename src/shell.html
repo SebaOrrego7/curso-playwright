@@ -50,7 +50,11 @@
 .tteam tbody th small{display:block;color:var(--dim);font-weight:400;font-size:13px}
 .tteam .linkbtn{font-size:13px;white-space:nowrap}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-.team-act{display:flex;gap:10px;margin:18px 0 10px}
+.team-act{display:flex;gap:10px;margin:18px 0 10px;align-items:center;flex-wrap:wrap}
+.team-act .small{margin:0;max-width:70ch;color:var(--mut);font-size:14px}
+.role{display:inline-block;margin-left:8px;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;border:1px solid var(--acct);color:var(--acct);vertical-align:2px}
+.role.sup{background:var(--acc);color:#2a0606;border-color:transparent}
+.tteam td.acts{font-weight:400;white-space:nowrap}.tteam td.acts .linkbtn+.linkbtn{margin-left:14px}
 .livebar{position:sticky;top:var(--toph,58px);z-index:19;background:var(--sea2);border-bottom:1px solid var(--line)}
 .livebar[hidden]{display:none}
 .live-in{max-width:1240px;margin:auto;padding:8px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px}

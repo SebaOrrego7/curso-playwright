@@ -159,6 +159,7 @@ function renderTop() {
   const done = SECTIONS.filter(s => S.passed[s.id]).length;
   $('#topProg').innerHTML = `<span class="bar"><i style="width:${done / SECTIONS.length * 100}%"></i></span><span class="tp-l">${done} de ${SECTIONS.length} secciones aprobadas</span><span class="tp-s" aria-hidden="true">${done}/${SECTIONS.length}</span>`;
   $('#adminBadge').hidden = !S.admin;
+  $('#adminBadge').textContent = window.Curso?.role === 'super' ? 'Super admin' : 'Administrador';
   drawLive();
   window.Curso?.onTop?.();
 }
@@ -312,8 +313,8 @@ function showRef() {
 async function showTeam() {
   renderTop();
   main.innerHTML = `<section class="team"><p class="crumb"><a href="#inicio">‹ Inicio</a></p><h1>Avance del equipo</h1><p class="lead loading"><span class="spin" aria-hidden="true"></span>Cargando el avance del equipo…</p></section>`;
-  let rows;
-  try { rows = await window.Curso.fetchTeam(); }
+  let rows, admins = [];
+  try { rows = await window.Curso.fetchTeam(); admins = (await window.Curso.fetchAdmins?.()) || []; }
   catch { main.querySelector('.lead').textContent = 'Este panel solo está disponible para la cuenta administradora, con la sesión iniciada.'; return; }
   rows.sort((a, b) => (b.resumen?.aprobadas?.length || 0) - (a.resumen?.aprobadas?.length || 0) || (b.actualizado || 0) - (a.actualizado || 0));
   const fmtD = d => d ? d.toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–';
@@ -321,14 +322,25 @@ async function showTeam() {
     const ok = r.resumen?.aprobadas?.includes(s.id), best = r.resumen?.mejor?.[s.id];
     return `<td class="${ok ? 'ok' : best !== undefined ? 'try' : ''}" title="${escH(s.title)}">${ok ? '✓' : best !== undefined ? Math.round(best * 100) + '%' : ''}</td>`;
   };
+  const sup = window.Curso.role === 'super';
+  const role = r => r.super ? '<span class="role sup">Super admin</span>' : admins.includes((r.correo || '').toLowerCase()) ? '<span class="role">Admin</span>' : '';
+  rows.forEach(r => { r.super = window.Curso.isSuperEmail?.(r.correo); });
+  const roleBtn = (r, i) => !sup || r.super || !r.correo ? '' : `<button class="linkbtn" data-role="${i}">${admins.includes(r.correo.toLowerCase()) ? 'Quitar admin' : 'Hacer admin'}</button>`;
   main.querySelector('.team').innerHTML = `<p class="crumb"><a href="#inicio">‹ Inicio</a></p><h1>Avance del equipo</h1>
     <p class="lead">${rows.length} ${rows.length === 1 ? 'persona ha' : 'personas han'} iniciado sesión. ✓ es sección aprobada; el porcentaje es su mejor intento sin aprobar.</p>
     <div class="team-act"><button class="btn" id="teamCsv">Descargar Excel</button></div>
     <div class="tscroll"><table class="cmp tteam"><thead><tr><th>Persona</th>${SECTIONS.map(s => `<th title="${escH(s.title)}">S${s.id}</th>`).join('')}<th>Última actividad</th><th><span class="sr">Acciones</span></th></tr></thead>
-    <tbody>${rows.map((r, i) => `<tr><th><b>${escH(r.nombre || 'Sin nombre')}</b><small>${escH(r.correo || '')}</small></th>${SECTIONS.map(s => cell(r, s)).join('')}<td class="when">${fmtD(r.actualizado)}</td><td><button class="linkbtn" data-reset="${i}">Reiniciar</button></td></tr>`).join('') || `<tr><td colspan="${SECTIONS.length + 3}">Todavía nadie ha iniciado sesión.</td></tr>`}</tbody></table></div>
+    <tbody>${rows.map((r, i) => `<tr><th><b>${escH(r.nombre || 'Sin nombre')}</b>${role(r)}<small>${escH(r.correo || '')}</small></th>${SECTIONS.map(s => cell(r, s)).join('')}<td class="when">${fmtD(r.actualizado)}</td><td class="acts"><button class="linkbtn" data-reset="${i}">Reiniciar</button>${roleBtn(r, i)}</td></tr>`).join('') || `<tr><td colspan="${SECTIONS.length + 3}">Todavía nadie ha iniciado sesión.</td></tr>`}</tbody></table></div>
     <h2 class="team-h2">Preguntas que más falla el equipo</h2>
     ${hardest(rows)}`;
   $('#teamCsv').onclick = () => teamCsv(rows);
+  if (sup) main.querySelector('.team-act').insertAdjacentHTML('beforeend', '<p class="small">Como super admin puedes dar o quitar el rol de administrador. Un admin ve todas las secciones, las soluciones, este panel y la clase en vivo, pero no puede cambiar roles.</p>');
+  $$('[data-role]').forEach(b => b.onclick = async () => {
+    const r = rows[+b.dataset.role], mail = r.correo.toLowerCase(), on = !admins.includes(mail);
+    b.disabled = true; b.innerHTML = '<span class="spin" aria-hidden="true"></span>Guardando…';
+    try { await window.Curso.setAdmins(on ? [...admins, mail] : admins.filter(x => x !== mail)); toast(on ? `${r.nombre || mail} ahora es administrador.` : `${r.nombre || mail} ya no es administrador.`); showTeam(); }
+    catch (e) { console.warn(e); b.disabled = false; b.textContent = 'No se pudo: pega las reglas nuevas'; }
+  });
   $$('[data-reset]').forEach(b => b.onclick = async () => {
     const r = rows[+b.dataset.reset];
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = `¿Borrar todo el progreso de ${r.nombre || r.correo}? Confirmar`; return; }

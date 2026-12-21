@@ -51,10 +51,18 @@ Se pegan en Firebase → Firestore Database → Reglas. Cada persona solo lee y 
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function esAdmin() {
+    // Super admin: fijo aquí. Es el único que da o quita administradores.
+    function esSuper() {
       return request.auth != null
         && request.auth.token.email_verified == true
         && request.auth.token.email in ['CORREO_ADMIN@gmail.com'];
+    }
+    // Admins: el super admin y los correos de config/admins.
+    function esAdmin() {
+      return esSuper() || (request.auth != null
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/config/admins)
+        && request.auth.token.email in get(/databases/$(database)/documents/config/admins).data.correos);
     }
     match /progreso/{uid} {
       allow read: if request.auth != null && (request.auth.uid == uid || esAdmin());
@@ -62,7 +70,7 @@ service cloud.firestore {
     }
     match /config/{id} {
       allow read: if request.auth != null;
-      allow write: if esAdmin();
+      allow write: if (id == 'admins' && esSuper()) || (id != 'admins' && esAdmin());
     }
   }
 }

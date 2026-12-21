@@ -50,7 +50,11 @@
 .tteam tbody th small{display:block;color:var(--dim);font-weight:400;font-size:13px}
 .tteam .linkbtn{font-size:13px;white-space:nowrap}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-.team-act{display:flex;gap:10px;margin:18px 0 10px}
+.team-act{display:flex;gap:10px;margin:18px 0 10px;align-items:center;flex-wrap:wrap}
+.team-act .small{margin:0;max-width:70ch;color:var(--mut);font-size:14px}
+.role{display:inline-block;margin-left:8px;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;border:1px solid var(--acct);color:var(--acct);vertical-align:2px}
+.role.sup{background:var(--acc);color:#2a0606;border-color:transparent}
+.tteam td.acts{font-weight:400;white-space:nowrap}.tteam td.acts .linkbtn+.linkbtn{margin-left:14px}
 .livebar{position:sticky;top:var(--toph,58px);z-index:19;background:var(--sea2);border-bottom:1px solid var(--line)}
 .livebar[hidden]{display:none}
 .live-in{max-width:1240px;margin:auto;padding:8px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px}
@@ -4694,6 +4698,7 @@ function renderTop() {
   const done = SECTIONS.filter(s => S.passed[s.id]).length;
   $('#topProg').innerHTML = `<span class="bar"><i style="width:${done / SECTIONS.length * 100}%"></i></span><span class="tp-l">${done} de ${SECTIONS.length} secciones aprobadas</span><span class="tp-s" aria-hidden="true">${done}/${SECTIONS.length}</span>`;
   $('#adminBadge').hidden = !S.admin;
+  $('#adminBadge').textContent = window.Curso?.role === 'super' ? 'Super admin' : 'Administrador';
   drawLive();
   window.Curso?.onTop?.();
 }
@@ -4847,8 +4852,8 @@ function showRef() {
 async function showTeam() {
   renderTop();
   main.innerHTML = `<section class="team"><p class="crumb"><a href="#inicio">‹ Inicio</a></p><h1>Avance del equipo</h1><p class="lead loading"><span class="spin" aria-hidden="true"></span>Cargando el avance del equipo…</p></section>`;
-  let rows;
-  try { rows = await window.Curso.fetchTeam(); }
+  let rows, admins = [];
+  try { rows = await window.Curso.fetchTeam(); admins = (await window.Curso.fetchAdmins?.()) || []; }
   catch { main.querySelector('.lead').textContent = 'Este panel solo está disponible para la cuenta administradora, con la sesión iniciada.'; return; }
   rows.sort((a, b) => (b.resumen?.aprobadas?.length || 0) - (a.resumen?.aprobadas?.length || 0) || (b.actualizado || 0) - (a.actualizado || 0));
   const fmtD = d => d ? d.toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–';
@@ -4856,14 +4861,25 @@ async function showTeam() {
     const ok = r.resumen?.aprobadas?.includes(s.id), best = r.resumen?.mejor?.[s.id];
     return `<td class="${ok ? 'ok' : best !== undefined ? 'try' : ''}" title="${escH(s.title)}">${ok ? '✓' : best !== undefined ? Math.round(best * 100) + '%' : ''}</td>`;
   };
+  const sup = window.Curso.role === 'super';
+  const role = r => r.super ? '<span class="role sup">Super admin</span>' : admins.includes((r.correo || '').toLowerCase()) ? '<span class="role">Admin</span>' : '';
+  rows.forEach(r => { r.super = window.Curso.isSuperEmail?.(r.correo); });
+  const roleBtn = (r, i) => !sup || r.super || !r.correo ? '' : `<button class="linkbtn" data-role="${i}">${admins.includes(r.correo.toLowerCase()) ? 'Quitar admin' : 'Hacer admin'}</button>`;
   main.querySelector('.team').innerHTML = `<p class="crumb"><a href="#inicio">‹ Inicio</a></p><h1>Avance del equipo</h1>
     <p class="lead">${rows.length} ${rows.length === 1 ? 'persona ha' : 'personas han'} iniciado sesión. ✓ es sección aprobada; el porcentaje es su mejor intento sin aprobar.</p>
     <div class="team-act"><button class="btn" id="teamCsv">Descargar Excel</button></div>
     <div class="tscroll"><table class="cmp tteam"><thead><tr><th>Persona</th>${SECTIONS.map(s => `<th title="${escH(s.title)}">S${s.id}</th>`).join('')}<th>Última actividad</th><th><span class="sr">Acciones</span></th></tr></thead>
-    <tbody>${rows.map((r, i) => `<tr><th><b>${escH(r.nombre || 'Sin nombre')}</b><small>${escH(r.correo || '')}</small></th>${SECTIONS.map(s => cell(r, s)).join('')}<td class="when">${fmtD(r.actualizado)}</td><td><button class="linkbtn" data-reset="${i}">Reiniciar</button></td></tr>`).join('') || `<tr><td colspan="${SECTIONS.length + 3}">Todavía nadie ha iniciado sesión.</td></tr>`}</tbody></table></div>
+    <tbody>${rows.map((r, i) => `<tr><th><b>${escH(r.nombre || 'Sin nombre')}</b>${role(r)}<small>${escH(r.correo || '')}</small></th>${SECTIONS.map(s => cell(r, s)).join('')}<td class="when">${fmtD(r.actualizado)}</td><td class="acts"><button class="linkbtn" data-reset="${i}">Reiniciar</button>${roleBtn(r, i)}</td></tr>`).join('') || `<tr><td colspan="${SECTIONS.length + 3}">Todavía nadie ha iniciado sesión.</td></tr>`}</tbody></table></div>
     <h2 class="team-h2">Preguntas que más falla el equipo</h2>
     ${hardest(rows)}`;
   $('#teamCsv').onclick = () => teamCsv(rows);
+  if (sup) main.querySelector('.team-act').insertAdjacentHTML('beforeend', '<p class="small">Como super admin puedes dar o quitar el rol de administrador. Un admin ve todas las secciones, las soluciones, este panel y la clase en vivo, pero no puede cambiar roles.</p>');
+  $$('[data-role]').forEach(b => b.onclick = async () => {
+    const r = rows[+b.dataset.role], mail = r.correo.toLowerCase(), on = !admins.includes(mail);
+    b.disabled = true; b.innerHTML = '<span class="spin" aria-hidden="true"></span>Guardando…';
+    try { await window.Curso.setAdmins(on ? [...admins, mail] : admins.filter(x => x !== mail)); toast(on ? `${r.nombre || mail} ahora es administrador.` : `${r.nombre || mail} ya no es administrador.`); showTeam(); }
+    catch (e) { console.warn(e); b.disabled = false; b.textContent = 'No se pudo: pega las reglas nuevas'; }
+  });
   $$('[data-reset]').forEach(b => b.onclick = async () => {
     const r = rows[+b.dataset.reset];
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = `¿Borrar todo el progreso de ${r.nombre || r.correo}? Confirmar`; return; }
@@ -5549,7 +5565,7 @@ function apply(id) {
 .btn:not(.ghost){background:var(--grad)}.btn:not(.ghost):hover{background:var(--grad);filter:brightness(1.08)}
 .bar i{background:var(--grad)}
 .btn.adm,.admtog{background:linear-gradient(var(--sea),var(--sea)) padding-box,var(--grad) border-box!important;border:1.5px solid transparent!important;box-shadow:none;color:var(--ink)!important}
-.admtog[aria-pressed=true],.badge,.tp-s{background:var(--grad)!important;color:var(--on)!important;border-color:transparent!important}
+.admtog[aria-pressed=true],.badge,.tp-s,.role.sup{background:var(--grad)!important;color:var(--on)!important;border-color:transparent!important}
 .gbtn{background:linear-gradient(var(--sea2),var(--sea2)) padding-box,var(--grad) border-box;border:1.5px solid transparent}
 .live-ctl,.livebar{border-color:transparent;background:linear-gradient(var(--sea2),var(--sea2)) padding-box,var(--grad) border-box;border-style:solid;border-width:1.5px}
 .livebar{border-width:0 0 2px}
@@ -5694,6 +5710,9 @@ const team = document.getElementById('teamLink');
 const note = document.getElementById('saveNote');
 const adm = document.getElementById('admToggle');
 const PREF = 'pw-curso-qa.admin-cuenta';
+// la cuenta super admin se reconoce por un hash del correo (el correo no queda escrito en la página)
+const SUPER = '23rgvvn2dac';
+C.isSuperEmail = m => !!m && cyrb53(String(m).trim().toLowerCase()) === SUPER;
 const drawAdm = () => { const on = !!C.S.admin; adm.setAttribute('aria-pressed', on); adm.textContent = on ? 'Modo admin: sí' : 'Modo admin: no'; };
 C.onTop = () => { if (!adm.hidden) drawAdm(); };
 adm.onclick = () => { const on = !C.S.admin; localStorage.setItem(PREF, on ? 'on' : 'off'); C.setAdmin(on); drawAdm(); C.toast(on ? 'Modo administrador activado: todo abierto y con soluciones.' : 'Modo administrador desactivado: ves el curso como un alumno.'); };
@@ -5761,6 +5780,8 @@ async function start() {
     try { liveOff = F.onSnapshot(F.doc(db, 'config', 'clase'), d => { const v = d.exists() ? d.data() : null; C.onLive(v?.activa ? { seccion: v.seccion } : null); }, () => C.onLive(null)); }
     catch { C.onLive(null); }
   }
+  C.fetchAdmins = async () => { const d = await F.getDoc(F.doc(db, 'config', 'admins')); return d.exists() ? (d.data().correos || []).map(x => String(x).toLowerCase()) : []; };
+  C.setAdmins = async list => { await F.setDoc(F.doc(db, 'config', 'admins'), { correos: [...new Set(list)], actualizado: F.serverTimestamp() }); };
   C.resetUser = async uid => {
     const ref = F.doc(db, 'progreso', uid), cur = await F.getDoc(ref), d = cur.exists() ? cur.data() : {};
     const stamp = Date.now();
@@ -5793,7 +5814,7 @@ async function start() {
   }
 
   A.onAuthStateChanged(auth, async u => {
-    user = u; ready = false; team.hidden = true; adm.hidden = true; C.user = u ? { name: u.displayName || '' } : null;
+    user = u; ready = false; team.hidden = true; adm.hidden = true; C.role = null; C.user = u ? { name: u.displayName || '' } : null;
     C.authKnown = true;
     draw();
     watchLive(u);
@@ -5817,6 +5838,7 @@ async function start() {
     // solo una cuenta administradora (según las reglas de Firestore) puede leer a todos: esa cuenta entra en modo administrador
     try {
       await C.fetchTeam(); team.hidden = false; adm.hidden = false;
+      C.role = C.isSuperEmail(u.email) ? 'super' : 'admin';
       const off = localStorage.getItem(PREF) === 'off';
       if (!off && !C.S.admin) C.setAdmin(true);
       drawAdm();
