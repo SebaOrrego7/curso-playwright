@@ -5,6 +5,7 @@
 <script>try{var m=localStorage.getItem('pw-curso-qa.tema')||(document.documentElement.dataset.theme)||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.dataset.mode=m}catch(e){document.documentElement.dataset.mode='dark'}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Playwright para QA</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%235ef2c6'/%3E%3Cstop offset='.5' stop-color='%236aa8ff'/%3E%3Cstop offset='1' stop-color='%23b48cff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='48' height='48' rx='11' fill='%23000'/%3E%3Cg transform='translate%284 4%29 scale%28.833%29'%3E%3Cpath d='M15 6c-5 0-6 2.5-6 6v6c0 3-1.5 5-5 6 3.5 1 5 3 5 6v6c0 3.5 1 6 6 6M33 6c5 0 6 2.5 6 6v6c0 3 1.5 5 5 6-3.5 1-5 3-5 6v6c0 3.5-1 6-6 6' fill='none' stroke='url%28%23g%29' stroke-width='4.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M19.5 16.5v15l12-7.5z' fill='%23ffd23f' stroke='%23ffd23f' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/g%3E%3C/svg%3E">
 <meta name="claude:search" content="Curso interactivo para aprender a automatizar pruebas con Playwright, pensado para QA funcional sin experiencia en programación. Seis secciones con lecciones breves y evaluaciones con alternativas, completar código, ordenar líneas, encontrar errores y un laboratorio donde se escriben tests que se ejecutan contra una app de práctica. Modo oscuro negro o modo claro blanco, con acentos en degradado menta, azul y lila, al estilo de un ejecutor de tests.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -141,6 +142,8 @@ button{font:inherit;color:inherit}
 .top-in{max-width:1240px;margin:auto;padding:12px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;font-weight:600;font-size:17px}
 .brand svg{flex:none}
+.logo-play{fill:#ffd23f;stroke:#ffd23f}
+[data-mode=light] .logo-play{fill:#e0a800;stroke:#e0a800}
 #topProg{margin-left:auto;display:flex;align-items:center;gap:10px;color:var(--mut);font-size:14px}
 .bar{display:inline-block;width:110px;height:6px;border-radius:9px;background:var(--sea3);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--acc);transition:width .5s}
@@ -543,7 +546,7 @@ dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8p
 </head>
 <body>
 <header class="top"><div class="top-in">
-  <a class="brand" href="#inicio"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="1" y="1" width="26" height="26" rx="7" fill="#ffd23f"/><path d="M8 14.5l4 4 8-9" stroke="#1f1430" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Playwright para QA</a>
+  <a class="brand" href="#inicio"><svg width="30" height="30" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="logoG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ef2c6"/><stop offset=".5" stop-color="#6aa8ff"/><stop offset="1" stop-color="#b48cff"/></linearGradient></defs><path d="M15 6c-5 0-6 2.5-6 6v6c0 3-1.5 5-5 6 3.5 1 5 3 5 6v6c0 3.5 1 6 6 6M33 6c5 0 6 2.5 6 6v6c0 3 1.5 5 5 6-3.5 1-5 3-5 6v6c0 3.5-1 6-6 6" fill="none" stroke="url(#logoG)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.5 16.5v15l12-7.5z" class="logo-play" stroke-width="2.5" stroke-linejoin="round"/></svg>Playwright para QA</a>
   <span id="adminBadge" class="badge" hidden>Administrador</span>
   <span id="topProg"></span>
   <a id="teamLink" class="toplink" href="#equipo" hidden>Equipo</a>
@@ -5497,7 +5500,7 @@ function apply(id) {
 .btn,.badge{color:var(--on)!important}.btn.ghost{color:var(--ink)!important}
 .btn:not(.ghost){background:var(--grad)}.btn:not(.ghost):hover{background:var(--grad);filter:brightness(1.08)}
 .bar i{background:var(--grad)}
-.brand rect{fill:var(--acc)}.brand path{stroke:var(--on)}
+
 .opt.right{background:color-mix(in srgb,var(--ok) 12%,transparent)}.opt.wrong{background:color-mix(in srgb,var(--bad) 12%,transparent)}
 .fb.ok{background:color-mix(in srgb,var(--ok) 12%,transparent)}.fb.bad{background:color-mix(in srgb,var(--bad) 12%,transparent)}
 .bline.sel{background:color-mix(in srgb,var(--acct) 14%,transparent)}

@@ -36,7 +36,7 @@ function apply(id) {
 .btn,.badge{color:var(--on)!important}.btn.ghost{color:var(--ink)!important}
 .btn:not(.ghost){background:var(--grad)}.btn:not(.ghost):hover{background:var(--grad);filter:brightness(1.08)}
 .bar i{background:var(--grad)}
-.brand rect{fill:var(--acc)}.brand path{stroke:var(--on)}
+
 .opt.right{background:color-mix(in srgb,var(--ok) 12%,transparent)}.opt.wrong{background:color-mix(in srgb,var(--bad) 12%,transparent)}
 .fb.ok{background:color-mix(in srgb,var(--ok) 12%,transparent)}.fb.bad{background:color-mix(in srgb,var(--bad) 12%,transparent)}
 .bline.sel{background:color-mix(in srgb,var(--acct) 14%,transparent)}
