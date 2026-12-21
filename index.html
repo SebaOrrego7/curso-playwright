@@ -5198,7 +5198,7 @@ const G = '<svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true"><p
 
 async function start() {
   // solo en el sitio publicado (o en pruebas locales); en otros lugares el progreso queda en el navegador
-  if (!C || !/(^|\.)github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname)) return;
+  if (!C || !/(^|\.)github\.io$|^curso-playwright\.(web\.app|firebaseapp\.com)$|^localhost$|^127\.0\.0\.1$/.test(location.hostname)) return;
   let fb;
   try {
     fb = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')]);
