@@ -74,6 +74,15 @@ async function start() {
     const snap = await F.getDocs(F.collection(db, 'progreso'));
     return snap.docs.map(d => ({ id: d.id, ...d.data(), actualizado: d.data().actualizado?.toDate?.() || null }));
   };
+  // clase en vivo: un documento que todos leen y solo el administrador escribe
+  let liveOff = null;
+  C.setLive = async (on, seccion) => { await F.setDoc(F.doc(db, 'config', 'clase'), { activa: !!on, seccion: +seccion, actualizado: F.serverTimestamp() }); };
+  function watchLive(u) {
+    liveOff?.(); liveOff = null;
+    if (!u) return C.onLive(null);
+    try { liveOff = F.onSnapshot(F.doc(db, 'config', 'clase'), d => { const v = d.exists() ? d.data() : null; C.onLive(v?.activa ? { seccion: v.seccion } : null); }, () => C.onLive(null)); }
+    catch { C.onLive(null); }
+  }
   C.resetUser = async uid => {
     const ref = F.doc(db, 'progreso', uid), cur = await F.getDoc(ref), d = cur.exists() ? cur.data() : {};
     const stamp = Date.now();
@@ -109,6 +118,7 @@ async function start() {
     user = u; ready = false; team.hidden = true; adm.hidden = true; C.user = u ? { name: u.displayName || '' } : null;
     C.authKnown = true;
     draw();
+    watchLive(u);
     if (!u) return C.refresh();
     try {
       const snap = await F.getDoc(F.doc(db, 'progreso', u.uid));

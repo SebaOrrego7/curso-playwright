@@ -114,6 +114,14 @@ window.Curso = {
   replace(next) { S = Object.assign(blank(), next); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} route(); },
   toast: m => toast(m),
   setAdmin(v) { S.admin = !!v; save(); route(); },
+  live: null, setLive: null,
+  onLive(v) {
+    const prev = this.live; this.live = v;
+    const h = location.hash;
+    if (!v && prev && !S.admin && h === '#clase-' + prev.seccion) { go(unlocked(prev.seccion) ? 'seccion-' + prev.seccion : 'inicio'); toast('La clase terminó. ¡Buen trabajo!'); return; }
+    if (v && !S.admin && (!prev || prev.seccion !== v.seccion)) toast(`Empezó la clase en vivo: práctico de la sección ${v.seccion}.`);
+    if (/^#(clase|seccion|evaluacion)-/.test(h) && !document.querySelector('#run.busy')) route(); else drawLive();
+  },
   onSave: null, fetchTeam: null, requireLogin: false, authKnown: false, user: null, signIn: null,
   refresh: () => route()
 };
@@ -136,10 +144,22 @@ function showGate(h) {
 }
 function go(h) { if (location.hash === '#' + h) route(); else location.hash = h; }
 
+function drawLive() {
+  const bar = $('#liveBar'), L = window.Curso?.live, s = L && sec(L.seccion);
+  if (!bar) return;
+  bar.hidden = !s; document.documentElement.style.setProperty('--toph', document.querySelector('.top').offsetHeight + 'px');
+  if (!s) return;
+  const here = location.hash === '#clase-' + s.id;
+  bar.innerHTML = `<div class="live-in"><span class="live-dot" aria-hidden="true"></span><span><b>Clase en vivo</b> · Práctico de la sección ${s.id}: ${escH(s.title)}</span>` +
+    (S.admin ? `<button class="btn ghost sm" id="liveEnd">Terminar la clase</button>` : here ? '' : `<a class="btn sm" href="#clase-${s.id}">Ir al práctico</a>`) + '</div>';
+  const e = $('#liveEnd', bar);
+  if (e) e.onclick = async () => { e.disabled = true; try { await window.Curso.setLive(false, s.id); } catch (er) { toast('No se pudo terminar la clase: revisa las reglas de Firestore.'); e.disabled = false; } };
+}
 function renderTop() {
   const done = SECTIONS.filter(s => S.passed[s.id]).length;
   $('#topProg').innerHTML = `<span class="bar"><i style="width:${done / SECTIONS.length * 100}%"></i></span><span class="tp-l">${done} de ${SECTIONS.length} secciones aprobadas</span><span class="tp-s" aria-hidden="true">${done}/${SECTIONS.length}</span>`;
   $('#adminBadge').hidden = !S.admin;
+  drawLive();
   window.Curso?.onTop?.();
 }
 
@@ -155,16 +175,26 @@ function nextSection() { return SECTIONS.find(s => unlocked(s.id) && !S.passed[s
 /* ---------- material para la clase en vivo (solo administrador) ---------- */
 function showClase(id) {
   const s = sec(id), c = CLASE[id];
-  if (!s || !c || !S.admin) { toast('El material para la clase es solo para el administrador.'); return go('inicio'); }
+  const L = window.Curso.live, guest = !S.admin;
+  if (!s || !c || (guest && L?.seccion !== id)) { toast(L ? 'La clase en vivo es de otra sección.' : 'El práctico se abre cuando el administrador inicia la clase.'); return go(L ? 'clase-' + L.seccion : 'inicio'); }
   renderTop();
   main.innerHTML = sectionHead(s, 'c') + `<section class="clase">
-    <p class="lead">${c.intro} Solo tú ves esta pestaña; las preguntas y ejercicios son distintos a los de la evaluación.</p>
+    ${guest ? `<p class="lead">Práctico de la clase en vivo. Conversen las preguntas y resuelvan los ejercicios en el laboratorio; no cuentan para tu evaluación.</p>`
+      : `<p class="lead">${c.intro} Las preguntas y ejercicios son distintos a los de la evaluación.</p>
+    ${window.Curso.setLive ? `<div class="live-ctl"><div><b>${L?.seccion === id ? 'La clase en vivo está activa' : 'Clase en vivo'}</b><p>${L?.seccion === id ? 'Tu equipo ve esta pestaña ahora, sin las respuestas sugeridas ni las soluciones.' : L ? `Ahora está activa la sección ${L.seccion}. Al activar esta, el equipo cambia a esta sección.` : 'Actívala y cada persona con sesión iniciada verá este práctico al instante, sin respuestas ni soluciones.'}</p></div>
+      <button class="btn ${L?.seccion === id ? 'ghost' : ''}" id="liveTog">${L?.seccion === id ? 'Terminar la clase' : 'Activar para todo el equipo'}</button></div>` : `<p class="small">Para activar la clase en vivo para todo el equipo, abre el curso desde el sitio publicado con tu cuenta de Google.</p>`}`}
     <h2>Preguntas para conversar</h2>
-    <ol class="cl-q">${c.preguntas.map(p => `<li><p>${p.q}</p><details><summary>Respuesta sugerida</summary><p>${p.g}</p></details></li>`).join('')}</ol>
+    <ol class="cl-q">${c.preguntas.map(p => `<li><p>${p.q}</p>${guest ? '' : `<details><summary>Respuesta sugerida</summary><p>${p.g}</p></details>`}</li>`).join('')}</ol>
     <h2>Ejercicios para resolver juntos</h2>
     <div class="cl-ex">${c.ejercicios.map((e, i) => `<article class="cl-card"><h3>${i + 1}. ${e.t}</h3>${e.task}
-      ${e.app ? `<button class="btn" data-lab="${i}">Abrir en el laboratorio</button>` : `<details><summary>Ver propuesta</summary><pre><code class="${/^Feature|Scenario/m.test(e.sol) ? 'gk' : ''}">${escH(e.sol)}</code></pre></details>`}</article>`).join('')}</div>
+      ${e.app ? `<button class="btn" data-lab="${i}">Abrir en el laboratorio</button>` : guest ? '<p class="small">Resuélvanlo en la pizarra con el grupo.</p>' : `<details><summary>Ver propuesta</summary><pre><code class="${/^Feature|Scenario/m.test(e.sol) ? 'gk' : ''}">${escH(e.sol)}</code></pre></details>`}</article>`).join('')}</div>
     <div id="clLab"></div></section>`;
+  const lt = $('#liveTog');
+  if (lt) lt.onclick = async () => {
+    lt.disabled = true; lt.innerHTML = '<span class="spin" aria-hidden="true"></span>Guardando…';
+    try { await window.Curso.setLive(L?.seccion !== id, id); toast(L?.seccion === id ? 'Terminaste la clase en vivo.' : 'Clase en vivo activada: tu equipo ya ve este práctico.'); }
+    catch (er) { console.warn(er); toast('No se pudo cambiar: pega la regla nueva de Firestore.'); showClase(id); }
+  };
   $$('.cl-ex pre code.gk').forEach(cd => { cd.innerHTML = hlG(cd.textContent); cd.closest('pre').dataset.hl = 1; });
   highlightAll(main);
   $$('[data-lab]').forEach(b => b.onclick = () => {
@@ -172,7 +202,7 @@ function showClase(id) {
     $$('[data-lab]').forEach(x => x.textContent = 'Abrir en el laboratorio');
     b.textContent = 'Abierto abajo';
     slot.innerHTML = `<div class="quiz wide"><div class="qcard" id="clCard"></div></div>`;
-    const q = { type: 'code', q: 'Laboratorio de la clase: ' + e.t, task: e.task, app: e.app, start: e.start, sol: e.sol, reqs: [{ t: 'El test pasa y verifica un resultado con expect', f: (r, H) => H.code(r, /\bexpect\(/) }], hint: 'La propuesta completa está en «Ver solución».' };
+    const q = { type: 'code', q: 'Laboratorio de la clase: ' + e.t, task: e.task, app: e.app, start: e.start, sol: e.sol, reqs: [{ t: 'El test pasa y verifica un resultado con expect', f: (r, H) => H.code(r, /\bexpect\(/) }], hint: S.admin ? 'La propuesta completa está en «Ver solución».' : 'Pregúntale al instructor o resuélvanlo en conjunto.' };
     rCode($('#clCard'), q, {}, {}, () => {});
     highlightAll(slot);
     slot.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -190,7 +220,7 @@ function showCert() {
     <div class="noprint certbar"><label for="certName">Nombre en el certificado</label><input id="certName" value="${escH(name0)}" placeholder="Tu nombre completo" autocomplete="name"><button class="btn" id="certPdf">Descargar PDF</button></div>
     <p class="noprint small">En la ventana de impresión elige «Guardar como PDF». Para que se vea igual, activa «Gráficos de fondo».</p>
     <article class="cert" id="cert">
-      <div class="cert-top"><svg width="34" height="34" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="certG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ef2c6"/><stop offset=".5" stop-color="#6aa8ff"/><stop offset="1" stop-color="#b48cff"/></linearGradient></defs><path d="M15 6c-5 0-6 2.5-6 6v6c0 3-1.5 5-5 6 3.5 1 5 3 5 6v6c0 3.5 1 6 6 6M33 6c5 0 6 2.5 6 6v6c0 3 1.5 5 5 6-3.5 1-5 3-5 6v6c0 3.5-1 6-6 6" fill="none" stroke="url(#certG)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.5 16.5v15l12-7.5z" fill="#e0a800" stroke="#e0a800" stroke-width="2.5" stroke-linejoin="round"/></svg><span>PlayLab <small>by Seba</small></span></div>
+      <div class="cert-top"><svg width="34" height="34" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="certG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ef2c6"/><stop offset=".5" stop-color="#6aa8ff"/><stop offset="1" stop-color="#b48cff"/></linearGradient></defs><path d="M15 6c-5 0-6 2.5-6 6v6c0 3-1.5 5-5 6 3.5 1 5 3 5 6v6c0 3.5 1 6 6 6M33 6c5 0 6 2.5 6 6v6c0 3 1.5 5 5 6-3.5 1-5 3-5 6v6c0 3.5-1 6-6 6" fill="none" stroke="url(#certG)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.5 16.5v15l12-7.5z" fill="#e0a800" stroke="#e0a800" stroke-width="2.5" stroke-linejoin="round"/></svg><span>PlayLabQA <small>by Seba</small></span></div>
       <p class="cert-k">Certificado de aprobación</p>
       <h1 class="cert-name" id="certOut">${escH(name0) || 'Tu nombre'}</h1>
       <p class="cert-txt">aprobó el curso <b>Automatización de pruebas con Playwright y Cucumber.js</b>, escribiendo y ejecutando tests en las ${SECTIONS.length} secciones del programa.</p>
@@ -344,7 +374,7 @@ function showHome() {
   <section class="hero">
     <div class="hero-copy">
       <h1>Automatiza tus casos de prueba con Playwright</h1>
-      <p class="lede">Un curso para QA funcional que nunca ha programado. Seis secciones: estudias un tema, lo demuestras escribiendo tests que se ejecutan aquí mismo y terminas automatizando un flujo completo con Cucumber.</p>
+      <p class="lede">Un curso práctico para QA funcional. Seis secciones: estudias un tema, lo demuestras escribiendo tests que se ejecutan aquí mismo y terminas automatizando un flujo completo con Cucumber.</p>
       <div class="hero-act">${cta}</div>
       ${all ? '<p class="done-msg">Completaste el curso. Ya puedes automatizar un flujo real de punta a punta.</p>' : ''}
     </div>
@@ -378,7 +408,7 @@ function sectionHead(s, tab) {
     <nav class="tabs" aria-label="Partes de la sección">
       <a href="#seccion-${s.id}" class="${tab === 'e' ? 'on' : ''}" ${tab === 'e' ? 'aria-current="page"' : ''}>Estudio</a>
       <a ${qOpen ? `href="#evaluacion-${s.id}"` : 'aria-disabled="true" title="Termina las lecciones para abrir la evaluación"'} class="${tab === 'q' ? 'on' : ''} ${qOpen ? '' : 'off'}">Evaluación${S.passed[s.id] ? ` <em>${Math.round(S.best[s.id] * 100)}%</em>` : ''}</a>
-      ${S.admin && typeof CLASE !== 'undefined' && CLASE[s.id] ? `<a href="#clase-${s.id}" class="adm-tab ${tab === 'c' ? 'on' : ''}" ${tab === 'c' ? 'aria-current="page"' : ''}>Para la clase</a>` : ''}
+      ${(S.admin || window.Curso?.live?.seccion === s.id) && typeof CLASE !== 'undefined' && CLASE[s.id] ? `<a href="#clase-${s.id}" class="adm-tab ${tab === 'c' ? 'on' : ''}" ${tab === 'c' ? 'aria-current="page"' : ''}>Para la clase</a>` : ''}
     </nav></div>`;
 }
 let lessonIdx = {};

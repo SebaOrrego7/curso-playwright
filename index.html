@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>try{var m=localStorage.getItem('pw-curso-qa.tema')||(document.documentElement.dataset.theme)||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.dataset.mode=m}catch(e){document.documentElement.dataset.mode='dark'}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PlayLab by Seba · Playwright para QA</title>
+<title>PlayLabQA by Seba · Playwright para QA</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%235ef2c6'/%3E%3Cstop offset='.5' stop-color='%236aa8ff'/%3E%3Cstop offset='1' stop-color='%23b48cff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='48' height='48' rx='11' fill='%23000'/%3E%3Cg transform='translate%284 4%29 scale%28.833%29'%3E%3Cpath d='M15 6c-5 0-6 2.5-6 6v6c0 3-1.5 5-5 6 3.5 1 5 3 5 6v6c0 3.5 1 6 6 6M33 6c5 0 6 2.5 6 6v6c0 3 1.5 5 5 6-3.5 1-5 3-5 6v6c0 3.5-1 6-6 6' fill='none' stroke='url%28%23g%29' stroke-width='4.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M19.5 16.5v15l12-7.5z' fill='%23ffd23f' stroke='%23ffd23f' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/g%3E%3C/svg%3E">
 <meta name="claude:search" content="Curso interactivo para aprender a automatizar pruebas con Playwright, pensado para QA funcional sin experiencia en programación. Seis secciones con lecciones breves y evaluaciones con alternativas, completar código, ordenar líneas, encontrar errores y un laboratorio donde se escriben tests que se ejecutan contra una app de práctica. Modo oscuro negro o modo claro blanco, con acentos en degradado menta, azul y lila, al estilo de un ejecutor de tests.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -32,13 +32,13 @@
 .modebtn:hover{color:var(--ink)}
 #authBox{display:inline-flex;align-items:center;gap:10px;font-size:14px;color:var(--mut)}
 #authBox[hidden]{display:none}
-.gbtn{display:inline-flex;align-items:center;gap:8px;background:var(--sea2);color:var(--ink);border:1px solid var(--line);border-radius:99px;padding:6px 14px;font:600 14px inherit;cursor:pointer;min-height:36px}
+.gbtn{display:inline-flex;align-items:center;gap:8px;background:var(--sea2);color:var(--ink);border:1px solid var(--line);border-radius:99px;padding:6px 14px;font:600 14px/1.2 var(--sans);cursor:pointer;min-height:36px}
 .gbtn:hover{border-color:var(--acct)}
 .who{display:inline-flex;align-items:center;gap:8px;color:var(--ink)}
 .who img{width:26px;height:26px;border-radius:50%}
 .toplink{color:var(--acct);font-weight:600;font-size:14px;text-decoration:none}
 .toplink:hover{text-decoration:underline}
-.admtog{font:600 13px inherit;border-radius:99px;padding:5px 12px;cursor:pointer;background:none;color:var(--mut);border:1px solid var(--line)}
+.admtog{font:600 13px/1.2 var(--sans);border-radius:99px;padding:5px 12px;cursor:pointer;background:none;color:var(--mut);border:1px solid var(--line)}
 .admtog[aria-pressed=true]{background:var(--acc);color:#2a0606;border-color:transparent}
 .admtog[hidden]{display:none}
 .team h1{font-size:clamp(32px,5vw,48px);font-weight:500;margin:8px 0 12px}
@@ -51,6 +51,15 @@
 .tteam .linkbtn{font-size:13px;white-space:nowrap}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .team-act{display:flex;gap:10px;margin:18px 0 10px}
+.livebar{position:sticky;top:var(--toph,58px);z-index:19;background:var(--sea2);border-bottom:1px solid var(--line)}
+.livebar[hidden]{display:none}
+.live-in{max-width:1240px;margin:auto;padding:8px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px}
+.live-in span:nth-child(2){flex:1;min-width:200px}
+.live-dot{width:10px;height:10px;border-radius:50%;background:#ff5c8a;box-shadow:0 0 0 0 rgba(255,92,138,.6);animation:livep 1.6s infinite}
+@keyframes livep{70%{box-shadow:0 0 0 9px rgba(255,92,138,0)}100%{box-shadow:0 0 0 0 rgba(255,92,138,0)}}
+.btn.sm{min-height:36px;padding:6px 14px;font-size:14px}
+.live-ctl{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:18px 0 6px;padding:16px 20px;border-radius:var(--r);border:1px solid var(--line);background:var(--sea2)}
+.live-ctl p{margin:4px 0 0;color:var(--mut);font-size:14px;max-width:62ch}
 .gate{display:grid;place-items:center;min-height:56vh}
 .gate-card{max-width:560px;text-align:center;padding:40px 32px;border:1px solid var(--line);border-radius:18px;background:var(--sea2)}
 .gate-card h1{font-weight:400;font-size:clamp(26px,3.4vw,36px);line-height:1.15;margin:0 0 12px;letter-spacing:-.01em}
@@ -535,6 +544,13 @@ dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8p
   .lab-act .btn{padding-left:10px;padding-right:10px;font-size:14px;justify-content:center;text-align:center}
   .lab-act #run{grid-column:1/-1}
   .steps-log{max-height:320px;font-size:12.5px}
+  .b-bar{flex-wrap:wrap;gap:8px;padding:8px 10px}
+  .b-bar .dots{display:none}
+  .b-url,.b-route{flex:1 1 100%;order:-1;font-size:12px;padding:5px 12px}
+  .b-btn{flex:1 1 0;min-height:36px;padding:6px 8px;font-size:13px}
+  .vp{height:400px}
+  .browser.big{inset:0;border-radius:0}
+  .b-step{white-space:normal;font-size:12px}
   .qdots button{width:38px;height:38px}
   .qnav .btn{flex:1}
   .qnav{gap:10px}
@@ -547,7 +563,7 @@ dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8p
 </head>
 <body>
 <header class="top"><div class="top-in">
-  <a class="brand" href="#inicio"><svg width="30" height="30" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="logoG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ef2c6"/><stop offset=".5" stop-color="#6aa8ff"/><stop offset="1" stop-color="#b48cff"/></linearGradient></defs><path d="M15 6c-5 0-6 2.5-6 6v6c0 3-1.5 5-5 6 3.5 1 5 3 5 6v6c0 3.5 1 6 6 6M33 6c5 0 6 2.5 6 6v6c0 3 1.5 5 5 6-3.5 1-5 3-5 6v6c0 3.5-1 6-6 6" fill="none" stroke="url(#logoG)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.5 16.5v15l12-7.5z" class="logo-play" stroke-width="2.5" stroke-linejoin="round"/></svg><span class="brand-n">PlayLab <small>by Seba</small></span></a>
+  <a class="brand" href="#inicio"><svg width="30" height="30" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="logoG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ef2c6"/><stop offset=".5" stop-color="#6aa8ff"/><stop offset="1" stop-color="#b48cff"/></linearGradient></defs><path d="M15 6c-5 0-6 2.5-6 6v6c0 3-1.5 5-5 6 3.5 1 5 3 5 6v6c0 3.5 1 6 6 6M33 6c5 0 6 2.5 6 6v6c0 3 1.5 5 5 6-3.5 1-5 3-5 6v6c0 3.5-1 6-6 6" fill="none" stroke="url(#logoG)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.5 16.5v15l12-7.5z" class="logo-play" stroke-width="2.5" stroke-linejoin="round"/></svg><span class="brand-n">PlayLabQA <small>by Seba</small></span></a>
   <span id="adminBadge" class="badge" hidden>Administrador</span>
   <span id="topProg"></span>
   <a id="teamLink" class="toplink" href="#equipo" hidden>Equipo</a>
@@ -555,6 +571,7 @@ dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8p
   <span id="authBox" hidden></span>
   <button class="modebtn" id="modeBtn" type="button"></button>
 </div></header>
+<div id="liveBar" class="livebar" role="status" hidden></div>
 <main id="main"></main>
 <footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :)</p></footer>
 <dialog id="adm" aria-labelledby="admT">
@@ -4632,6 +4649,14 @@ window.Curso = {
   replace(next) { S = Object.assign(blank(), next); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} route(); },
   toast: m => toast(m),
   setAdmin(v) { S.admin = !!v; save(); route(); },
+  live: null, setLive: null,
+  onLive(v) {
+    const prev = this.live; this.live = v;
+    const h = location.hash;
+    if (!v && prev && !S.admin && h === '#clase-' + prev.seccion) { go(unlocked(prev.seccion) ? 'seccion-' + prev.seccion : 'inicio'); toast('La clase terminó. ¡Buen trabajo!'); return; }
+    if (v && !S.admin && (!prev || prev.seccion !== v.seccion)) toast(`Empezó la clase en vivo: práctico de la sección ${v.seccion}.`);
+    if (/^#(clase|seccion|evaluacion)-/.test(h) && !document.querySelector('#run.busy')) route(); else drawLive();
+  },
   onSave: null, fetchTeam: null, requireLogin: false, authKnown: false, user: null, signIn: null,
   refresh: () => route()
 };
@@ -4654,10 +4679,22 @@ function showGate(h) {
 }
 function go(h) { if (location.hash === '#' + h) route(); else location.hash = h; }
 
+function drawLive() {
+  const bar = $('#liveBar'), L = window.Curso?.live, s = L && sec(L.seccion);
+  if (!bar) return;
+  bar.hidden = !s; document.documentElement.style.setProperty('--toph', document.querySelector('.top').offsetHeight + 'px');
+  if (!s) return;
+  const here = location.hash === '#clase-' + s.id;
+  bar.innerHTML = `<div class="live-in"><span class="live-dot" aria-hidden="true"></span><span><b>Clase en vivo</b> · Práctico de la sección ${s.id}: ${escH(s.title)}</span>` +
+    (S.admin ? `<button class="btn ghost sm" id="liveEnd">Terminar la clase</button>` : here ? '' : `<a class="btn sm" href="#clase-${s.id}">Ir al práctico</a>`) + '</div>';
+  const e = $('#liveEnd', bar);
+  if (e) e.onclick = async () => { e.disabled = true; try { await window.Curso.setLive(false, s.id); } catch (er) { toast('No se pudo terminar la clase: revisa las reglas de Firestore.'); e.disabled = false; } };
+}
 function renderTop() {
   const done = SECTIONS.filter(s => S.passed[s.id]).length;
   $('#topProg').innerHTML = `<span class="bar"><i style="width:${done / SECTIONS.length * 100}%"></i></span><span class="tp-l">${done} de ${SECTIONS.length} secciones aprobadas</span><span class="tp-s" aria-hidden="true">${done}/${SECTIONS.length}</span>`;
   $('#adminBadge').hidden = !S.admin;
+  drawLive();
   window.Curso?.onTop?.();
 }
 
@@ -4673,16 +4710,26 @@ function nextSection() { return SECTIONS.find(s => unlocked(s.id) && !S.passed[s
 /* ---------- material para la clase en vivo (solo administrador) ---------- */
 function showClase(id) {
   const s = sec(id), c = CLASE[id];
-  if (!s || !c || !S.admin) { toast('El material para la clase es solo para el administrador.'); return go('inicio'); }
+  const L = window.Curso.live, guest = !S.admin;
+  if (!s || !c || (guest && L?.seccion !== id)) { toast(L ? 'La clase en vivo es de otra sección.' : 'El práctico se abre cuando el administrador inicia la clase.'); return go(L ? 'clase-' + L.seccion : 'inicio'); }
   renderTop();
   main.innerHTML = sectionHead(s, 'c') + `<section class="clase">
-    <p class="lead">${c.intro} Solo tú ves esta pestaña; las preguntas y ejercicios son distintos a los de la evaluación.</p>
+    ${guest ? `<p class="lead">Práctico de la clase en vivo. Conversen las preguntas y resuelvan los ejercicios en el laboratorio; no cuentan para tu evaluación.</p>`
+      : `<p class="lead">${c.intro} Las preguntas y ejercicios son distintos a los de la evaluación.</p>
+    ${window.Curso.setLive ? `<div class="live-ctl"><div><b>${L?.seccion === id ? 'La clase en vivo está activa' : 'Clase en vivo'}</b><p>${L?.seccion === id ? 'Tu equipo ve esta pestaña ahora, sin las respuestas sugeridas ni las soluciones.' : L ? `Ahora está activa la sección ${L.seccion}. Al activar esta, el equipo cambia a esta sección.` : 'Actívala y cada persona con sesión iniciada verá este práctico al instante, sin respuestas ni soluciones.'}</p></div>
+      <button class="btn ${L?.seccion === id ? 'ghost' : ''}" id="liveTog">${L?.seccion === id ? 'Terminar la clase' : 'Activar para todo el equipo'}</button></div>` : `<p class="small">Para activar la clase en vivo para todo el equipo, abre el curso desde el sitio publicado con tu cuenta de Google.</p>`}`}
     <h2>Preguntas para conversar</h2>
-    <ol class="cl-q">${c.preguntas.map(p => `<li><p>${p.q}</p><details><summary>Respuesta sugerida</summary><p>${p.g}</p></details></li>`).join('')}</ol>
+    <ol class="cl-q">${c.preguntas.map(p => `<li><p>${p.q}</p>${guest ? '' : `<details><summary>Respuesta sugerida</summary><p>${p.g}</p></details>`}</li>`).join('')}</ol>
     <h2>Ejercicios para resolver juntos</h2>
     <div class="cl-ex">${c.ejercicios.map((e, i) => `<article class="cl-card"><h3>${i + 1}. ${e.t}</h3>${e.task}
-      ${e.app ? `<button class="btn" data-lab="${i}">Abrir en el laboratorio</button>` : `<details><summary>Ver propuesta</summary><pre><code class="${/^Feature|Scenario/m.test(e.sol) ? 'gk' : ''}">${escH(e.sol)}</code></pre></details>`}</article>`).join('')}</div>
+      ${e.app ? `<button class="btn" data-lab="${i}">Abrir en el laboratorio</button>` : guest ? '<p class="small">Resuélvanlo en la pizarra con el grupo.</p>' : `<details><summary>Ver propuesta</summary><pre><code class="${/^Feature|Scenario/m.test(e.sol) ? 'gk' : ''}">${escH(e.sol)}</code></pre></details>`}</article>`).join('')}</div>
     <div id="clLab"></div></section>`;
+  const lt = $('#liveTog');
+  if (lt) lt.onclick = async () => {
+    lt.disabled = true; lt.innerHTML = '<span class="spin" aria-hidden="true"></span>Guardando…';
+    try { await window.Curso.setLive(L?.seccion !== id, id); toast(L?.seccion === id ? 'Terminaste la clase en vivo.' : 'Clase en vivo activada: tu equipo ya ve este práctico.'); }
+    catch (er) { console.warn(er); toast('No se pudo cambiar: pega la regla nueva de Firestore.'); showClase(id); }
+  };
   $$('.cl-ex pre code.gk').forEach(cd => { cd.innerHTML = hlG(cd.textContent); cd.closest('pre').dataset.hl = 1; });
   highlightAll(main);
   $$('[data-lab]').forEach(b => b.onclick = () => {
@@ -4690,7 +4737,7 @@ function showClase(id) {
     $$('[data-lab]').forEach(x => x.textContent = 'Abrir en el laboratorio');
     b.textContent = 'Abierto abajo';
     slot.innerHTML = `<div class="quiz wide"><div class="qcard" id="clCard"></div></div>`;
-    const q = { type: 'code', q: 'Laboratorio de la clase: ' + e.t, task: e.task, app: e.app, start: e.start, sol: e.sol, reqs: [{ t: 'El test pasa y verifica un resultado con expect', f: (r, H) => H.code(r, /\bexpect\(/) }], hint: 'La propuesta completa está en «Ver solución».' };
+    const q = { type: 'code', q: 'Laboratorio de la clase: ' + e.t, task: e.task, app: e.app, start: e.start, sol: e.sol, reqs: [{ t: 'El test pasa y verifica un resultado con expect', f: (r, H) => H.code(r, /\bexpect\(/) }], hint: S.admin ? 'La propuesta completa está en «Ver solución».' : 'Pregúntale al instructor o resuélvanlo en conjunto.' };
     rCode($('#clCard'), q, {}, {}, () => {});
     highlightAll(slot);
     slot.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -4708,7 +4755,7 @@ function showCert() {
     <div class="noprint certbar"><label for="certName">Nombre en el certificado</label><input id="certName" value="${escH(name0)}" placeholder="Tu nombre completo" autocomplete="name"><button class="btn" id="certPdf">Descargar PDF</button></div>
     <p class="noprint small">En la ventana de impresión elige «Guardar como PDF». Para que se vea igual, activa «Gráficos de fondo».</p>
     <article class="cert" id="cert">
-      <div class="cert-top"><svg width="34" height="34" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="certG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ef2c6"/><stop offset=".5" stop-color="#6aa8ff"/><stop offset="1" stop-color="#b48cff"/></linearGradient></defs><path d="M15 6c-5 0-6 2.5-6 6v6c0 3-1.5 5-5 6 3.5 1 5 3 5 6v6c0 3.5 1 6 6 6M33 6c5 0 6 2.5 6 6v6c0 3 1.5 5 5 6-3.5 1-5 3-5 6v6c0 3.5-1 6-6 6" fill="none" stroke="url(#certG)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.5 16.5v15l12-7.5z" fill="#e0a800" stroke="#e0a800" stroke-width="2.5" stroke-linejoin="round"/></svg><span>PlayLab <small>by Seba</small></span></div>
+      <div class="cert-top"><svg width="34" height="34" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="certG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ef2c6"/><stop offset=".5" stop-color="#6aa8ff"/><stop offset="1" stop-color="#b48cff"/></linearGradient></defs><path d="M15 6c-5 0-6 2.5-6 6v6c0 3-1.5 5-5 6 3.5 1 5 3 5 6v6c0 3.5 1 6 6 6M33 6c5 0 6 2.5 6 6v6c0 3 1.5 5 5 6-3.5 1-5 3-5 6v6c0 3.5-1 6-6 6" fill="none" stroke="url(#certG)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.5 16.5v15l12-7.5z" fill="#e0a800" stroke="#e0a800" stroke-width="2.5" stroke-linejoin="round"/></svg><span>PlayLabQA <small>by Seba</small></span></div>
       <p class="cert-k">Certificado de aprobación</p>
       <h1 class="cert-name" id="certOut">${escH(name0) || 'Tu nombre'}</h1>
       <p class="cert-txt">aprobó el curso <b>Automatización de pruebas con Playwright y Cucumber.js</b>, escribiendo y ejecutando tests en las ${SECTIONS.length} secciones del programa.</p>
@@ -4862,7 +4909,7 @@ function showHome() {
   <section class="hero">
     <div class="hero-copy">
       <h1>Automatiza tus casos de prueba con Playwright</h1>
-      <p class="lede">Un curso para QA funcional que nunca ha programado. Seis secciones: estudias un tema, lo demuestras escribiendo tests que se ejecutan aquí mismo y terminas automatizando un flujo completo con Cucumber.</p>
+      <p class="lede">Un curso práctico para QA funcional. Seis secciones: estudias un tema, lo demuestras escribiendo tests que se ejecutan aquí mismo y terminas automatizando un flujo completo con Cucumber.</p>
       <div class="hero-act">${cta}</div>
       ${all ? '<p class="done-msg">Completaste el curso. Ya puedes automatizar un flujo real de punta a punta.</p>' : ''}
     </div>
@@ -4896,7 +4943,7 @@ function sectionHead(s, tab) {
     <nav class="tabs" aria-label="Partes de la sección">
       <a href="#seccion-${s.id}" class="${tab === 'e' ? 'on' : ''}" ${tab === 'e' ? 'aria-current="page"' : ''}>Estudio</a>
       <a ${qOpen ? `href="#evaluacion-${s.id}"` : 'aria-disabled="true" title="Termina las lecciones para abrir la evaluación"'} class="${tab === 'q' ? 'on' : ''} ${qOpen ? '' : 'off'}">Evaluación${S.passed[s.id] ? ` <em>${Math.round(S.best[s.id] * 100)}%</em>` : ''}</a>
-      ${S.admin && typeof CLASE !== 'undefined' && CLASE[s.id] ? `<a href="#clase-${s.id}" class="adm-tab ${tab === 'c' ? 'on' : ''}" ${tab === 'c' ? 'aria-current="page"' : ''}>Para la clase</a>` : ''}
+      ${(S.admin || window.Curso?.live?.seccion === s.id) && typeof CLASE !== 'undefined' && CLASE[s.id] ? `<a href="#clase-${s.id}" class="adm-tab ${tab === 'c' ? 'on' : ''}" ${tab === 'c' ? 'aria-current="page"' : ''}>Para la clase</a>` : ''}
     </nav></div>`;
 }
 let lessonIdx = {};
@@ -5501,6 +5548,12 @@ function apply(id) {
 .btn,.badge{color:var(--on)!important}.btn.ghost{color:var(--ink)!important}
 .btn:not(.ghost){background:var(--grad)}.btn:not(.ghost):hover{background:var(--grad);filter:brightness(1.08)}
 .bar i{background:var(--grad)}
+.btn.adm,.admtog{background:linear-gradient(var(--sea),var(--sea)) padding-box,var(--grad) border-box!important;border:1.5px solid transparent!important;box-shadow:none;color:var(--ink)!important}
+.admtog[aria-pressed=true],.badge,.tp-s{background:var(--grad)!important;color:var(--on)!important;border-color:transparent!important}
+.gbtn{background:linear-gradient(var(--sea2),var(--sea2)) padding-box,var(--grad) border-box;border:1.5px solid transparent}
+.live-ctl,.livebar{border-color:transparent;background:linear-gradient(var(--sea2),var(--sea2)) padding-box,var(--grad) border-box;border-style:solid;border-width:1.5px}
+.livebar{border-width:0 0 2px}
+.tabs a.adm-tab::before{background:var(--grad)}
 
 .opt.right{background:color-mix(in srgb,var(--ok) 12%,transparent)}.opt.wrong{background:color-mix(in srgb,var(--bad) 12%,transparent)}
 .fb.ok{background:color-mix(in srgb,var(--ok) 12%,transparent)}.fb.bad{background:color-mix(in srgb,var(--bad) 12%,transparent)}
@@ -5699,6 +5752,15 @@ async function start() {
     const snap = await F.getDocs(F.collection(db, 'progreso'));
     return snap.docs.map(d => ({ id: d.id, ...d.data(), actualizado: d.data().actualizado?.toDate?.() || null }));
   };
+  // clase en vivo: un documento que todos leen y solo el administrador escribe
+  let liveOff = null;
+  C.setLive = async (on, seccion) => { await F.setDoc(F.doc(db, 'config', 'clase'), { activa: !!on, seccion: +seccion, actualizado: F.serverTimestamp() }); };
+  function watchLive(u) {
+    liveOff?.(); liveOff = null;
+    if (!u) return C.onLive(null);
+    try { liveOff = F.onSnapshot(F.doc(db, 'config', 'clase'), d => { const v = d.exists() ? d.data() : null; C.onLive(v?.activa ? { seccion: v.seccion } : null); }, () => C.onLive(null)); }
+    catch { C.onLive(null); }
+  }
   C.resetUser = async uid => {
     const ref = F.doc(db, 'progreso', uid), cur = await F.getDoc(ref), d = cur.exists() ? cur.data() : {};
     const stamp = Date.now();
@@ -5734,6 +5796,7 @@ async function start() {
     user = u; ready = false; team.hidden = true; adm.hidden = true; C.user = u ? { name: u.displayName || '' } : null;
     C.authKnown = true;
     draw();
+    watchLive(u);
     if (!u) return C.refresh();
     try {
       const snap = await F.getDoc(F.doc(db, 'progreso', u.uid));
