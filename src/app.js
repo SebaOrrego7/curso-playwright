@@ -108,6 +108,7 @@ window.Curso = {
   get S() { return S; },
   replace(next) { S = Object.assign(blank(), next); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} route(); },
   toast: m => toast(m),
+  setAdmin(v) { S.admin = !!v; save(); route(); },
   onSave: null, fetchTeam: null
 };
 function go(h) { if (location.hash === '#' + h) route(); else location.hash = h; }

@@ -97,7 +97,9 @@ async function start() {
     } catch (e) {
       note.textContent = 'No se pudo leer tu progreso de la nube. Por ahora se guarda en este navegador.'; console.warn(e);
     }
-    try { await C.fetchTeam(); team.hidden = false; } catch { team.hidden = true; } // solo el administrador puede leer a todos
+    // solo una cuenta administradora (según las reglas de Firestore) puede leer a todos: esa cuenta entra en modo administrador
+    try { await C.fetchTeam(); team.hidden = false; if (!C.S.admin) { C.setAdmin(true); C.toast('Modo administrador activo con tu cuenta.'); } }
+    catch { team.hidden = true; }
   });
 }
 start();
