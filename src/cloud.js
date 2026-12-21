@@ -30,6 +30,7 @@ async function start() {
     fb = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')]);
   } catch { return; } // sin acceso a Firebase: se queda el guardado local
   const [{ initializeApp }, A, F] = fb;
+  C.requireLogin = true; C.refresh();
   const app = initializeApp(FIREBASE_CONFIG);
   const auth = A.getAuth(app);
   const db = F.getFirestore(app);
@@ -80,17 +81,20 @@ async function start() {
     if (uid === user?.uid) C.replace({ owner: uid, admin: C.S.admin, resetSeen: stamp });
   };
 
+  C.signIn = async () => {
+    try { await A.signInWithPopup(auth, new A.GoogleAuthProvider()); return true; }
+    catch (e) { if (!/popup-closed|cancelled-popup|user-cancelled/.test(e.code || '')) C.toast('No se pudo iniciar sesión: ' + (e.code || e.message)); return false; }
+  };
   function draw() {
     box.hidden = false;
     if (!user) {
       box.innerHTML = `<button type="button" class="gbtn" id="gIn">${G}Iniciar sesión</button>`;
       box.querySelector('#gIn').onclick = async () => {
         const gb = box.querySelector('#gIn'); gb.disabled = true; gb.innerHTML = '<span class="spin" aria-hidden="true"></span>Conectando…';
-        try { await A.signInWithPopup(auth, new A.GoogleAuthProvider()); }
-        catch (e) { if (!/popup-closed|cancelled-popup/.test(e.code || '')) C.toast('No se pudo iniciar sesión: ' + (e.code || e.message)); }
+        await C.signIn();
         if (!user) draw();
       };
-      note.textContent = 'Tu progreso se guarda en este navegador. Inicia sesión con Google para guardarlo en tu cuenta.';
+      note.textContent = 'Inicia sesión con Google para entrar al curso: tu progreso se guarda en tu cuenta.';
     } else {
       const first = (user.displayName || user.email || '').split(' ')[0];
       box.innerHTML = `<span class="who">${user.photoURL ? `<img src="${esc(user.photoURL)}" alt="" referrerpolicy="no-referrer">` : ''}${esc(first)}</span><button type="button" class="linkbtn" id="gOut">Salir</button>`;
@@ -103,8 +107,9 @@ async function start() {
 
   A.onAuthStateChanged(auth, async u => {
     user = u; ready = false; team.hidden = true; adm.hidden = true; C.user = u ? { name: u.displayName || '' } : null;
+    C.authKnown = true;
     draw();
-    if (!u) return;
+    if (!u) return C.refresh();
     try {
       const snap = await F.getDoc(F.doc(db, 'progreso', u.uid));
       const cloud = snap.exists() ? JSON.parse(snap.data().estado || '{}') : null;

@@ -50,6 +50,11 @@
 .tteam .linkbtn{font-size:13px;white-space:nowrap}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .team-act{display:flex;gap:10px;margin:18px 0 10px}
+.gate{display:grid;place-items:center;min-height:56vh}
+.gate-card{max-width:560px;text-align:center;padding:40px 32px;border:1px solid var(--line);border-radius:18px;background:var(--sea2)}
+.gate-card h1{font-weight:400;font-size:clamp(26px,3.4vw,36px);line-height:1.15;margin:0 0 12px;letter-spacing:-.01em}
+.gate-act{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:22px 0 12px}
+.gate .small{color:var(--dim);margin:0}
 .tabs a.adm-tab{color:var(--acct)}
 .tabs a.adm-tab::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--acct);margin-right:8px;vertical-align:middle}
 .clase h2{margin:30px 0 12px;font-size:21px}
@@ -4607,6 +4612,8 @@ const waitLeft = () => 0;
 function route() {
   const h = location.hash.slice(1) || 'inicio';
   let m;
+  // en el sitio publicado, el curso exige iniciar sesión con Google; la portada y la hoja de referencia quedan libres
+  if (/^(seccion|evaluacion|clase)-\d$|^certificado$|^equipo$/.test(h) && window.Curso.requireLogin && !window.Curso.user) return showGate(h);
   if ((m = h.match(/^seccion-(\d)$/))) return showStudy(+m[1]);
   if ((m = h.match(/^evaluacion-(\d)$/))) return showQuiz(+m[1]);
   if ((m = h.match(/^clase-(\d)$/))) return showClase(+m[1]);
@@ -4621,8 +4628,26 @@ window.Curso = {
   replace(next) { S = Object.assign(blank(), next); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} route(); },
   toast: m => toast(m),
   setAdmin(v) { S.admin = !!v; save(); route(); },
-  onSave: null, fetchTeam: null
+  onSave: null, fetchTeam: null, requireLogin: false, authKnown: false, user: null, signIn: null,
+  refresh: () => route()
 };
+function showGate(h) {
+  renderTop();
+  const C = window.Curso;
+  if (!C.authKnown) { main.innerHTML = `<section class="page gate"><p class="lead loading"><span class="spin" aria-hidden="true"></span>Revisando tu sesión…</p></section>`; return; }
+  const m = h.match(/\d/), s = m && sec(+m[0]);
+  main.innerHTML = `<section class="page gate"><div class="gate-card">
+    <h1>Inicia sesión para entrar${s ? ` a «${escH(s.title)}»` : ' al curso'}</h1>
+    <p class="lead">Tu avance se guarda en tu cuenta de Google: puedes cerrar el navegador o cambiar de computador y sigues donde quedaste.</p>
+    <div class="gate-act"><button class="btn" id="gateIn">Iniciar sesión con Google</button><a class="btn ghost" href="#inicio">Volver a la portada</a></div>
+    <p class="small">Solo usamos tu nombre, tu correo y tu avance en el curso.</p></div></section>`;
+  const b = $('#gateIn');
+  b.onclick = async () => {
+    b.disabled = true; b.innerHTML = '<span class="spin" aria-hidden="true"></span>Conectando…';
+    const ok = await C.signIn?.();
+    if (!ok) { toast('Necesitas iniciar sesión para entrar al curso y guardar tu progreso.'); go('inicio'); }
+  };
+}
 function go(h) { if (location.hash === '#' + h) route(); else location.hash = h; }
 
 function renderTop() {
@@ -5626,6 +5651,7 @@ async function start() {
     fb = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')]);
   } catch { return; } // sin acceso a Firebase: se queda el guardado local
   const [{ initializeApp }, A, F] = fb;
+  C.requireLogin = true; C.refresh();
   const app = initializeApp(FIREBASE_CONFIG);
   const auth = A.getAuth(app);
   const db = F.getFirestore(app);
@@ -5676,17 +5702,20 @@ async function start() {
     if (uid === user?.uid) C.replace({ owner: uid, admin: C.S.admin, resetSeen: stamp });
   };
 
+  C.signIn = async () => {
+    try { await A.signInWithPopup(auth, new A.GoogleAuthProvider()); return true; }
+    catch (e) { if (!/popup-closed|cancelled-popup|user-cancelled/.test(e.code || '')) C.toast('No se pudo iniciar sesión: ' + (e.code || e.message)); return false; }
+  };
   function draw() {
     box.hidden = false;
     if (!user) {
       box.innerHTML = `<button type="button" class="gbtn" id="gIn">${G}Iniciar sesión</button>`;
       box.querySelector('#gIn').onclick = async () => {
         const gb = box.querySelector('#gIn'); gb.disabled = true; gb.innerHTML = '<span class="spin" aria-hidden="true"></span>Conectando…';
-        try { await A.signInWithPopup(auth, new A.GoogleAuthProvider()); }
-        catch (e) { if (!/popup-closed|cancelled-popup/.test(e.code || '')) C.toast('No se pudo iniciar sesión: ' + (e.code || e.message)); }
+        await C.signIn();
         if (!user) draw();
       };
-      note.textContent = 'Tu progreso se guarda en este navegador. Inicia sesión con Google para guardarlo en tu cuenta.';
+      note.textContent = 'Inicia sesión con Google para entrar al curso: tu progreso se guarda en tu cuenta.';
     } else {
       const first = (user.displayName || user.email || '').split(' ')[0];
       box.innerHTML = `<span class="who">${user.photoURL ? `<img src="${esc(user.photoURL)}" alt="" referrerpolicy="no-referrer">` : ''}${esc(first)}</span><button type="button" class="linkbtn" id="gOut">Salir</button>`;
@@ -5699,8 +5728,9 @@ async function start() {
 
   A.onAuthStateChanged(auth, async u => {
     user = u; ready = false; team.hidden = true; adm.hidden = true; C.user = u ? { name: u.displayName || '' } : null;
+    C.authKnown = true;
     draw();
-    if (!u) return;
+    if (!u) return C.refresh();
     try {
       const snap = await F.getDoc(F.doc(db, 'progreso', u.uid));
       const cloud = snap.exists() ? JSON.parse(snap.data().estado || '{}') : null;

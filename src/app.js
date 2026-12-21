@@ -98,6 +98,8 @@ const waitLeft = () => 0;
 function route() {
   const h = location.hash.slice(1) || 'inicio';
   let m;
+  // en el sitio publicado, el curso exige iniciar sesión con Google; la portada y la hoja de referencia quedan libres
+  if (/^(seccion|evaluacion|clase)-\d$|^certificado$|^equipo$/.test(h) && window.Curso.requireLogin && !window.Curso.user) return showGate(h);
   if ((m = h.match(/^seccion-(\d)$/))) return showStudy(+m[1]);
   if ((m = h.match(/^evaluacion-(\d)$/))) return showQuiz(+m[1]);
   if ((m = h.match(/^clase-(\d)$/))) return showClase(+m[1]);
@@ -112,8 +114,26 @@ window.Curso = {
   replace(next) { S = Object.assign(blank(), next); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} route(); },
   toast: m => toast(m),
   setAdmin(v) { S.admin = !!v; save(); route(); },
-  onSave: null, fetchTeam: null
+  onSave: null, fetchTeam: null, requireLogin: false, authKnown: false, user: null, signIn: null,
+  refresh: () => route()
 };
+function showGate(h) {
+  renderTop();
+  const C = window.Curso;
+  if (!C.authKnown) { main.innerHTML = `<section class="page gate"><p class="lead loading"><span class="spin" aria-hidden="true"></span>Revisando tu sesión…</p></section>`; return; }
+  const m = h.match(/\d/), s = m && sec(+m[0]);
+  main.innerHTML = `<section class="page gate"><div class="gate-card">
+    <h1>Inicia sesión para entrar${s ? ` a «${escH(s.title)}»` : ' al curso'}</h1>
+    <p class="lead">Tu avance se guarda en tu cuenta de Google: puedes cerrar el navegador o cambiar de computador y sigues donde quedaste.</p>
+    <div class="gate-act"><button class="btn" id="gateIn">Iniciar sesión con Google</button><a class="btn ghost" href="#inicio">Volver a la portada</a></div>
+    <p class="small">Solo usamos tu nombre, tu correo y tu avance en el curso.</p></div></section>`;
+  const b = $('#gateIn');
+  b.onclick = async () => {
+    b.disabled = true; b.innerHTML = '<span class="spin" aria-hidden="true"></span>Conectando…';
+    const ok = await C.signIn?.();
+    if (!ok) { toast('Necesitas iniciar sesión para entrar al curso y guardar tu progreso.'); go('inicio'); }
+  };
+}
 function go(h) { if (location.hash === '#' + h) route(); else location.hash = h; }
 
 function renderTop() {
