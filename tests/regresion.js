@@ -301,7 +301,7 @@ Object.assign(casos, {
     assert.deepEqual([await a.isVisible('#aiFab'), await e.isVisible('#aiFab'), await otro.isVisible('#aiFab')], [true, true, true]);
     await otro.click('#aiFab'); assert.match(await otro.innerText('.ai-empty'), /^Hola\. /);
     await e.evaluate(() => { __ia = () => ({ error: '[403 ] Firebase AI Logic API has not been used' }); }); await e.click('#aiFab'); await pregunta(e, 'x'); await e.waitForSelector('.ai-msg.err');
-    assert.equal(await ultimo(e), 'El asistente aún no está activado en Firebase (AI Logic y App Check).');
+    assert.match(await ultimo(e), /^El asistente aún no está activado en Firebase \(AI Logic y App Check\)\.\nDetalle para el administrador: \[403/);
     await ir(e, '#evaluacion-1'); assert.ok(await e.isHidden('#aiFab') && await e.isHidden('#aiPane')); await ir(e, '#seccion-1');
     docs['config/admins'] = { correos: [] }; await e.evaluate(() => Curso.checkRole()); await e.waitForSelector('#aiFab');   // al dejar de ser admin lo sigue viendo
   },

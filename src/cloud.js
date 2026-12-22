@@ -404,7 +404,7 @@ No entregues soluciones completas de ejercicios de evaluación: guía con pistas
       out.textContent = e.code === 'timeout' ? 'La IA está tardando demasiado. Inténtalo otra vez.'
         : e.code === 'vacia' ? 'La IA no devolvió una respuesta. Prueba a preguntarlo de otra forma.'
         : /app.?check|403|permission|api.*not.*enabled|SERVICE_DISABLED/i.test(m)
-        ? (C.role ? 'El asistente aún no está activado en Firebase (AI Logic y App Check).' : 'El asistente todavía no está disponible. Inténtalo más tarde.')
+        ? (C.role ? 'El asistente aún no está activado en Firebase (AI Logic y App Check).\nDetalle para el administrador: ' + m.slice(0, 300) : 'El asistente todavía no está disponible. Inténtalo más tarde.')
         : /429|quota|exhausted/i.test(m) ? 'La IA está con mucha demanda ahora. Prueba de nuevo en un minuto.'
         : 'No pude responder. Revisa tu conexión e inténtalo otra vez.';
     }
