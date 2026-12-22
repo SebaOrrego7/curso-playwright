@@ -82,7 +82,8 @@ async function start() {
   const clean = s => { const { admin, clave, owner, ...o } = C.cleanState(s); return o; };
   const mine = () => !!user && C.S.owner === user.uid;
   const pending = () => mine() && text(clean(C.S)) !== saved;
-  const summary = s => ({ aprobadas: Object.keys(s.passed).map(Number), mejor: s.best, vistas: s.seen, fallas: s.stats || {}, tiempo: tiempo(s.time) });
+  const summary = s => ({ aprobadas: Object.keys(s.passed).map(Number), mejor: s.best, vistas: s.seen, fallas: s.stats || {}, tiempo: tiempo(s.time), intentos: Object.fromEntries(Object.entries(s.att || {}).filter(([k]) => /^\d+$/.test(k)).map(([k, a]) => [k, (a.n || 0) + 1])) });
+  const whoOf = u => ({ nombre: (u.displayName || '').slice(0, 120), correo: u.email || '', foto: (u.photoURL || '').length <= 500 ? u.photoURL || '' : '' });
   function tiempo(t) {
     // por día y no sumados: el panel calcula los últimos 7 días cuando se abre
     return { total: t?.total || 0, sec: t?.sec || {}, dias: Object.fromEntries(Object.entries(t?.days || {}).sort().slice(-7)) };
@@ -100,21 +101,31 @@ async function start() {
     C.pull();
     if (!force && !pending()) return;
     const ref = F.doc(db, 'progreso', u.uid);
+    let wrote = false;
     const next = await limit(F.runTransaction(db, async tx => {
       const snap = await tx.get(ref);
       // la transacción se puede repetir: si ya cambió la sesión, no se toca nada
       if (user !== u || !mine()) throw Object.assign(new Error('La sesión cambió'), { code: 'session' });
       const d = snap.exists() ? snap.data() : null, cloud = d && readCloud(d), o = clean(cloud ? C.mergeState(C.S, cloud) : C.S);
-      const who = { nombre: (u.displayName || '').slice(0, 120), correo: u.email || '', foto: (u.photoURL || '').length <= 500 ? u.photoURL || '' : '' };
+      const who = whoOf(u);
       const same = d && text(o) === text(cloud) && typeof d.estado === 'string' && Object.keys(who).every(k => d[k] === who[k]);
+      wrote = !same;
       if (!same) tx.set(ref, { ...who, estado: JSON.stringify(o), resumen: summary(o), reinicio: o.resetSeen || null, actualizado: F.serverTimestamp() });
       return o;
     }), 8000);
     if (user !== u || !mine()) return;
     saved = text(next);
+    if (wrote) putSummary(u, next);   // solo cuando cambió el progreso: abrir el curso no escribe nada
     // después de redibujar: si la evaluación se cierra por el reinicio, su propio aviso no tapa a este
     if (C.absorb(next) && !fresh) setTimeout(() => C.toast('Se reinició el progreso de tu cuenta.'));
     fresh = false; readAt = Date.now();
+  }
+  // copia liviana del avance en resumen/{uid}: el panel del equipo lee solo esto. Si falla (reglas viejas), el progreso ya quedó guardado igual
+  let lastSum = '';
+  function putSummary(u, o) {
+    const data = { ...whoOf(u), resumen: summary(o) }, t = text(data);
+    if (t === lastSum) return;
+    F.setDoc(F.doc(db, 'resumen', u.uid), { ...data, actualizado: F.serverTimestamp() }).then(() => { if (user === u) lastSum = t; }, e => console.warn('resumen', e.code || e));
   }
   // de a uno: cada guardado espera al anterior. Falla (rechaza) si no quedó en la nube
   function sync(force) {
@@ -157,10 +168,35 @@ async function start() {
   const low = x => String(x).trim().toLowerCase();
   const mails = d => { const c = d.exists() ? d.data().correos : null; return Array.isArray(c) ? c.filter(x => typeof x === 'string').map(low) : []; };
   const ADMINS = F.doc(db, 'config', 'admins');
-  C.fetchTeam = async () => {
-    const snap = await F.getDocsFromServer(F.collection(db, 'progreso'));
-    return snap.docs.map(d => { const v = d.data(); return { nombre: v.nombre, correo: v.correo, resumen: v.resumen, actualizado: v.actualizado?.toDate?.() || null, id: d.id }; });
+  const row = d => { const v = d.data(); return { nombre: v.nombre, correo: v.correo, resumen: v.resumen, actualizado: v.actualizado?.toDate?.() || null, id: d.id }; };
+  const FLAG = F.doc(db, 'config', 'resumen');
+  // el resumen guardado junto al progreso, más los intentos (que los resúmenes antiguos no traen)
+  const full = v => { const r = v.resumen && typeof v.resumen === 'object' ? v.resumen : {}; let n = {}; try { n = summary(readCloud(v)).intentos; } catch {} return { aprobadas: [], mejor: {}, vistas: {}, fallas: {}, ...r, intentos: n }; };
+  // El panel lee la colección liviana «resumen». La primera vez (o con «Rehacer resúmenes») lee el progreso completo y crea los resúmenes.
+  C.fetchTeam = async (rebuild) => {
+    let rules = true;
+    if (!rebuild) {
+      try {
+        const f = await F.getDocFromServer(FLAG);
+        if (f.exists() && f.data().listo) return { rows: (await F.getDocsFromServer(F.collection(db, 'resumen'))).docs.map(row), modo: 'liviano' };
+      } catch (e) { if (e.code !== 'permission-denied') throw e; rules = false; }
+    }
+    const docs = (await F.getDocsFromServer(F.collection(db, 'progreso'))).docs;
+    if (rules) {
+      try {
+        for (let i = 0; i < docs.length; i += 400) {
+          const b = F.writeBatch(db);
+          docs.slice(i, i + 400).forEach(d => { const v = d.data(); b.set(F.doc(db, 'resumen', d.id), { nombre: String(v.nombre || '').slice(0, 120), correo: String(v.correo || ''), foto: String(v.foto || '').slice(0, 500), resumen: full(v), actualizado: v.actualizado || F.serverTimestamp() }); });
+          await b.commit();
+        }
+        await F.setDoc(FLAG, { listo: true, actualizado: F.serverTimestamp() });
+      } catch (e) { console.warn('resumen', e.code || e); rules = false; }
+    }
+    // el resumen se arma desde el progreso completo, así trae también los intentos
+    return { rows: docs.map(d => ({ ...row(d), resumen: full(d.data()) })), modo: rules ? 'creado' : 'reglas' };
   };
+  // el detalle de una persona: su progreso completo, ya limpio
+  C.fetchStudent = async uid => { const d = await F.getDocFromServer(F.doc(db, 'progreso', uid)); return d.exists() ? readCloud(d.data()) : null; };
   C.fetchAdmins = async () => [...new Set(mails(await F.getDocFromServer(ADMINS)))];
   C.setAdminRole = (mail, on) => F.runTransaction(db, async tx => {
     const list = mails(await tx.get(ADMINS)).filter(x => x !== low(mail));
@@ -168,11 +204,13 @@ async function start() {
   });
   C.resetUser = async uid => {
     const ref = F.doc(db, 'progreso', uid), str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+    let w = {};
     const stamp = await F.runTransaction(db, async tx => {
-      const cur = await tx.get(ref), d = cur.exists() ? cur.data() : {}, r = Math.max(Date.now(), (readCloud(d).resetSeen || 0) + 1);
+      const cur = await tx.get(ref), d = cur.exists() ? cur.data() : {}; w = { nombre: str(d.nombre, 120), correo: str(d.correo, 320), foto: str(d.foto, 500) }; const r = Math.max(Date.now(), (readCloud(d).resetSeen || 0) + 1);
       tx.set(ref, { nombre: str(d.nombre, 120), correo: str(d.correo, 320), foto: str(d.foto, 500), estado: JSON.stringify({ resetSeen: r }), resumen: { aprobadas: [], mejor: {}, vistas: {}, fallas: {} }, reinicio: r, actualizado: F.serverTimestamp() });
       return r;
     });
+    F.setDoc(F.doc(db, 'resumen', uid), { ...w, resumen: { aprobadas: [], mejor: {}, vistas: {}, fallas: {}, tiempo: { total: 0, sec: {}, dias: {} }, intentos: {} }, actualizado: F.serverTimestamp() }).catch(e => console.warn('resumen', e.code || e));
     if (uid === user?.uid && mine()) C.absorb({ resetSeen: stamp });
   };
   /* El rol sale de config/admins leído del servidor. Sin conexión o sin permiso para leerlo, nadie es administrador. */

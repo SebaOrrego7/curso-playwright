@@ -96,6 +96,25 @@ service cloud.firestore {
         && ((request.auth.uid == uid && request.resource.data.correo == request.auth.token.email) || esAdmin());
       allow delete: if esSuper();
     }
+    // Copia liviana del avance para el panel Equipo (sin el código ni las respuestas)
+    function resumenValido() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['nombre', 'correo', 'foto', 'resumen', 'actualizado'])
+        && d.nombre is string && d.nombre.size() <= 120
+        && d.correo is string && d.correo.size() <= 320
+        && d.foto is string && d.foto.size() <= 500
+        && d.resumen is map && d.resumen.aprobadas is list && d.resumen.aprobadas.size() <= 6
+        && d.actualizado is timestamp;
+    }
+    match /resumen/{uid} {
+      allow read: if request.auth != null && (request.auth.uid == uid || esAdmin());
+      allow create, update: if request.auth != null && resumenValido()
+        && ((request.auth.uid == uid && request.resource.data.correo == request.auth.token.email) || esAdmin());
+      allow delete: if esSuper();
+    }
+    match /config/resumen {
+      allow read, write: if esAdmin();
+    }
     match /config/admins {
       allow read: if esAdmin();
       allow write: if esSuper();

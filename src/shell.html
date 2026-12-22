@@ -316,6 +316,31 @@ a.rrow[href]:hover{background:var(--sea2)}
 .ttip.below::after{top:auto;bottom:100%;border-top-color:transparent;border-bottom-color:#11161f}
 :root[data-mode=light] .ttip{background:#1e293b}:root[data-mode=light] .ttip::after{border-top-color:#1e293b}:root[data-mode=light] .ttip.below::after{border-top-color:transparent;border-bottom-color:#1e293b}
 @media (prefers-reduced-motion:reduce){.ttip{transition:none}}
+.tteam .who{font-weight:700;color:var(--ink);text-align:left;padding:0}.tteam .who:hover{color:var(--acct)}
+.warnbox{border-left:3px solid var(--bad);padding:8px 12px;background:color-mix(in srgb,var(--bad) 8%,transparent);border-radius:6px}
+.tstat td{text-align:center}.tstat td:nth-child(2),.tstat th:nth-child(2){background:none}.tstat th:first-child{text-align:left}
+.stu-sum{color:var(--mut);margin:0 0 20px}
+.stu-sec{border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;margin:0 0 14px}
+.stu-sec header{display:flex;justify-content:space-between;align-items:center;gap:12px}.stu-sec h2{font-size:18px;margin:0}
+.stu-badge{font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--sea3);color:var(--mut);white-space:nowrap}
+.stu-badge.ok{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}.stu-badge.try{background:color-mix(in srgb,var(--acct) 14%,transparent);color:var(--acct)}
+.stu-facts{list-style:none;padding:0;margin:10px 0 0;color:var(--mut);font-size:15px}.stu-facts li{margin:3px 0}.stu-facts b{color:var(--ink)}
+.stu-att{margin-top:10px}.stu-att summary{cursor:pointer;color:var(--acct);font-weight:600}
+.stu-att ol{list-style:none;padding:0;margin:10px 0 0}
+.stu-q{display:grid;grid-template-columns:110px 1fr;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.stu-q p{margin:2px 0}.stu-q small{color:var(--dim)}.stu-st{font-size:13px;font-weight:600}
+.stu-q.ok .stu-st{color:var(--ok)}.stu-q.bad .stu-st{color:var(--bad)}.stu-q.pend .stu-st{color:var(--dim)}
+.stu-q details summary{cursor:pointer;color:var(--acct);font-size:14px;margin-top:4px}
+@media (max-width:600px){.stu-q{grid-template-columns:1fr;gap:2px}}
+.reqs .rtip[hidden]{display:none}.reqs .rtip{display:block;margin-top:3px;color:var(--mut);font-size:13.5px}.reqs .rtip code{font-size:12.5px}
+.why{list-style:none;margin:10px 0 0;padding:10px 12px;border-radius:8px;background:color-mix(in srgb,var(--acct) 10%,transparent);border-left:3px solid var(--acct)}
+.why b{display:block;font-size:13px;margin-bottom:2px}.why p{margin:0;font-size:14px}
+.fiesta{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:9998}
+.fiesta i{position:absolute;top:-20px;opacity:0;animation:caer linear forwards}
+@keyframes caer{0%{opacity:1;transform:translate(0,0) rotate(0)}85%{opacity:1}100%{opacity:0;transform:translate(var(--dx),105vh) rotate(var(--r))}}
+.gloss{margin-top:4px}.gloss dl{grid-template-columns:minmax(150px,220px) 1fr;column-gap:18px;row-gap:8px}
+.gloss dt{font-weight:700}.gloss dd{margin:0;color:var(--mut)}.gloss dd a{font-size:13px;margin-left:4px}
+@media (max-width:600px){.gloss dl{grid-template-columns:1fr}.gloss dd{margin-bottom:8px}}
 .lerr{margin:26px 0 0;padding:12px 16px;border-radius:var(--r);background:color-mix(in srgb,var(--bad) 9%,transparent);border-left:3px solid var(--bad)}
 .lerr b{display:block;font-size:13px;color:var(--bad);margin-bottom:2px}.lerr p{margin:0}
 .lmore{margin:14px 0 0;border:1px solid var(--line);border-radius:var(--r);padding:0 16px}

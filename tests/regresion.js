@@ -13,7 +13,7 @@ const puede = (op, ruta, u) => {
   if (!u) return false;
   if (ruta === 'config/admins') return op === 'leer' ? admin(u.email) : u.email === SUPER;
   if (ruta === 'config/clase') return op === 'leer' || admin(u.email);
-  return ruta === 'progreso/' + u.uid || admin(u.email);
+  return ruta === 'progreso/' + u.uid || ruta === 'resumen/' + u.uid || admin(u.email);
 };
 async function servidor(op, ruta, u, datos) {
   if (falla === 'colgar' || (falla === 'colgar-admins' && ruta === 'config/admins')) return new Promise(() => {});
@@ -51,6 +51,7 @@ const MOD = {
     export const getDocFromServer=async p=>snap(p.split('/')[1],(await call('leer',p,window.__u)).d);
     export const getDocsFromServer=async p=>({ docs:(await call('lista',p,window.__u)).docs.map(x=>snap(x.id,x.d)) });
     export const setDoc=(p,d)=>call('escribir',p,window.__u,d);
+    export const writeBatch=()=>{ const w=[]; return { set:(p,d)=>w.push([p,d]), commit:async()=>{ for(const [p,d] of w) await setDoc(p,d); } }; };
     export const runTransaction=async(db,f)=>{ let w=[]; const r=await f({ get:getDocFromServer, set:(p,d)=>w.push([p,d]) }); for(const [p,d] of w) await setDoc(p,d); return r; };
     const subs={}; window.__aviso=(p,d)=>(subs[p]||[]).forEach(f=>f(snap(p,d)));
     export const onSnapshot=(p,ok,bad)=>{ (subs[p]||=[]).push(ok); window.__oir(p); getDocFromServer(p).then(ok,bad); return ()=>{ subs[p]=subs[p].filter(x=>x!==ok); }; };`
@@ -361,6 +362,29 @@ Object.assign(casos, {
     assert.ok(nube('ana@x.cl').time.total >= 705);
     const r = docs['progreso/u-ana'].resumen.tiempo; assert.equal(Object.values(r.dias).reduce((a, b) => a + b), r.total); assert.ok(!('semana' in r));
   },
+  async detalle() { // el panel lee resúmenes livianos y abre el avance completo de una persona
+    const q = 'Escribe un test que inicie sesión';
+    const est = { passed: { 1: true }, best: { 1: 1, 2: 0.4 }, seen: { 1: 4, 2: 1 }, studied: { 1: true }, att: {}, drafts: {}, time: { total: 3000, sec: { 1: 2400, 2: 600 }, days: {} } };
+    docs['progreso/u-ana'] = { nombre: 'Ana', correo: 'ana@x.cl', foto: '', estado: JSON.stringify(est), resumen: { aprobadas: [1], mejor: { 1: 1, 2: 0.4 }, vistas: { 1: 4, 2: 1 }, fallas: {}, tiempo: { total: 3000, sec: { 1: 2400, 2: 600 }, dias: {} } }, reinicio: null, actualizado: { __t: Date.now() } };
+    const p = await entrar(SUPER);
+    const qs = await p.evaluate(() => { const z = SECTIONS[1].quiz; return [0, 1, z.findIndex(q => q.type === 'code')]; });
+    est.att[2] = { seed: 1, qs, ans: { 0: { done: true, ok: true, tries: 1 }, 1: { done: true, ok: false, tries: 2, fails: 2 }, 2: { done: true, ok: false, tries: 3, fails: 3 } }, cur: 2, done: false, n: 1, u: 1 };
+    const cq = await p.evaluate(i => SECTIONS[1].quiz[i].q, qs[2]);
+    est.drafts['2-' + cq + '@ts'] = "import { test, expect } from '@playwright/test';\n\ntest('agregar', async ({ page }) => {\n  await page.goto('/inventario');\n});";
+    docs['progreso/u-ana'].estado = JSON.stringify(est);
+    await ir(p, '#equipo'); await p.waitForSelector('.tteam');
+    await espera(() => docs['config/resumen']?.listo && docs['resumen/u-ana'], 'resúmenes creados');
+    assert.ok(!(await p.$('.warnbox')), 'con reglas nuevas no hay aviso');
+    await p.click('#teamRe'); await p.waitForSelector('.tteam');
+    await p.click('.who >> text=Ana'); await p.waitForSelector('.stu-sec');
+    const t = await p.locator('.team').innerText();
+    assert.ok(/1 de 6 secciones aprobadas/.test(t) && /Aprobada/.test(t) && /En curso/.test(t) && /5 de 5\s*lecciones vistas/.test(t), t.slice(0, 400));
+    assert.ok(/2 intentos de evaluación/.test(t) && /Ver su código/.test(await p.locator('.stu-att').last().innerHTML()), 'intentos y código');
+    if (process.env.FOTOS) { await p.click('.stu-att summary'); await p.screenshot({ path: '/tmp/stu.png', fullPage: true }); }
+    await p.click('#stuBack'); await p.waitForSelector('.tstat');
+    assert.ok(/1 de \d+/.test(await p.locator('.tstat tbody tr').first().innerText()));
+    if (process.env.FOTOS) await p.screenshot({ path: '/tmp/team.png', fullPage: true });
+  },
   async semana() { // R3-02: los últimos 7 días se suman al abrir el panel; valores falsos o antiguos no lo rompen
     const dia = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10), fila = (n, tiempo, hace = 0) => { docs['progreso/' + n] = { nombre: n, correo: n + '@x.cl', foto: '', estado: '{}', resumen: { aprobadas: [], mejor: {}, vistas: {}, fallas: {}, tiempo }, reinicio: null, actualizado: { __t: Date.now() - hace * 864e5 } }; };
     fila('reciente', { total: 3600, sec: {}, dias: { [dia(0)]: 600, [dia(6)]: 300, [dia(7)]: 900 } }); fila('dejo', { total: 600, sec: {}, dias: { [dia(21)]: 600 } }, 21);
@@ -368,7 +392,7 @@ Object.assign(casos, {
     fila('enorme', { total: 9e15, sec: { 1: 9e15 }, dias: { [dia(0)]: 9e15, [dia(-300)]: 5000, x: 5 } }); fila('semanota', { total: 60, sec: {}, semana: 9e15 });
     fila('roto', { total: '<img src=x>', sec: 'x', dias: { [dia(0)]: '<img src=x>' } }); fila('lista', { total: -5, dias: [1, 2] }); fila('nada', null);
     const p = await entrar(SUPER, '#equipo'); await p.waitForSelector('.tteam');
-    const v = Object.fromEntries(await p.evaluate(() => [...document.querySelectorAll('.tteam tbody tr')].map(r => [r.querySelector('b').textContent, [...r.querySelectorAll('.when')].slice(0, 2).map(c => c.textContent)])));
+    const v = Object.fromEntries(await p.evaluate(() => [...document.querySelectorAll('.tteam tbody tr')].map(r => [r.querySelector('.who').textContent, [...r.querySelectorAll('.when')].slice(0, 2).map(c => c.textContent)])));
     assert.deepEqual([v.reciente, v.dejo, v.antigua, v.antiguadejo, v.enorme, v.semanota], [['1 h 0 min', '15 min'], ['10 min', '–'], ['20 min', '20 min'], ['20 min', '–'], ['2000 h 0 min', '24 h 0 min'], ['1 min', '168 h 0 min']]);
     for (const k of ['roto', 'lista', 'nada']) assert.deepEqual(v[k], ['–', '–'], k);
   },

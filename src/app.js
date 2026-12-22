@@ -461,6 +461,7 @@ function showClase(id) {
 function showCert() {
   renderTop();
   const all = SECTIONS.every(s => S.passed[s.id]);
+  if (all) { const k = 'pw-curso-qa.cert-fiesta.' + (S.owner || 'local'); try { if (!localStorage.getItem(k)) { localStorage.setItem(k, '1'); setTimeout(() => celebrate(true), 300); } } catch {} }
   if (!all && !S.admin) { main.innerHTML = `<section class="page"><p class="crumb"><a href="#inicio">‹ Inicio</a></p><h1>Certificado</h1><p class="lead">El certificado se desbloquea al aprobar las ${SECTIONS.length} secciones. Llevas ${SECTIONS.filter(s => S.passed[s.id]).length}.</p></section>`; return; }
   const name0 = S.certName || window.Curso.user?.name || '';
   const date = new Date().toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -482,6 +483,34 @@ function showCert() {
 }
 
 /* ---------- hoja de referencia ---------- */
+/* términos del curso en palabras simples, con la sección y lección donde se explican */
+const GLOSARIO = [
+  ['Aserción', 'Verificación del resultado esperado. Si no se cumple, el test falla. Se escribe con <code>expect</code>.', 3, 'Aserciones web-first'],
+  ['async / await', '<code>await</code> hace que el test espere a que termine cada paso antes de seguir. Solo funciona dentro de una función <code>async</code>.', 1, 'async y await'],
+  ['Agente de prueba', 'Asistente de IA de Playwright que planifica (planner), escribe (generator) o repara (healer) tests.', 5, 'Agentes de prueba de Playwright'],
+  ['baseURL', 'Dirección base del ambiente en la configuración. Permite escribir <code>page.goto(\'/login\')</code>.', 4, 'playwright.config.ts'],
+  ['BDD / Gherkin', 'Forma de escribir los casos en lenguaje natural con Given, When y Then, en archivos .feature.', 6, 'BDD y Gherkin'],
+  ['Codegen', 'Herramienta que graba lo que haces en el navegador y escribe el código.', 1, 'Codegen: grabar para aprender'],
+  ['data-testid', 'Atributo que agrega desarrollo para que el test encuentre un elemento sin depender del diseño.', 2, 'El orden de preferencia'],
+  ['Espera automática', 'Playwright espera solo a que el elemento esté listo antes de actuar. Por eso casi nunca hacen falta pausas.', 3, 'Playwright espera por ti'],
+  ['Feature / Scenario', 'Archivo .feature con una funcionalidad y sus escenarios, que son los casos de prueba.', 6, 'BDD y Gherkin'],
+  ['Fixture', 'Algo que Playwright prepara y entrega a cada test, como <code>page</code>.', 6, 'Otras formas de organizarlo'],
+  ['Headless', 'El navegador corre sin ventana visible. Es la forma por defecto y la más rápida.', 1, 'Instalar y ejecutar'],
+  ['Hook', 'Código que corre antes o después de cada test o escenario: <code>beforeEach</code>, <code>Before</code>, <code>After</code>.', 4, 'Agrupar con describe y hooks'],
+  ['Localizador', 'La forma de encontrar un elemento en la página, por ejemplo <code>getByRole</code>.', 2, 'Describe el elemento como lo ve un usuario'],
+  ['MCP', 'Protocolo que permite a un asistente de IA controlar un navegador real con Playwright.', 5, 'Playwright MCP: la IA usa el navegador'],
+  ['Modo estricto', 'Si un localizador encuentra más de un elemento al actuar, Playwright falla en vez de adivinar.', 2, 'Modo estricto'],
+  ['Page Object', 'Clase que reúne los localizadores y acciones de una pantalla, para no repetirlos en cada test.', 4, 'Page Object Model'],
+  ['Prompt', 'Las instrucciones que le das a una IA. Mientras más contexto y reglas, mejor el resultado.', 5, 'Un buen prompt para generar tests'],
+  ['Rol accesible', 'El tipo de elemento según la accesibilidad: button, link, textbox, checkbox, heading…', 2, 'Describe el elemento como lo ve un usuario'],
+  ['Step definition', 'Código que ejecuta una línea del feature. Se conecta con ella por el texto.', 6, 'Step definitions'],
+  ['storageState', 'Archivo con la sesión guardada, para no iniciar sesión en cada test.', 4, 'Tests independientes y datos'],
+  ['Tag', 'Etiqueta como <code>@smoke</code> para elegir qué tests o escenarios correr.', 6, 'Cómo se organiza nuestro proyecto'],
+  ['Test intermitente (flaky)', 'Test que a veces pasa y a veces falla sin cambios en la app. Suele deberse a esperas mal hechas o datos compartidos.', 4, 'Tests independientes y datos'],
+  ['Traza (trace)', 'Grabación de una ejecución con capturas, red y consola de cada paso. Se abre en el Trace Viewer.', 4, 'Depurar un test que falla'],
+  ['Web-first', 'Aserción que reintenta hasta que se cumple o se acaba el tiempo, como <code>toBeVisible()</code>.', 3, 'Aserciones web-first'],
+  ['World', 'Objeto nuevo en cada escenario de Cucumber donde viven el navegador, la página y las pages.', 6, 'World y hooks']
+];
 function showRef() {
   renderTop();
   const ts = Lang.isTS(), self = ts ? 'this: CustomWorld' : '';
@@ -553,7 +582,9 @@ function showRef() {
       ['Undefined step', 'La frase del feature no coincide con ningún step'],
       ['this es undefined', 'Usaste => en un step: cámbialo por function'],
       ['waitForTimeout(3000)', 'Evítalo: usa aserciones web-first que esperan solas']])}
-    </div><p class="cert-by">© 2026 Creado por Sebastián Orrego y Claude :)</p></section>`;
+    </div>
+    <section class="ref-box gloss"><h2>Glosario</h2><dl>${Lang.prose(GLOSARIO.map(([t, d, sid, l]) => `<dt>${t}</dt><dd>${d} <a class="noprint" href="#seccion-${sid}">S${sid} · ${l}</a></dd>`).join(''))}</dl></section>
+    <p class="cert-by">© 2026 Creado por Sebastián Orrego y Claude :)</p></section>`;
   addCopy(main);
   $('#refPdf').onclick = () => { const t = document.title; document.title = 'Hoja de referencia Playwright y Cucumber'; print(); document.title = t; };
 }
@@ -561,13 +592,14 @@ function showRef() {
 /* ---------- panel del equipo (solo la cuenta administradora puede leerlo) ---------- */
 /* Cada fila la escribe el propio alumno: puede traer cualquier cosa. Aquí queda con tipos conocidos o vacía. */
 function teamRow(d) {
-  const r = { id: String(d.id), nombre: '', correo: '', aprobadas: [], mejor: {}, fallas: {}, tiempo: { total: 0, semana: 0, sec: {} }, actualizado: null };
+  const r = { id: String(d.id), nombre: '', correo: '', aprobadas: [], mejor: {}, intentos: {}, fallas: {}, tiempo: { total: 0, semana: 0, sec: {} }, actualizado: null };
   try {
     const txt = v => typeof v === 'string' ? v.trim().slice(0, 200) : '', x = isObj(d.resumen) ? d.resumen : {};
     r.nombre = txt(d.nombre); r.correo = txt(d.correo).toLowerCase();
     if (d.actualizado instanceof Date && !isNaN(d.actualizado)) r.actualizado = d.actualizado;
     r.aprobadas = SECTIONS.map(s => s.id).filter(id => Array.isArray(x.aprobadas) && x.aprobadas.includes(id));
     for (const s of SECTIONS) { const b = isObj(x.mejor) ? x.mejor[s.id] : undefined; if (typeof b === 'number' && b >= 0) r.mejor[s.id] = Math.min(b, 1); }
+    for (const s of SECTIONS) { const n = isObj(x.intentos) ? x.intentos[s.id] : undefined; if (Number.isInteger(n) && n > 0) r.intentos[s.id] = Math.min(n, 999); }
     for (const [k, v] of pairs(x.fallas)) if (isObj(v) && qLabel(k)) { const n = Math.floor(num(v.n, 9999)); r.fallas[k] = { n, f: Math.min(Math.floor(num(v.f)), n) }; }
     if (isObj(x.tiempo)) {
       const t = x.tiempo, day = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10), from = day(6), to = day(0);
@@ -579,14 +611,14 @@ function teamRow(d) {
   } catch (e) { console.warn(e); }
   return r;
 }
-async function showTeam(rows) {
+async function showTeam(rows, modo) {
   const C = window.Curso, frame = html => `<p class="crumb"><a href="#inicio">‹ Inicio</a></p><h1>Avance del equipo</h1>${html}`;
   renderTop();
   let admins = [];
-  if (!rows) {
+  if (!rows || rows === true) {
     main.innerHTML = `<section class="team">${frame('<p class="lead loading"><span class="spin" aria-hidden="true"></span>Cargando el avance del equipo…</p>')}</section>`;
     const at = main.firstElementChild;
-    try { rows = (await C.fetchTeam()).map(teamRow); }
+    try { const t = await C.fetchTeam(rows === true); rows = t.rows.map(teamRow); modo = t.modo; }
     catch (e) {
       if (!at.isConnected) return;
       const deny = !C.fetchTeam || e.code === 'permission-denied';
@@ -615,12 +647,18 @@ async function showTeam(rows) {
   const roleBtn = (r, i) => !sup || !r.correo || fake(r) || isSup(r) ? '' : `<button class="linkbtn" data-role="${i}">${admins.includes(r.correo) ? 'Quitar admin' : 'Hacer admin'}</button>`;
   at.innerHTML = frame(`
     <p class="lead">${rows.length} ${rows.length === 1 ? 'persona ha' : 'personas han'} iniciado sesión. ✓ es sección aprobada; el porcentaje es su mejor intento sin aprobar.</p>
-    <div class="team-act"><button class="btn" id="teamCsv">Descargar Excel</button></div>
+    ${modo === 'reglas' ? '<p class="small warnbox">El panel cargó el progreso completo de todos, que es más lento. Para que cargue rápido, pega en Firestore las reglas nuevas del README (bloque «resumen»).</p>' : ''}
+    <div class="team-act"><button class="btn" id="teamCsv">Descargar Excel</button><button class="btn ghost" id="teamRe" title="Vuelve a leer el progreso completo de todos y actualiza la tabla. Úsalo si una fila parece desactualizada.">Rehacer resúmenes</button></div>
+    <p class="small">Haz clic en el nombre de una persona para ver su avance detallado: lecciones, intentos, respuestas y su código.</p>
     <div class="tscroll"><table class="cmp tteam"><thead><tr><th>Persona</th>${SECTIONS.map(s => `<th title="${escH(s.title)}">S${s.id}</th>`).join('')}${sup ? '<th title="Tiempo con el curso abierto y en uso">Tiempo total</th><th>Últimos 7 días</th>' : ''}<th>Última actividad</th><th><span class="sr">Acciones</span></th></tr></thead>
-    <tbody>${rows.map((r, i) => `<tr><th><b>${escH(r.nombre || 'Sin nombre')}</b>${role(r)}<small>${escH(r.correo || '')}</small></th>${SECTIONS.map(s => cell(r, s)).join('')}${sup ? `<td class="when" title="${SECTIONS.map(s => `S${s.id}: ${fmtT(r.tiempo.sec[s.id])}`).join(' · ')}">${fmtT(r.tiempo.total)}</td><td class="when">${fmtT(r.tiempo.semana)}</td>` : ''}<td class="when">${fmtD(r.actualizado)}</td><td class="acts"><button class="linkbtn" data-reset="${i}">Reiniciar</button>${roleBtn(r, i)}</td></tr>`).join('') || `<tr><td colspan="${SECTIONS.length + (sup ? 5 : 3)}">Todavía nadie ha iniciado sesión.</td></tr>`}</tbody></table></div>
+    <tbody>${rows.map((r, i) => `<tr><th><button class="linkbtn who" data-who="${i}">${escH(r.nombre || 'Sin nombre')}</button>${role(r)}<small>${escH(r.correo || '')}</small></th>${SECTIONS.map(s => cell(r, s)).join('')}${sup ? `<td class="when" title="${SECTIONS.map(s => `S${s.id}: ${fmtT(r.tiempo.sec[s.id])}`).join(' · ')}">${fmtT(r.tiempo.total)}</td><td class="when">${fmtT(r.tiempo.semana)}</td>` : ''}<td class="when">${fmtD(r.actualizado)}</td><td class="acts"><button class="linkbtn" data-reset="${i}">Reiniciar</button>${roleBtn(r, i)}</td></tr>`).join('') || `<tr><td colspan="${SECTIONS.length + (sup ? 5 : 3)}">Todavía nadie ha iniciado sesión.</td></tr>`}</tbody></table></div>
     ${sup ? `<h2 class="team-h2">Administradores</h2>${admins.length ? `<ul class="adm-list">${admins.map((m, i) => `<li><span>${escH(m)}${rows.some(r => r.correo === m) ? '' : ' <small>no aparece en la tabla</small>'}</span><button class="linkbtn" data-unrole="${i}">Quitar admin</button></li>`).join('')}</ul>` : '<p class="small">Además de ti, nadie tiene el rol de administrador.</p>'}` : ''}
-    <h2 class="team-h2">Preguntas que más falla el equipo</h2>
+    <h2 class="team-h2">Cómo avanza el equipo por sección</h2>
+    ${secStats(rows, sup)}
+    <h2 class="team-h2">Preguntas y ejercicios que más falla el equipo</h2>
     ${hardest(rows)}`);
+  $('#teamRe').onclick = () => showTeam(true);
+  $$('[data-who]').forEach(b => b.onclick = () => showStudent(rows[+b.dataset.who], () => showTeam(rows, modo)));
   $('#teamCsv').onclick = () => teamCsv(rows, sup);
   if (sup) at.querySelector('.team-act').insertAdjacentHTML('beforeend', '<p class="small">Como super admin puedes dar o quitar el rol de administrador. El rol se da al correo que ves en la fila. Un admin ve todas las secciones, las soluciones, este panel y la clase en vivo, pero no puede cambiar roles.</p>');
   const setRole = async (b, mail, on) => {
@@ -638,6 +676,101 @@ async function showTeam(rows) {
     try { await C.resetUser(r.id); toast(`Se reinició el progreso de ${who}.`); Object.assign(r, { aprobadas: [], mejor: {}, fallas: {}, tiempo: { total: 0, semana: 0, sec: {} }, actualizado: new Date() }); if (at.isConnected) showTeam(rows); }
     catch (e) { b.textContent = 'No se pudo: actualiza las reglas de Firestore'; console.warn(e); }
   });
+}
+/* por sección: cuántos aprobaron, en cuántos intentos y cuánto tiempo de estudio les tomó (promedio de quienes aprobaron) */
+function secStats(rows, sup) {
+  if (!rows.length) return '<p class="lead">Todavía no hay datos.</p>';
+  const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  const line = s => {
+    const ok = rows.filter(r => r.aprobadas.includes(s.id)), started = rows.filter(r => r.aprobadas.includes(s.id) || r.mejor[s.id] !== undefined || r.tiempo.sec[s.id]);
+    const tries = avg(ok.map(r => r.intentos[s.id]).filter(Boolean)), time = avg(ok.map(r => r.tiempo.sec[s.id]).filter(Boolean));
+    const stuck = started.length - ok.length;
+    return `<tr><th>S${s.id}. ${escH(s.title)}</th><td>${ok.length} de ${rows.length}</td><td>${stuck || '–'}</td><td>${tries ? (Math.round(tries * 10) / 10).toString().replace('.', ',') : '–'}</td>${sup ? `<td>${time ? fmtT(time) : '–'}</td>` : ''}</tr>`;
+  };
+  return `<div class="tscroll"><table class="cmp tstat"><thead><tr><th>Sección</th><th>Aprobaron</th><th title="Empezaron la sección y aún no la aprueban">En curso</th><th title="Promedio de intentos de evaluación de quienes aprobaron">Intentos para aprobar</th>${sup ? '<th title="Tiempo de estudio promedio en la sección de quienes aprobaron">Tiempo promedio</th>' : ''}</tr></thead><tbody>${SECTIONS.map(line).join('')}</tbody></table></div>`;
+}
+/* avance detallado de una persona: se lee su progreso completo solo al abrirlo */
+async function showStudent(r, back) {
+  const C = window.Curso;
+  main.innerHTML = `<section class="team stu"><p class="crumb"><button class="linkbtn" id="stuBack">‹ Volver al equipo</button></p><h1>${escH(r.nombre || 'Sin nombre')}</h1><p class="lead">${escH(r.correo)}</p><p class="lead loading"><span class="spin" aria-hidden="true"></span>Cargando su avance…</p></section>`;
+  const at = main.firstElementChild; $('#stuBack').onclick = back; scrollTo(0, 0);
+  let o;
+  try { o = await C.fetchStudent(r.id); } catch (e) { console.warn(e); }
+  if (!at.isConnected) return;
+  if (!o) { at.querySelector('.loading').textContent = 'No se pudo cargar el avance de esta persona. Revisa tu conexión e inténtalo otra vez.'; return; }
+  const sup = C.role === 'super', pct = x => Math.round(x * 100) + '%';
+  const fmtD = d => d ? d.toLocaleString('es-CL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : 'sin registro';
+  const codeOf = (sid, q) => {   // sus borradores de esa pregunta, en TypeScript y JavaScript
+    const base = sid + '-' + q.q, out = [];
+    for (const [k, v] of Object.entries(o.drafts || {})) {
+      const m = k.startsWith(base) && k.slice(base.length).match(/^(@ts)?(?:::(.+))?$/); if (!m) continue;
+      out.push({ lang: m[1] ? 'TypeScript' : 'JavaScript', file: m[2] || '', code: v });
+    }
+    return out;
+  };
+  const qRow = (sid, q, a) => {
+    const st = !a ? ['pend', 'Sin responder'] : a.ok ? ['ok', 'Correcta'] : a.done ? ['bad', 'Incorrecta'] : ['pend', 'Sin enviar'];
+    const tipo = q.type === 'code' ? (q.final ? 'Desafío final' : 'Test de código') : 'Teoría';
+    const tries = a?.tries ? ` · ${a.tries} ${a.tries === 1 ? 'intento' : 'intentos'}${a.fails ? `, ${a.fails} ${a.fails === 1 ? 'fallido' : 'fallidos'}` : ''}` : '';
+    const code = q.type === 'code' ? codeOf(sid, q) : [];
+    return `<li class="stu-q ${st[0]}"><span class="stu-st">${st[1]}</span><div><small>${tipo}${tries}</small><p>${escH(q.q.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim())}</p>
+      ${code.length ? `<details><summary>Ver su código</summary>${code.map(c => `<p class="small">${c.lang}${c.file ? ' · ' + escH(c.file) : ''}</p><pre><code>${escH(c.code)}</code></pre>`).join('')}</details>` : ''}</div></li>`;
+  };
+  const card = s => {
+    const id = s.id, ok = !!o.passed[id], best = o.best[id], seen = o.seen[id], att = o.att?.[id], t = o.time?.sec?.[id];
+    const state = ok ? ['ok', 'Aprobada'] : seen !== undefined || best !== undefined || t ? ['try', 'En curso'] : ['', 'Sin empezar'];
+    const answered = att ? Object.values(att.ans).filter(a => a.done).length : 0, good = att ? Object.values(att.ans).filter(a => a.ok).length : 0;
+    return `<article class="stu-sec"><header><h2>S${id}. ${escH(s.title)}</h2><span class="stu-badge ${state[0]}">${state[1]}</span></header>
+      <ul class="stu-facts"><li><b>${seen !== undefined ? seen + 1 : 0} de ${s.lessons.length}</b> lecciones vistas${o.studied[id] ? ' · estudio completo' : ''}</li>
+      <li>${att ? `<b>${(att.n || 0) + 1}</b> ${att.n ? 'intentos' : 'intento'} de evaluación` : best !== undefined ? 'Evaluación' : 'Sin intentos de evaluación'}${best !== undefined ? ` · mejor nota <b>${pct(best)}</b>` : ''}</li>
+      ${att ? `<li>Intento actual: <b>${answered} de ${att.qs.length}</b> respondidas, <b>${good}</b> correctas${att.done ? ' (terminado)' : ''}</li>` : ''}
+      ${sup ? `<li>Tiempo de estudio: <b>${fmtT(t)}</b></li>` : ''}</ul>
+      ${att ? `<details class="stu-att"><summary>Ver preguntas del intento actual</summary><ol>${att.qs.map((qi, k) => qRow(id, sec(id).quiz[qi], att.ans[k])).join('')}</ol></details>` : ''}</article>`;
+  };
+  at.querySelector('.loading').outerHTML = `<p class="stu-sum">${Object.keys(o.passed).length} de ${SECTIONS.length} secciones aprobadas · última actividad: ${fmtD(r.actualizado)}${sup ? ` · tiempo total: ${fmtT(o.time?.total)}` : ''}</p>${SECTIONS.map(card).join('')}`;
+  addCopy(at);
+}
+/* ---------- pistas: el error más común en palabras simples, y cómo cumplir cada requisito ---------- */
+function explainError(m) {
+  if (!m) return '';
+  const L = [
+    [/strict mode violation|coincide con \d+ elementos|encontró \d+ elementos/i, 'Tu localizador encuentra <b>más de un elemento</b>. Hazlo más específico: agrega <code>exact: true</code>, filtra el contenedor con <code>.filter({ hasText: … })</code> o busca dentro de una fila o tarjeta.'],
+    [/Falta await/i, 'A una línea le falta <code>await</code> adelante. Toda acción (<code>click</code>, <code>fill</code>…) y todo <code>expect</code> sobre la página lo necesitan.'],
+    [/Error de sintaxis/i, 'El código no se puede leer. Revisa la línea que indica el error: suele faltar un paréntesis, una llave, una coma o unas comillas.'],
+    [/ReferenceError|is not defined|no está definid/i, 'Usas un nombre que no existe. Revisa que esté bien escrito (mayúsculas incluidas) y que lo hayas importado o declarado.'],
+    [/URL esperada|toHaveURL/i, 'La página no está donde esperabas. Revisa que el paso anterior (por ejemplo, el clic en «Ingresar») haya funcionado, y que la ruta de <code>toHaveURL</code> sea la correcta.'],
+    [/Timeout|Timed out|esperando/i, 'Playwright esperó y <b>no encontró</b> lo que buscabas. Revisa el texto exacto del localizador (mayúsculas, tildes) con la mira del navegador, y que estés en la página correcta.'],
+    [/Expected|Received|esperad[oa]|recibid[oa]/i, 'La página muestra algo distinto a lo que verifica tu <code>expect</code>. Compara el valor esperado con el recibido: a veces es un espacio, una tilde o un número distinto.'],
+    [/No se encontró ningún test/i, 'Tu código necesita un <code>test(\'nombre\', async ({ page }) => { … })</code> que envuelva los pasos.'],
+    [/undefined|ambigu/i, 'Una línea del feature no tiene un step que coincida, o coincide con dos. El texto del feature y el del step deben ser iguales, con <code>{string}</code> o <code>{int}</code> donde va el dato.']
+  ];
+  const hit = L.find(([re]) => re.test(m));
+  return hit ? hit[1] : '';
+}
+function reqTip(t) {
+  const x = t.replace(/<[^>]+>/g, '');
+  const L = [
+    [/toHaveURL/, 'Agrega al final <code>await expect(page).toHaveURL(/ruta/)</code> con la ruta que pide la tarea.'],
+    [/toHaveCount/, 'Usa <code>await expect(localizador).toHaveCount(n)</code> sobre el localizador que encuentra todos los elementos.'],
+    [/toHaveValue/, 'Verifica lo escrito en el campo con <code>await expect(campo).toHaveValue(\'…\')</code>.'],
+    [/toBeChecked/, 'Verifica la casilla con <code>await expect(casilla).toBeChecked()</code>.'],
+    [/toBeDisabled|toBeEnabled/, 'Usa <code>toBeDisabled()</code> o <code>toBeEnabled()</code> sobre el botón.'],
+    [/toContainText|toHaveText/, 'Verifica el texto con <code>toHaveText(\'…\')</code> (texto completo) o <code>toContainText(\'…\')</code> (una parte).'],
+    [/toBeVisible|[Vv]erifica.*(mensaje|título|se ve)/, 'Agrega <code>await expect(page.getByText(\'…\')).toBeVisible()</code> o una aserción sobre el elemento que debe aparecer.'],
+    [/\.not\b|no se ve|ya no/, 'Para verificar que algo desaparece usa <code>.not</code>: <code>await expect(elemento).not.toBeVisible()</code>.'],
+    [/filter|hasText|solo de ese/, 'Ubica primero el contenedor correcto con <code>.filter({ hasText: \'…\' })</code> y busca el botón dentro de él.'],
+    [/getByRole/, 'Usa <code>page.getByRole(\'button\', { name: \'…\' })</code> (o el rol que corresponda) en vez de otro localizador.'],
+    [/getByLabel/, 'Para campos con etiqueta usa <code>page.getByLabel(\'…\')</code>.'],
+    [/getByTestId|data-testid/, 'Usa <code>page.getByTestId(\'…\')</code> con el valor del atributo <code>data-testid</code>.'],
+    [/beforeEach/, 'Mueve los pasos repetidos a <code>test.beforeEach(async ({ page }) => { … })</code>.'],
+    [/describe/, 'Agrupa los tests dentro de <code>test.describe(\'…\', () => { … })</code>.'],
+    [/Page Object|clase|class/, 'Crea la clase con un <code>constructor(page)</code> que guarde los localizadores, y úsala en el test con <code>new</code>.'],
+    [/Scenario|Feature|Given|When|Then|step/i, 'Revisa que cada línea del feature tenga un step con el mismo texto, y que el step llame a la page.'],
+    [/await/, 'Revisa que cada acción y cada <code>expect</code> tengan <code>await</code>.'],
+    [/[Aa]bre|goto/, 'Empieza con <code>await page.goto(\'/ruta\')</code> en la página que pide la tarea.']
+  ];
+  const hit = L.find(([re]) => re.test(x));
+  return hit ? hit[1] : 'Relee este requisito: tu test pasa, pero todavía no hace exactamente esto.';
 }
 function qLabel(key) {
   const [, sid, idx] = (key.match(/^(\d+):(\d+)$/) || []).map(Number), q = sec(sid)?.quiz[idx];
@@ -1040,7 +1173,7 @@ function rCode(card, q, ans, a, changed) {
       <div class="out">
         <div class="out-h"><b>Resultado</b><span id="ostat"></span></div>
         <ol class="steps-log" id="olog"><li class="muted">Ejecuta el test para ver cada paso aquí.</li></ol>
-        <div class="reqs"><b>Requisitos</b><ul id="reqs">${q.reqs.map(r => `<li>${r.t}</li>`).join('')}</ul></div>
+        <div class="reqs"><b>Requisitos</b><ul id="reqs">${q.reqs.map(r => `<li><span>${r.t}</span><small class="rtip" hidden>${reqTip(r.t)}</small></li>`).join('')}</ul></div>
       </div>
     </div>
   </div>
@@ -1239,7 +1372,7 @@ function rCode(card, q, ans, a, changed) {
     $('.reqs .rmsg', card)?.remove(); if (ans.done) $('.fb', card)?.remove();
     btn.disabled = true; btn.classList.add('busy'); btn.innerHTML = '<span class="spin" aria-hidden="true"></span>Ejecutando…';
     olog.innerHTML = ''; ostat.textContent = ''; ostat.className = '';
-    $$('#reqs li', card).forEach(li => li.className = '');
+    $$('#reqs li', card).forEach(li => { li.className = ''; $('.rtip', li).hidden = true; });
     // si se detiene, lo que siga llegando del motor se ignora; un paso nuevo corta el código que siga corriendo
     const live = Object.fromEntries(Object.entries(ui).map(([k, f]) => [k, x => { if (!signal.aborted) return f(x); if (k === 'step') throw new Error('Ejecución detenida'); }]));
     const code = ta.value, opts = { delay: 170, signal, label: Lang.label };
@@ -1255,11 +1388,14 @@ function rCode(card, q, ans, a, changed) {
     { const last = !signal.aborted && res.tests?.at(-1)?.run?.app; setExplore(true, last || undefined); }   // la página que quedó se puede seguir usando
     if (signal.aborted) { ostat.textContent = 'Detenido'; olog.insertAdjacentHTML('beforeend', '<li class="muted">Detuviste la ejecución. No cuenta como intento.</li>'); olog.scrollTop = olog.scrollHeight; return; }
     if (res.error) { const li = document.createElement('li'); li.className = 'st-fail'; li.innerHTML = `<span class="si">✕</span><pre class="err">${escH(res.error)}</pre>`; olog.appendChild(li); }
+    { const why = explainError([res.error, ...res.tests.filter(t => !t.ok).map(t => t.error)].filter(Boolean).join('\n'));   // el error en palabras simples
+      if (why) olog.insertAdjacentHTML('beforeend', `<li class="why"><b>Qué revisar</b><p>${why}</p></li>`); }
     const passed = Engine.H.allOk(res);
     let allReq = passed;
     $$('#reqs li', card).forEach((li, i) => {
       let ok = false; try { ok = passed && !!q.reqs[i].f(res, Engine.H, q); } catch { ok = false; }
       li.className = ok ? 'ok' : 'bad'; if (!ok) allReq = false;
+      $('.rtip', li).hidden = ok || !passed;   // cómo cumplirlo: solo cuando el test ya pasa y falta este requisito
     });
     const nT = res.tests.length, nOk = res.tests.filter(t => t.ok).length;
     const unit = multi ? ['escenario', 'escenarios'] : ['test', 'tests'];
@@ -1279,6 +1415,20 @@ function rCode(card, q, ans, a, changed) {
   $('#run', card).onclick = run;
 }
 
+/* ---------- celebración breve al aprobar (sin movimiento si la persona lo pidió así en su sistema) ---------- */
+function celebrate(big) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  document.querySelector('.fiesta')?.remove();
+  const box = document.createElement('div'); box.className = 'fiesta'; box.setAttribute('aria-hidden', 'true');
+  const cols = ['#7cf0d0', '#8fa8ff', '#d58cff', '#ffd166', '#3b82f6'], n = big ? 120 : 60;
+  for (let i = 0; i < n; i++) {
+    const b = document.createElement('i'), x = Math.random() * 100, dx = (Math.random() - .5) * 40, d = 1.6 + Math.random() * 1.4;
+    b.style.cssText = `left:${x}vw;background:${cols[i % cols.length]};--dx:${dx}vw;--r:${Math.round(Math.random() * 720 - 360)}deg;animation-duration:${d}s;animation-delay:${Math.random() * (big ? .9 : .4)}s;width:${6 + Math.random() * 6}px;height:${8 + Math.random() * 8}px;border-radius:${Math.random() < .3 ? '50%' : '2px'}`;
+    box.append(b);
+  }
+  document.body.append(box); setTimeout(() => box.remove(), big ? 4200 : 3400);
+}
+
 /* ---------- resultado ---------- */
 let waitTimer = null;
 function finish(id) {
@@ -1287,6 +1437,7 @@ function finish(id) {
   S.best[id] = Math.max(S.best[id] ?? 0, r.pct);
   if (r.pass) S.passed[id] = true;
   save(true); showResult(id, true); focusOn($('.rtext h2'));
+  if (r.pass) celebrate(SECTIONS.every(x => S.passed[x.id]));
 }
 function showResult(id, fresh) {
   closeLab();
