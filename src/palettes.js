@@ -3,7 +3,7 @@
 const PALETTES = [
   { id: 'aurora-negro', name: 'Aurora negro',
     d: { sea: '#000000', sea2: '#0e1015', sea3: '#1a1e27', line: '#272d3a', code: '#07080b', acc: '#7cf0d0', on: '#04261d', ok: '#7cf0d0', bad: '#ff7aa8', mut: '#b9c3d6', dim: '#7d879b', glow: '124,240,208', grad: 'linear-gradient(120deg,#7cf0d0,#8fa8ff 55%,#d58cff)' },
-    l: { sea2: '#f1f4f9', sea3: '#e0e6ef', line: '#cdd5e2', acct: '#0b7a62', ok: '#0b7a62', bad: '#c92a64', ink: '#0a0c10', mut: '#465065', dim: '#6b7489' } },
+    l: { sea2: '#f1f4f9', sea3: '#e0e6ef', line: '#cdd5e2', acct: '#1d4ed8', ok: '#0b7a62', bad: '#c92a64', ink: '#0a0c10', mut: '#465065', dim: '#6b7489' } },
   { id: 'ciruela', name: 'Ciruela y limón',
     d: { sea: '#1f1430', sea2: '#2b1d42', sea3: '#3b2a58', line: '#4c386b', code: '#160e23', acc: '#ffd23f', on: '#2a1d00', ok: '#5ee0b4', bad: '#ff6b6b', mut: '#cdc1e2', dim: '#9b8cba', glow: '255,210,63' },
     l: { sea2: '#f2edf9', sea3: '#e3daf0', line: '#d2c5e6', acct: '#7a5200', ok: '#0e8f61', bad: '#d63a3a', ink: '#1f1430', mut: '#54456f', dim: '#7c6d98' } },
@@ -28,10 +28,10 @@ const style = document.createElement('style');
 document.head.appendChild(style);
 function apply(id) {
   const p = PALETTES.find(x => x.id === id) || PALETTES[0], d = p.d, l = p.l;
-  const island = `--sea2:${d.sea2};--sea3:${d.sea3};--line:${d.line};--acct:${d.acc};--ok:${d.ok};--bad:${d.bad};--ink:#fff;--mut:${d.mut};--dim:${d.dim};--codei:#f5f0ff;`;
+  const island = `--sea2:${d.sea2};--sea3:${d.sea3};--line:${d.line};--acct:${d.acc};--acc:${d.acc};--ok:${d.ok};--bad:${d.bad};--ink:#fff;--mut:${d.mut};--dim:${d.dim};--codei:#f5f0ff;`;
   style.textContent = `
 :root{--sea:${d.sea};--sea2:${d.sea2};--sea3:${d.sea3};--line:${d.line};--code:${d.code};--acc:${d.acc};--acct:${d.acc};--ok:${d.ok};--bad:${d.bad};--mut:${d.mut};--dim:${d.dim};--ink:#fff;--top:${d.sea}eb;--glow:${d.glow};--grad:${d.grad || d.acc};--on:${d.on}}
-:root[data-mode=light]{--sea:#ffffff;--sea2:${l.sea2};--sea3:${l.sea3};--line:${l.line};--acct:${l.acct};--ok:${l.ok};--bad:${l.bad};--ink:${l.ink};--mut:${l.mut};--dim:${l.dim};--top:#ffffffeb;--codei:${l.ink};--grad:linear-gradient(135deg,#1d4ed8,#2563eb 55%,#3b82f6);--on:#ffffff;--glow:37,99,235}
+:root[data-mode=light]{--sea:#ffffff;--sea2:${l.sea2};--sea3:${l.sea3};--line:${l.line};--acct:${l.acct};--acc:${l.acct};--ok:${l.ok};--bad:${l.bad};--ink:${l.ink};--mut:${l.mut};--dim:${l.dim};--top:#ffffffeb;--codei:${l.ink};--grad:linear-gradient(135deg,#1d4ed8,#2563eb 55%,#3b82f6);--on:#ffffff;--glow:37,99,235}
 :root[data-mode=light] .runner,:root[data-mode=light] .out,:root[data-mode=light] .editor,:root[data-mode=light] .bug,:root[data-mode=light] pre,:root[data-mode=light] .order.code li{${island}}
 .btn,.badge{color:var(--on)!important}.btn.ghost{color:var(--ink)!important}
 .btn:not(.ghost){background:var(--grad)}.btn:not(.ghost):hover{background:var(--grad);filter:brightness(1.08)}

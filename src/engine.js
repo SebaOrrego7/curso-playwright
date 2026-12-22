@@ -4,6 +4,7 @@
 const Engine = (() => {
   const BASE = 'https://demo.qa-lab.cl';
   const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const copia = o => { try { return structuredClone(o); } catch { return o; } };
   const norm = s => String(s ?? '').replace(/\s+/g, ' ').trim();
   const uniq = a => [...new Set(a)];
   class PWError extends Error { constructor(m, name = 'Error') { super(m); this.name = name; } }
@@ -492,6 +493,14 @@ const Engine = (() => {
     // termina el test: lo que quede corriendo falla en su próximo paso
     cancelar(err) { if (!this.fin) { this.fin = err; this.alCancelar?.(err); } return this.fin; }
     later(ms, fn) { this.timers.push({ at: this.clock + ms, fn }); }
+    // al terminar el test, lo que la app dejó pendiente (por ejemplo, ir al inventario después del clic) se muestra igual en el navegador.
+    // Solo es visual: el resultado ya se guardó antes, así que no cambia lo que se evalúa.
+    async asentar(signal) {
+      if (this.fin || signal?.aborted || !this.app.root.isConnected) return;
+      const pend = this.timers.filter(t => t.at - this.clock <= 3000); if (!pend.length) return;
+      await sleep(250); if (signal?.aborted) return;
+      this.tick(Math.max(...pend.map(t => t.at)) - this.clock, true);
+    }
     async waitUntil(check, entry, timeout = this.espera, isAssert) {
       const start = this.clock; let last = '';
       this.esperando++;
@@ -899,7 +908,8 @@ const Engine = (() => {
         lost.forEach(x => { x.status = 'lost'; ui?.update(x); });
         if (lost.length && !signal?.aborted) tr.error = `Falta await en:\n` + lost.map(x => '  • ' + x.desc).join('\n') + '\nEsa acción nunca se esperó, por eso falló lo que venía después:\n' + e.message;
       }
-      tr.url = cur.app.url; tr.state = cur.app.state; tr.html = root.innerHTML;
+      tr.url = cur.app.url; tr.state = copia(cur.app.state); tr.html = root.innerHTML;
+      await cur.asentar(signal);
       result.tests.push(tr);
       ui?.testEnd(tr);
       if (signal?.aborted) { result.detenido = true; if (result.tests.length < tests.length) result.error = DETENIDO; break; }
@@ -1131,7 +1141,8 @@ const Engine = (() => {
       await sleep(30);
       const lost = cur.entries.filter(e => !e.awaited);
       if (lost.length) { lost.forEach(e => { e.status = 'lost'; ui?.update(e); }); if (tr.ok) { tr.ok = false; tr.error = 'Falta await en:\n' + lost.map(e => '  • ' + e.desc).join('\n'); } }
-      tr.url = cur.app.url; tr.state = cur.app.state; tr.html = root.innerHTML;
+      tr.url = cur.app.url; tr.state = copia(cur.app.state); tr.html = root.innerHTML;
+      await cur.asentar(signal);
       result.tests.push(tr); ui?.testEnd(tr);
       if (signal?.aborted) { result.detenido = true; if (result.tests.length < feat.runs.length) result.error = DETENIDO; break; }
     }

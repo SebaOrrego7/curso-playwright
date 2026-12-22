@@ -326,7 +326,10 @@ function setupChat(app) {
   const SYS = `Eres el asistente de PlayLabQA, un curso en español para QA funcionales que aprenden a automatizar con Playwright y Cucumber.js (estructura con World, features, steps y pages). En TypeScript, Cucumber.js carga los .ts con tsx (requireModule: ['tsx/cjs']), no con ts-node.
 Responde en español de Chile neutro, claro y breve (máximo unas 150 palabras salvo que pidan más), con ejemplos de código cortos cuando ayuden (en TypeScript, salvo que el contexto diga JavaScript).
 Solo respondes dudas de QA, testing, automatización, Playwright, Cucumber, TypeScript, JavaScript, Git, CI y desarrollo de software en general. Si preguntan otra cosa, di con amabilidad que solo ayudas con QA y desarrollo, y sugiere una pregunta relacionada.
-No entregues soluciones completas de ejercicios de evaluación: guía con pistas y explica el concepto. No inventes APIs: si no estás seguro, dilo.`;
+No entregues soluciones completas de ejercicios de evaluación: guía con pistas y explica el concepto. No inventes APIs: si no estás seguro, dilo.
+No saludes ni te presentes: la pantalla del chat ya saluda. Si el mensaje dice que es la primera pregunta de la conversación, puedes empezar con un saludo de una palabra; en las demás, responde directo.
+En los ejemplos usa los localizadores que enseña el curso, en este orden: getByRole, getByLabel, getByPlaceholder, getByText, getByTestId. Usa page.locator() con CSS o XPath solo si te lo piden o si no hay otra opción, y dilo.
+Adapta los ejemplos a la sección donde está el alumno: usa Cucumber (steps, World) solo si está en la sección 6 o si pregunta por Cucumber; en las demás secciones usa Playwright Test (test y expect).`;
   const used = () => { try { const d = JSON.parse(localStorage.getItem(KEYD) || '{}'); return d.day === new Date().toDateString() ? d.n : 0; } catch { return 0; } };
   const bump = () => { try { localStorage.setItem(KEYD, JSON.stringify({ day: new Date().toDateString(), n: used() + 1 })); } catch {} };
   const add = (cls, html) => { const d = document.createElement('div'); d.className = 'ai-msg ' + cls; d.innerHTML = html; log.append(d); log.scrollTop = log.scrollHeight; return d; };
@@ -384,7 +387,7 @@ No entregues soluciones completas de ejercicios de evaluación: guía con pistas
         if (!on()) return;
         text = '';   // lo que alcanzó a decir el modelo anterior no se mezcla
         try {
-          const msg = `${where()}\n\n${q}`;
+          const msg = `${where()}${st.history.length ? '' : ' Es la primera pregunta de la conversación.'}\n\n${q}`;
           if (noStream) {   // en algunas redes la respuesta por partes nunca llega: se pide completa
             const r = await limit(model[k].startChat({ history: st.history }).sendMessage(msg), AI_WAIT * 1.5, 'respuesta completa del modelo ' + model[k].model);
             if (!on()) return;

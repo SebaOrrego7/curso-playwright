@@ -315,8 +315,8 @@ a.rrow[href]:hover{background:var(--sea2)}
 .lmore{margin:14px 0 0;border:1px solid var(--line);border-radius:var(--r);padding:0 16px}
 .lmore summary{cursor:pointer;padding:12px 0;font-weight:600;color:var(--acct);list-style:none;display:flex;align-items:center;gap:8px}
 .lmore summary::-webkit-details-marker{display:none}
-.lmore summary::before{content:'+';display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;border:1.5px solid currentColor;font-size:14px;line-height:1}
-.lmore[open] summary::before{content:'−'}
+.lmore summary::before{content:'';flex:none;box-sizing:border-box;width:20px;height:20px;border-radius:50%;border:1.5px solid currentColor;background:linear-gradient(currentColor,currentColor) center/9px 1.5px no-repeat,linear-gradient(currentColor,currentColor) center/1.5px 9px no-repeat;transition:transform .2s}
+.lmore[open] summary::before{background:linear-gradient(currentColor,currentColor) center/9px 1.5px no-repeat}
 .lmore table.cmds{border-collapse:collapse;width:100%;margin:8px 0 12px;font-size:14px}.lmore table.cmds td{padding:7px 10px 7px 0;border-top:1px solid var(--line);vertical-align:top}.lmore table.cmds td:first-child{width:52%}
 .lmore[open]{padding-bottom:6px}.lmore>div>:first-child{margin-top:0}
 .cpw{position:relative}
@@ -686,7 +686,7 @@ dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8p
 </div></header>
 <div id="liveBar" class="livebar" role="status" hidden></div>
 <main id="main"></main>
-<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.22-fc243</span></p></footer>
+<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.22-2dfb0</span></p></footer>
 <dialog id="adm" aria-labelledby="admT">
   <div id="admIn">
     <h2 id="admT">Acceso administrador</h2>
@@ -862,6 +862,7 @@ ${s.map(({variableName:o,uniqueLocalName:i})=>`  reactHotLoader.register(${o}, "
 const Engine = (() => {
   const BASE = 'https://demo.qa-lab.cl';
   const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const copia = o => { try { return structuredClone(o); } catch { return o; } };
   const norm = s => String(s ?? '').replace(/\s+/g, ' ').trim();
   const uniq = a => [...new Set(a)];
   class PWError extends Error { constructor(m, name = 'Error') { super(m); this.name = name; } }
@@ -1350,6 +1351,14 @@ const Engine = (() => {
     // termina el test: lo que quede corriendo falla en su próximo paso
     cancelar(err) { if (!this.fin) { this.fin = err; this.alCancelar?.(err); } return this.fin; }
     later(ms, fn) { this.timers.push({ at: this.clock + ms, fn }); }
+    // al terminar el test, lo que la app dejó pendiente (por ejemplo, ir al inventario después del clic) se muestra igual en el navegador.
+    // Solo es visual: el resultado ya se guardó antes, así que no cambia lo que se evalúa.
+    async asentar(signal) {
+      if (this.fin || signal?.aborted || !this.app.root.isConnected) return;
+      const pend = this.timers.filter(t => t.at - this.clock <= 3000); if (!pend.length) return;
+      await sleep(250); if (signal?.aborted) return;
+      this.tick(Math.max(...pend.map(t => t.at)) - this.clock, true);
+    }
     async waitUntil(check, entry, timeout = this.espera, isAssert) {
       const start = this.clock; let last = '';
       this.esperando++;
@@ -1757,7 +1766,8 @@ const Engine = (() => {
         lost.forEach(x => { x.status = 'lost'; ui?.update(x); });
         if (lost.length && !signal?.aborted) tr.error = `Falta await en:\n` + lost.map(x => '  • ' + x.desc).join('\n') + '\nEsa acción nunca se esperó, por eso falló lo que venía después:\n' + e.message;
       }
-      tr.url = cur.app.url; tr.state = cur.app.state; tr.html = root.innerHTML;
+      tr.url = cur.app.url; tr.state = copia(cur.app.state); tr.html = root.innerHTML;
+      await cur.asentar(signal);
       result.tests.push(tr);
       ui?.testEnd(tr);
       if (signal?.aborted) { result.detenido = true; if (result.tests.length < tests.length) result.error = DETENIDO; break; }
@@ -1989,7 +1999,8 @@ const Engine = (() => {
       await sleep(30);
       const lost = cur.entries.filter(e => !e.awaited);
       if (lost.length) { lost.forEach(e => { e.status = 'lost'; ui?.update(e); }); if (tr.ok) { tr.ok = false; tr.error = 'Falta await en:\n' + lost.map(e => '  • ' + e.desc).join('\n'); } }
-      tr.url = cur.app.url; tr.state = cur.app.state; tr.html = root.innerHTML;
+      tr.url = cur.app.url; tr.state = copia(cur.app.state); tr.html = root.innerHTML;
+      await cur.asentar(signal);
       result.tests.push(tr); ui?.testEnd(tr);
       if (signal?.aborted) { result.detenido = true; if (result.tests.length < feat.runs.length) result.error = DETENIDO; break; }
     }
@@ -7292,7 +7303,7 @@ window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude
 const PALETTES = [
   { id: 'aurora-negro', name: 'Aurora negro',
     d: { sea: '#000000', sea2: '#0e1015', sea3: '#1a1e27', line: '#272d3a', code: '#07080b', acc: '#7cf0d0', on: '#04261d', ok: '#7cf0d0', bad: '#ff7aa8', mut: '#b9c3d6', dim: '#7d879b', glow: '124,240,208', grad: 'linear-gradient(120deg,#7cf0d0,#8fa8ff 55%,#d58cff)' },
-    l: { sea2: '#f1f4f9', sea3: '#e0e6ef', line: '#cdd5e2', acct: '#0b7a62', ok: '#0b7a62', bad: '#c92a64', ink: '#0a0c10', mut: '#465065', dim: '#6b7489' } },
+    l: { sea2: '#f1f4f9', sea3: '#e0e6ef', line: '#cdd5e2', acct: '#1d4ed8', ok: '#0b7a62', bad: '#c92a64', ink: '#0a0c10', mut: '#465065', dim: '#6b7489' } },
   { id: 'ciruela', name: 'Ciruela y limón',
     d: { sea: '#1f1430', sea2: '#2b1d42', sea3: '#3b2a58', line: '#4c386b', code: '#160e23', acc: '#ffd23f', on: '#2a1d00', ok: '#5ee0b4', bad: '#ff6b6b', mut: '#cdc1e2', dim: '#9b8cba', glow: '255,210,63' },
     l: { sea2: '#f2edf9', sea3: '#e3daf0', line: '#d2c5e6', acct: '#7a5200', ok: '#0e8f61', bad: '#d63a3a', ink: '#1f1430', mut: '#54456f', dim: '#7c6d98' } },
@@ -7317,10 +7328,10 @@ const style = document.createElement('style');
 document.head.appendChild(style);
 function apply(id) {
   const p = PALETTES.find(x => x.id === id) || PALETTES[0], d = p.d, l = p.l;
-  const island = `--sea2:${d.sea2};--sea3:${d.sea3};--line:${d.line};--acct:${d.acc};--ok:${d.ok};--bad:${d.bad};--ink:#fff;--mut:${d.mut};--dim:${d.dim};--codei:#f5f0ff;`;
+  const island = `--sea2:${d.sea2};--sea3:${d.sea3};--line:${d.line};--acct:${d.acc};--acc:${d.acc};--ok:${d.ok};--bad:${d.bad};--ink:#fff;--mut:${d.mut};--dim:${d.dim};--codei:#f5f0ff;`;
   style.textContent = `
 :root{--sea:${d.sea};--sea2:${d.sea2};--sea3:${d.sea3};--line:${d.line};--code:${d.code};--acc:${d.acc};--acct:${d.acc};--ok:${d.ok};--bad:${d.bad};--mut:${d.mut};--dim:${d.dim};--ink:#fff;--top:${d.sea}eb;--glow:${d.glow};--grad:${d.grad || d.acc};--on:${d.on}}
-:root[data-mode=light]{--sea:#ffffff;--sea2:${l.sea2};--sea3:${l.sea3};--line:${l.line};--acct:${l.acct};--ok:${l.ok};--bad:${l.bad};--ink:${l.ink};--mut:${l.mut};--dim:${l.dim};--top:#ffffffeb;--codei:${l.ink};--grad:linear-gradient(135deg,#1d4ed8,#2563eb 55%,#3b82f6);--on:#ffffff;--glow:37,99,235}
+:root[data-mode=light]{--sea:#ffffff;--sea2:${l.sea2};--sea3:${l.sea3};--line:${l.line};--acct:${l.acct};--acc:${l.acct};--ok:${l.ok};--bad:${l.bad};--ink:${l.ink};--mut:${l.mut};--dim:${l.dim};--top:#ffffffeb;--codei:${l.ink};--grad:linear-gradient(135deg,#1d4ed8,#2563eb 55%,#3b82f6);--on:#ffffff;--glow:37,99,235}
 :root[data-mode=light] .runner,:root[data-mode=light] .out,:root[data-mode=light] .editor,:root[data-mode=light] .bug,:root[data-mode=light] pre,:root[data-mode=light] .order.code li{${island}}
 .btn,.badge{color:var(--on)!important}.btn.ghost{color:var(--ink)!important}
 .btn:not(.ghost){background:var(--grad)}.btn:not(.ghost):hover{background:var(--grad);filter:brightness(1.08)}
@@ -7781,7 +7792,10 @@ function setupChat(app) {
   const SYS = `Eres el asistente de PlayLabQA, un curso en español para QA funcionales que aprenden a automatizar con Playwright y Cucumber.js (estructura con World, features, steps y pages). En TypeScript, Cucumber.js carga los .ts con tsx (requireModule: ['tsx/cjs']), no con ts-node.
 Responde en español de Chile neutro, claro y breve (máximo unas 150 palabras salvo que pidan más), con ejemplos de código cortos cuando ayuden (en TypeScript, salvo que el contexto diga JavaScript).
 Solo respondes dudas de QA, testing, automatización, Playwright, Cucumber, TypeScript, JavaScript, Git, CI y desarrollo de software en general. Si preguntan otra cosa, di con amabilidad que solo ayudas con QA y desarrollo, y sugiere una pregunta relacionada.
-No entregues soluciones completas de ejercicios de evaluación: guía con pistas y explica el concepto. No inventes APIs: si no estás seguro, dilo.`;
+No entregues soluciones completas de ejercicios de evaluación: guía con pistas y explica el concepto. No inventes APIs: si no estás seguro, dilo.
+No saludes ni te presentes: la pantalla del chat ya saluda. Si el mensaje dice que es la primera pregunta de la conversación, puedes empezar con un saludo de una palabra; en las demás, responde directo.
+En los ejemplos usa los localizadores que enseña el curso, en este orden: getByRole, getByLabel, getByPlaceholder, getByText, getByTestId. Usa page.locator() con CSS o XPath solo si te lo piden o si no hay otra opción, y dilo.
+Adapta los ejemplos a la sección donde está el alumno: usa Cucumber (steps, World) solo si está en la sección 6 o si pregunta por Cucumber; en las demás secciones usa Playwright Test (test y expect).`;
   const used = () => { try { const d = JSON.parse(localStorage.getItem(KEYD) || '{}'); return d.day === new Date().toDateString() ? d.n : 0; } catch { return 0; } };
   const bump = () => { try { localStorage.setItem(KEYD, JSON.stringify({ day: new Date().toDateString(), n: used() + 1 })); } catch {} };
   const add = (cls, html) => { const d = document.createElement('div'); d.className = 'ai-msg ' + cls; d.innerHTML = html; log.append(d); log.scrollTop = log.scrollHeight; return d; };
@@ -7839,7 +7853,7 @@ No entregues soluciones completas de ejercicios de evaluación: guía con pistas
         if (!on()) return;
         text = '';   // lo que alcanzó a decir el modelo anterior no se mezcla
         try {
-          const msg = `${where()}\n\n${q}`;
+          const msg = `${where()}${st.history.length ? '' : ' Es la primera pregunta de la conversación.'}\n\n${q}`;
           if (noStream) {   // en algunas redes la respuesta por partes nunca llega: se pide completa
             const r = await limit(model[k].startChat({ history: st.history }).sendMessage(msg), AI_WAIT * 1.5, 'respuesta completa del modelo ' + model[k].model);
             if (!on()) return;
