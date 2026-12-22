@@ -669,7 +669,7 @@ dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8p
 </div></header>
 <div id="liveBar" class="livebar" role="status" hidden></div>
 <main id="main"></main>
-<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.22-9a1b8</span></p></footer>
+<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.22-51627</span></p></footer>
 <dialog id="adm" aria-labelledby="admT">
   <div id="admIn">
     <h2 id="admT">Acceso administrador</h2>
@@ -7033,7 +7033,7 @@ const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
 const HOSTED = /^curso-playwright\.(web\.app|firebaseapp\.com)$/.test(location.hostname);
 if (HOSTED) FIREBASE_CONFIG.authDomain = location.hostname;
 // Asistente IA (Gemini gratis con Firebase AI Logic). La clave del sitio de reCAPTCHA es pública: protege la IA con App Check.
-const RECAPTCHA_SITE_KEY = '';
+const RECAPTCHA_SITE_KEY = '';   // clave del sitio de Fraud Defense (reCAPTCHA Enterprise, tipo Web, por puntuación): es pública
 const AI_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
 const AI_WAIT = 30000; // espera máxima sin recibir nada de la IA
 const AI_DAILY = 40; // mensajes por persona al día, para cuidar la cuota gratuita
@@ -7085,7 +7085,7 @@ async function start() {
   C.requireLogin = true;
   const app = initializeApp(FIREBASE_CONFIG);
   if (RECAPTCHA_SITE_KEY) {
-    try { const AC = await import(SDK + 'firebase-app-check.js'); AC.initializeAppCheck(app, { provider: new AC.ReCaptchaV3Provider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true }); }
+    try { const AC = await import(SDK + 'firebase-app-check.js'); AC.initializeAppCheck(app, { provider: new AC.ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true }); }
     catch (e) { console.warn('App Check', e); }
   }
   setupChat(app);

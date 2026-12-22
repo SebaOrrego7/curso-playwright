@@ -15,7 +15,7 @@ const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
 const HOSTED = /^curso-playwright\.(web\.app|firebaseapp\.com)$/.test(location.hostname);
 if (HOSTED) FIREBASE_CONFIG.authDomain = location.hostname;
 // Asistente IA (Gemini gratis con Firebase AI Logic). La clave del sitio de reCAPTCHA es pública: protege la IA con App Check.
-const RECAPTCHA_SITE_KEY = '';
+const RECAPTCHA_SITE_KEY = '';   // clave del sitio de Fraud Defense (reCAPTCHA Enterprise, tipo Web, por puntuación): es pública
 const AI_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
 const AI_WAIT = 30000; // espera máxima sin recibir nada de la IA
 const AI_DAILY = 40; // mensajes por persona al día, para cuidar la cuota gratuita
@@ -67,7 +67,7 @@ async function start() {
   C.requireLogin = true;
   const app = initializeApp(FIREBASE_CONFIG);
   if (RECAPTCHA_SITE_KEY) {
-    try { const AC = await import(SDK + 'firebase-app-check.js'); AC.initializeAppCheck(app, { provider: new AC.ReCaptchaV3Provider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true }); }
+    try { const AC = await import(SDK + 'firebase-app-check.js'); AC.initializeAppCheck(app, { provider: new AC.ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true }); }
     catch (e) { console.warn('App Check', e); }
   }
   setupChat(app);
