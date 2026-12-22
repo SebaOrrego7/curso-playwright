@@ -310,6 +310,12 @@ a.rrow[href]:hover{background:var(--sea2)}
 .practica label:has(input:checked){opacity:.6}
 .app-blank .b-try{margin-top:12px;pointer-events:auto;cursor:pointer}
 .vp.exploring:not(.picking) *{cursor:auto}.vp.exploring:not(.picking) :is(a,button,label,select,input[type=checkbox],input[type=radio]){cursor:pointer}
+.ttip{position:fixed;z-index:9999;max-width:260px;padding:6px 10px;border-radius:8px;background:#11161f;color:#f4f7fb;font-size:12.5px;line-height:1.35;font-weight:500;box-shadow:0 6px 20px rgba(0,0,0,.28);pointer-events:none;opacity:0;transform:translateY(3px);transition:opacity .12s,transform .12s}
+.ttip.on{opacity:1;transform:none}.ttip.below{transform:translateY(-3px)}.ttip.below.on{transform:none}
+.ttip::after{content:'';position:absolute;left:var(--ax,50%);top:100%;margin-left:-5px;border:5px solid transparent;border-top-color:#11161f}
+.ttip.below::after{top:auto;bottom:100%;border-top-color:transparent;border-bottom-color:#11161f}
+:root[data-mode=light] .ttip{background:#1e293b}:root[data-mode=light] .ttip::after{border-top-color:#1e293b}:root[data-mode=light] .ttip.below::after{border-top-color:transparent;border-bottom-color:#1e293b}
+@media (prefers-reduced-motion:reduce){.ttip{transition:none}}
 .lerr{margin:26px 0 0;padding:12px 16px;border-radius:var(--r);background:color-mix(in srgb,var(--bad) 9%,transparent);border-left:3px solid var(--bad)}
 .lerr b{display:block;font-size:13px;color:var(--bad);margin-bottom:2px}.lerr p{margin:0}
 .lmore{margin:14px 0 0;border:1px solid var(--line);border-radius:var(--r);padding:0 16px}
@@ -690,7 +696,7 @@ dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8p
 </div></header>
 <div id="liveBar" class="livebar" role="status" hidden></div>
 <main id="main"></main>
-<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.22-4ac32</span></p></footer>
+<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.22-f2572</span></p></footer>
 <dialog id="adm" aria-labelledby="admT">
   <div id="admIn">
     <h2 id="admT">Acceso administrador</h2>
@@ -6169,6 +6175,31 @@ function shuffle(n, seed) {
   for (let i = n - 1; i > 0; i--) { x = (x * 9301 + 49297) % 233280; const j = Math.floor(x / 233280 * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
+/* ---------- ayudas emergentes (tooltips) propias, en vez de las del navegador ----------
+   El texto de title pasa a data-tip y a aria-label. Dentro de las apps de práctica no se toca nada: getByTitle() depende de title. */
+(() => {
+  let tip = null, cur = null, t = 0;
+  const hide = () => { clearTimeout(t); cur = null; tip?.classList.remove('on'); };
+  const show = el => {
+    if (!tip) { tip = document.createElement('div'); tip.className = 'ttip'; tip.setAttribute('role', 'tooltip'); document.body.append(tip); }
+    tip.textContent = el.dataset.tip; tip.classList.remove('below'); tip.classList.add('on');
+    const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    let top = r.top - h - 8; if (top < 6) { top = r.bottom + 8; tip.classList.add('below'); }
+    const left = Math.min(Math.max(6, r.left + r.width / 2 - w / 2), innerWidth - w - 6);
+    tip.style.top = top + 'px'; tip.style.left = left + 'px';
+    tip.style.setProperty('--ax', (r.left + r.width / 2 - left) + 'px');
+  };
+  const find = e => {
+    const el = e.target.closest?.('[title],[data-tip]');
+    if (!el || el.closest('.vp')) return null;
+    if (el.hasAttribute('title')) { el.dataset.tip = el.title; if (!el.hasAttribute('aria-label') && !el.textContent.trim()) el.setAttribute('aria-label', el.title); el.removeAttribute('title'); }
+    return el.dataset.tip ? el : null;
+  };
+  document.addEventListener('mouseover', e => { const el = find(e); if (el === cur) return; hide(); if (!el) return; cur = el; t = setTimeout(() => cur === el && el.isConnected && show(el), 350); });
+  document.addEventListener('focusin', e => { const el = find(e); hide(); if (el && el.matches(':focus-visible')) { cur = el; show(el); } });
+  ['mousedown', 'focusout', 'scroll', 'keydown'].forEach(k => document.addEventListener(k, hide, true));
+})();
+
 function toast(msg, ms = 3200) {
   const t = $('#toast'); t.textContent = msg; t.hidden = false;
   clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, ms);

@@ -310,6 +310,12 @@ a.rrow[href]:hover{background:var(--sea2)}
 .practica label:has(input:checked){opacity:.6}
 .app-blank .b-try{margin-top:12px;pointer-events:auto;cursor:pointer}
 .vp.exploring:not(.picking) *{cursor:auto}.vp.exploring:not(.picking) :is(a,button,label,select,input[type=checkbox],input[type=radio]){cursor:pointer}
+.ttip{position:fixed;z-index:9999;max-width:260px;padding:6px 10px;border-radius:8px;background:#11161f;color:#f4f7fb;font-size:12.5px;line-height:1.35;font-weight:500;box-shadow:0 6px 20px rgba(0,0,0,.28);pointer-events:none;opacity:0;transform:translateY(3px);transition:opacity .12s,transform .12s}
+.ttip.on{opacity:1;transform:none}.ttip.below{transform:translateY(-3px)}.ttip.below.on{transform:none}
+.ttip::after{content:'';position:absolute;left:var(--ax,50%);top:100%;margin-left:-5px;border:5px solid transparent;border-top-color:#11161f}
+.ttip.below::after{top:auto;bottom:100%;border-top-color:transparent;border-bottom-color:#11161f}
+:root[data-mode=light] .ttip{background:#1e293b}:root[data-mode=light] .ttip::after{border-top-color:#1e293b}:root[data-mode=light] .ttip.below::after{border-top-color:transparent;border-bottom-color:#1e293b}
+@media (prefers-reduced-motion:reduce){.ttip{transition:none}}
 .lerr{margin:26px 0 0;padding:12px 16px;border-radius:var(--r);background:color-mix(in srgb,var(--bad) 9%,transparent);border-left:3px solid var(--bad)}
 .lerr b{display:block;font-size:13px;color:var(--bad);margin-bottom:2px}.lerr p{margin:0}
 .lmore{margin:14px 0 0;border:1px solid var(--line);border-radius:var(--r);padding:0 16px}

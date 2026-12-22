@@ -254,6 +254,31 @@ function shuffle(n, seed) {
   for (let i = n - 1; i > 0; i--) { x = (x * 9301 + 49297) % 233280; const j = Math.floor(x / 233280 * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
+/* ---------- ayudas emergentes (tooltips) propias, en vez de las del navegador ----------
+   El texto de title pasa a data-tip y a aria-label. Dentro de las apps de práctica no se toca nada: getByTitle() depende de title. */
+(() => {
+  let tip = null, cur = null, t = 0;
+  const hide = () => { clearTimeout(t); cur = null; tip?.classList.remove('on'); };
+  const show = el => {
+    if (!tip) { tip = document.createElement('div'); tip.className = 'ttip'; tip.setAttribute('role', 'tooltip'); document.body.append(tip); }
+    tip.textContent = el.dataset.tip; tip.classList.remove('below'); tip.classList.add('on');
+    const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    let top = r.top - h - 8; if (top < 6) { top = r.bottom + 8; tip.classList.add('below'); }
+    const left = Math.min(Math.max(6, r.left + r.width / 2 - w / 2), innerWidth - w - 6);
+    tip.style.top = top + 'px'; tip.style.left = left + 'px';
+    tip.style.setProperty('--ax', (r.left + r.width / 2 - left) + 'px');
+  };
+  const find = e => {
+    const el = e.target.closest?.('[title],[data-tip]');
+    if (!el || el.closest('.vp')) return null;
+    if (el.hasAttribute('title')) { el.dataset.tip = el.title; if (!el.hasAttribute('aria-label') && !el.textContent.trim()) el.setAttribute('aria-label', el.title); el.removeAttribute('title'); }
+    return el.dataset.tip ? el : null;
+  };
+  document.addEventListener('mouseover', e => { const el = find(e); if (el === cur) return; hide(); if (!el) return; cur = el; t = setTimeout(() => cur === el && el.isConnected && show(el), 350); });
+  document.addEventListener('focusin', e => { const el = find(e); hide(); if (el && el.matches(':focus-visible')) { cur = el; show(el); } });
+  ['mousedown', 'focusout', 'scroll', 'keydown'].forEach(k => document.addEventListener(k, hide, true));
+})();
+
 function toast(msg, ms = 3200) {
   const t = $('#toast'); t.textContent = msg; t.hidden = false;
   clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, ms);
