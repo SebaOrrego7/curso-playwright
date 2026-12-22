@@ -225,9 +225,9 @@ function shuffle(n, seed) {
   for (let i = n - 1; i > 0; i--) { x = (x * 9301 + 49297) % 233280; const j = Math.floor(x / 233280 * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
-function toast(msg) {
+function toast(msg, ms = 3200) {
   const t = $('#toast'); t.textContent = msg; t.hidden = false;
-  clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 3200);
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, ms);
 }
 /* el modo administrador tiene sus propios intentos y borradores: los de la vista de alumno no se tocan */
 const ak = id => S.admin ? 'a' + id : id;
@@ -290,7 +290,7 @@ window.Curso = {
   mergeState, cleanState, pull,
   /* suma al estado actual una copia guardada en otra parte. Devuelve true si esa copia trae un reinicio */
   absorb(o) { const reset = adopt(mergeState(S, o)); store(); return reset; },
-  toast: m => toast(m),
+  toast: (m, ms) => toast(m, ms),
   setAdmin(v) { S.admin = !!v; delete S.clave; save(); route(); },
   live: null, setLive: null,
   onLive(v) {
@@ -324,7 +324,8 @@ function showGate(h) {
   b.onclick = async () => {
     b.disabled = true; b.innerHTML = '<span class="spin" aria-hidden="true"></span>Conectando…';
     const ok = await C.signIn?.();
-    if (!ok) { toast('Necesitas iniciar sesión para entrar al curso y guardar tu progreso.'); go('inicio'); }
+    if (!ok && C.blocked) { b.disabled = false; b.textContent = 'Iniciar sesión con Google'; }   // el aviso de qué hacer ya está en pantalla
+    else if (!ok) { toast('Necesitas iniciar sesión para entrar al curso y guardar tu progreso.'); go('inicio'); }
     else if (C.user && !C.loading) route();   // ya entró: abre la sección aunque la conexión haya tardado
   };
 }

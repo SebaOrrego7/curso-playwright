@@ -202,8 +202,26 @@ async function start() {
   }
 
   C.signIn = async () => {
-    try { await A.signInWithPopup(auth, new A.GoogleAuthProvider()); return true; }
-    catch (e) { if (!/popup-closed|cancelled-popup|user-cancelled/.test(e.code || '')) C.toast('No se pudo iniciar sesión: ' + (e.code || e.message)); return false; }
+    // Algunas extensiones de seguridad de empresa cortan el aviso que la ventana de Google le manda a la página:
+    // la persona elige su cuenta, la ventana se cierra y la página no se entera. Se detecta y se explica qué hacer.
+    const t0 = Date.now(); C.blocked = false;
+    const blocked = code => {
+      const msg = 'Elegiste tu cuenta, pero el navegador no dejó que la página recibiera el inicio de sesión. Suele pasar en computadores de empresa con extensiones de seguridad. Prueba en una ventana de incógnito (Ctrl+Shift+N) o en otro navegador.' + (code ? ` (${code})` : '');
+      C.blocked = true; note.textContent = msg; C.toast(msg, 15000);
+    };
+    try {
+      await Promise.race([A.signInWithPopup(auth, new A.GoogleAuthProvider()),
+        new Promise((_, no) => setTimeout(() => no({ code: 'sin-respuesta' }), 120000))]);
+      return true;
+    } catch (e) {
+      const code = e.code || '';
+      if (auth.currentUser) return true;
+      if (/popup-blocked/.test(code)) C.toast('Chrome bloqueó la ventana de Google. Toca el ícono de ventana bloqueada en la barra de direcciones, elige «Permitir siempre» y vuelve a intentarlo.', 12000);
+      else if (/popup-closed|cancelled-popup|user-cancelled/.test(code)) { if (Date.now() - t0 > 6000) blocked(code); }
+      else if (/sin-respuesta|network|internal-error|web-storage|unauthorized-domain/.test(code)) blocked(code);
+      else C.toast('No se pudo iniciar sesión: ' + (code || e.message));
+      return false;
+    }
   };
   const out = document.getElementById('outDlg');
   async function leave(ok) {

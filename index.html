@@ -659,7 +659,7 @@ dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8p
 </div></header>
 <div id="liveBar" class="livebar" role="status" hidden></div>
 <main id="main"></main>
-<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.22-5f981</span></p></footer>
+<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.22-c9da4</span></p></footer>
 <dialog id="adm" aria-labelledby="admT">
   <div id="admIn">
     <h2 id="admT">Acceso administrador</h2>
@@ -5681,9 +5681,9 @@ function shuffle(n, seed) {
   for (let i = n - 1; i > 0; i--) { x = (x * 9301 + 49297) % 233280; const j = Math.floor(x / 233280 * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
-function toast(msg) {
+function toast(msg, ms = 3200) {
   const t = $('#toast'); t.textContent = msg; t.hidden = false;
-  clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 3200);
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, ms);
 }
 /* el modo administrador tiene sus propios intentos y borradores: los de la vista de alumno no se tocan */
 const ak = id => S.admin ? 'a' + id : id;
@@ -5746,7 +5746,7 @@ window.Curso = {
   mergeState, cleanState, pull,
   /* suma al estado actual una copia guardada en otra parte. Devuelve true si esa copia trae un reinicio */
   absorb(o) { const reset = adopt(mergeState(S, o)); store(); return reset; },
-  toast: m => toast(m),
+  toast: (m, ms) => toast(m, ms),
   setAdmin(v) { S.admin = !!v; delete S.clave; save(); route(); },
   live: null, setLive: null,
   onLive(v) {
@@ -5780,7 +5780,8 @@ function showGate(h) {
   b.onclick = async () => {
     b.disabled = true; b.innerHTML = '<span class="spin" aria-hidden="true"></span>Conectando…';
     const ok = await C.signIn?.();
-    if (!ok) { toast('Necesitas iniciar sesión para entrar al curso y guardar tu progreso.'); go('inicio'); }
+    if (!ok && C.blocked) { b.disabled = false; b.textContent = 'Iniciar sesión con Google'; }   // el aviso de qué hacer ya está en pantalla
+    else if (!ok) { toast('Necesitas iniciar sesión para entrar al curso y guardar tu progreso.'); go('inicio'); }
     else if (C.user && !C.loading) route();   // ya entró: abre la sección aunque la conexión haya tardado
   };
 }
@@ -7180,8 +7181,26 @@ async function start() {
   }
 
   C.signIn = async () => {
-    try { await A.signInWithPopup(auth, new A.GoogleAuthProvider()); return true; }
-    catch (e) { if (!/popup-closed|cancelled-popup|user-cancelled/.test(e.code || '')) C.toast('No se pudo iniciar sesión: ' + (e.code || e.message)); return false; }
+    // Algunas extensiones de seguridad de empresa cortan el aviso que la ventana de Google le manda a la página:
+    // la persona elige su cuenta, la ventana se cierra y la página no se entera. Se detecta y se explica qué hacer.
+    const t0 = Date.now(); C.blocked = false;
+    const blocked = code => {
+      const msg = 'Elegiste tu cuenta, pero el navegador no dejó que la página recibiera el inicio de sesión. Suele pasar en computadores de empresa con extensiones de seguridad. Prueba en una ventana de incógnito (Ctrl+Shift+N) o en otro navegador.' + (code ? ` (${code})` : '');
+      C.blocked = true; note.textContent = msg; C.toast(msg, 15000);
+    };
+    try {
+      await Promise.race([A.signInWithPopup(auth, new A.GoogleAuthProvider()),
+        new Promise((_, no) => setTimeout(() => no({ code: 'sin-respuesta' }), 120000))]);
+      return true;
+    } catch (e) {
+      const code = e.code || '';
+      if (auth.currentUser) return true;
+      if (/popup-blocked/.test(code)) C.toast('Chrome bloqueó la ventana de Google. Toca el ícono de ventana bloqueada en la barra de direcciones, elige «Permitir siempre» y vuelve a intentarlo.', 12000);
+      else if (/popup-closed|cancelled-popup|user-cancelled/.test(code)) { if (Date.now() - t0 > 6000) blocked(code); }
+      else if (/sin-respuesta|network|internal-error|web-storage|unauthorized-domain/.test(code)) blocked(code);
+      else C.toast('No se pudo iniciar sesión: ' + (code || e.message));
+      return false;
+    }
   };
   const out = document.getElementById('outDlg');
   async function leave(ok) {
