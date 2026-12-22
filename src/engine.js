@@ -1221,6 +1221,15 @@ const Engine = (() => {
     return host;
   }
 
+  // después de ejecutar, la página que quedó en el navegador sigue viva: se puede usar como un usuario (con el reloj real)
+  function adopt(host, onUrl) {
+    if (!host?.root?.isConnected || duenos.get(host.root) !== host) return null;
+    const root = host.root;
+    host.run = { later: (ms, fn) => setTimeout(() => { if (duenos.get(root) === host) fn(); }, ms), ui: { url: onUrl } };
+    onUrl(host.url);
+    return host;
+  }
+
   /* ---------- utilidades para revisar requisitos ---------- */
   const H = {
     entries: r => r.tests.flatMap(t => t.entries),
@@ -1296,5 +1305,5 @@ const Engine = (() => {
     text: el => norm(el?.textContent)
   };
 
-  return { execute, executeBdd, parseGherkin, suggest, pickTarget, explore, H, BASE, norm, fmt };
+  return { execute, executeBdd, parseGherkin, suggest, pickTarget, explore, adopt, H, BASE, norm, fmt };
 })();
