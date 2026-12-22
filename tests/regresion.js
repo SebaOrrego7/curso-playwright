@@ -182,7 +182,7 @@ const casos = {
     const s = await entrar('ana@x.cl'); await poner(s, listo); await enCodigo(s); await s.evaluate(() => Curso.onSave(true)); await guardada('ana@x.cl', x => x.studied[1]);
     const a = await entrar(SUPER, '#equipo'); await a.evaluate(() => Curso.resetUser('u-ana'));
     await s.fill('.ed-ta', '// x'); await s.evaluate(() => Curso.onSave(true)); await espera(async () => !(await S(s)).studied[1], 'llega el reinicio'); await s.waitForTimeout(300);
-    assert.match(await s.innerText('#toast'), /reinició tu progreso/); assert.equal(await s.evaluate(() => location.hash), '#seccion-1');
+    assert.match(await s.innerText('#toast'), /reinició el progreso/); assert.equal(await s.evaluate(() => location.hash), '#seccion-1');
   },
   async certificado() { // R2-05 y el resumen «1 de 1 test pasó»
     const p = await abrir(await navegador(null, { viewport: { width: 390, height: 844 } })); await p.evaluate(() => { for (const x of SECTIONS) { Curso.S.passed[x.id] = Curso.S.studied[x.id] = true; Curso.S.best[x.id] = 1; } Curso.requireLogin = Curso.connecting = false; }); await ir(p, '#certificado');

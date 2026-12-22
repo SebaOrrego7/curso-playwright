@@ -47,6 +47,11 @@ function cleanState(o) {
   for (const [k, v] of pairs(o.drafts)) if (typeof v === 'string') { s.drafts[k] = v; const t = num(at('dt', k)); if (t) s.dt[k] = t; }
   for (const [k, v] of pairs(o.stats)) if (isObj(v)) (s.stats ||= {})[k] = { n: num(v.n), f: Math.min(num(v.f), num(v.n)) };
   if (typeof o.certName === 'string') { s.certName = o.certName; s.certT = num(o.certT); }
+  if (isObj(o.time)) { // tiempo de estudio en segundos: total, por sección y por día
+    const t = s.time = { total: num(o.time.total), sec: {}, days: {} };
+    for (const x of SECTIONS) { const v = num(isObj(o.time.sec) && o.time.sec[x.id]); if (v) t.sec[x.id] = v; }
+    for (const [d, v] of pairs(o.time.days)) if (/^\d{4}-\d\d-\d\d$/.test(d) && num(v)) t.days[d] = num(v);
+  }
   if (typeof o.owner === 'string' && o.owner) s.owner = o.owner;
   if (num(o.resetSeen)) s.resetSeen = num(o.resetSeen);
   s.admin = o.admin === true;
@@ -96,6 +101,8 @@ function mergeState(mine, saved) {
     for (const [k, v] of Object.entries(a.drafts)) if (!(k in o.drafts) || (a.dt[k] || 0) > (o.dt[k] || 0)) { o.drafts[k] = v; if (a.dt[k]) o.dt[k] = a.dt[k]; }
     for (const [k, v] of Object.entries(a.att)) o.att[k] = mergeAtt(v, o.att[k]);
     for (const [k, v] of Object.entries(a.stats || {})) { const c = (o.stats ||= {})[k]; o.stats[k] = c ? { n: Math.max(c.n, v.n), f: Math.max(c.f, v.f) } : v; }
+    if (a.time) { const t = (o.time ||= { total: 0, sec: {}, days: {} }); t.total = Math.max(t.total, a.time.total);
+      for (const k of ['sec', 'days']) for (const [id, v] of Object.entries(a.time[k])) t[k][id] = Math.max(t[k][id] || 0, v); }
     if (a.certName !== undefined && (o.certName === undefined || a.certT > o.certT)) { o.certName = a.certName; o.certT = a.certT; }
   }
   for (const k of ['admin', 'clave', 'owner']) if (a[k]) o[k] = a[k]; else delete o[k];   // propios de esta pestaña
@@ -472,7 +479,7 @@ function showRef() {
 /* ---------- panel del equipo (solo la cuenta administradora puede leerlo) ---------- */
 /* Cada fila la escribe el propio alumno: puede traer cualquier cosa. Aquí queda con tipos conocidos o vacía. */
 function teamRow(d) {
-  const r = { id: String(d.id), nombre: '', correo: '', aprobadas: [], mejor: {}, fallas: {}, actualizado: null };
+  const r = { id: String(d.id), nombre: '', correo: '', aprobadas: [], mejor: {}, fallas: {}, tiempo: { total: 0, semana: 0, sec: {} }, actualizado: null };
   try {
     const txt = v => typeof v === 'string' ? v.trim().slice(0, 200) : '', x = isObj(d.resumen) ? d.resumen : {};
     r.nombre = txt(d.nombre); r.correo = txt(d.correo).toLowerCase();
@@ -480,6 +487,7 @@ function teamRow(d) {
     r.aprobadas = SECTIONS.map(s => s.id).filter(id => Array.isArray(x.aprobadas) && x.aprobadas.includes(id));
     for (const s of SECTIONS) { const b = isObj(x.mejor) ? x.mejor[s.id] : undefined; if (typeof b === 'number' && b >= 0) r.mejor[s.id] = Math.min(b, 1); }
     for (const [k, v] of pairs(x.fallas)) if (isObj(v) && qLabel(k)) { const n = Math.floor(num(v.n, 9999)); r.fallas[k] = { n, f: Math.min(Math.floor(num(v.f)), n) }; }
+    if (isObj(x.tiempo)) { r.tiempo.total = num(x.tiempo.total); r.tiempo.semana = num(x.tiempo.semana); for (const s of SECTIONS) r.tiempo.sec[s.id] = isObj(x.tiempo.sec) ? num(x.tiempo.sec[s.id]) : 0; }
   } catch (e) { console.warn(e); }
   return r;
 }
@@ -520,12 +528,12 @@ async function showTeam(rows) {
   at.innerHTML = frame(`
     <p class="lead">${rows.length} ${rows.length === 1 ? 'persona ha' : 'personas han'} iniciado sesión. ✓ es sección aprobada; el porcentaje es su mejor intento sin aprobar.</p>
     <div class="team-act"><button class="btn" id="teamCsv">Descargar Excel</button></div>
-    <div class="tscroll"><table class="cmp tteam"><thead><tr><th>Persona</th>${SECTIONS.map(s => `<th title="${escH(s.title)}">S${s.id}</th>`).join('')}<th>Última actividad</th><th><span class="sr">Acciones</span></th></tr></thead>
-    <tbody>${rows.map((r, i) => `<tr><th><b>${escH(r.nombre || 'Sin nombre')}</b>${role(r)}<small>${escH(r.correo || '')}</small></th>${SECTIONS.map(s => cell(r, s)).join('')}<td class="when">${fmtD(r.actualizado)}</td><td class="acts"><button class="linkbtn" data-reset="${i}">Reiniciar</button>${roleBtn(r, i)}</td></tr>`).join('') || `<tr><td colspan="${SECTIONS.length + 3}">Todavía nadie ha iniciado sesión.</td></tr>`}</tbody></table></div>
+    <div class="tscroll"><table class="cmp tteam"><thead><tr><th>Persona</th>${SECTIONS.map(s => `<th title="${escH(s.title)}">S${s.id}</th>`).join('')}${sup ? '<th title="Tiempo con el curso abierto y en uso">Tiempo total</th><th>Últimos 7 días</th>' : ''}<th>Última actividad</th><th><span class="sr">Acciones</span></th></tr></thead>
+    <tbody>${rows.map((r, i) => `<tr><th><b>${escH(r.nombre || 'Sin nombre')}</b>${role(r)}<small>${escH(r.correo || '')}</small></th>${SECTIONS.map(s => cell(r, s)).join('')}${sup ? `<td class="when" title="${SECTIONS.map(s => `S${s.id}: ${fmtT(r.tiempo.sec[s.id])}`).join(' · ')}">${fmtT(r.tiempo.total)}</td><td class="when">${fmtT(r.tiempo.semana)}</td>` : ''}<td class="when">${fmtD(r.actualizado)}</td><td class="acts"><button class="linkbtn" data-reset="${i}">Reiniciar</button>${roleBtn(r, i)}</td></tr>`).join('') || `<tr><td colspan="${SECTIONS.length + (sup ? 5 : 3)}">Todavía nadie ha iniciado sesión.</td></tr>`}</tbody></table></div>
     ${sup ? `<h2 class="team-h2">Administradores</h2>${admins.length ? `<ul class="adm-list">${admins.map((m, i) => `<li><span>${escH(m)}${rows.some(r => r.correo === m) ? '' : ' <small>no aparece en la tabla</small>'}</span><button class="linkbtn" data-unrole="${i}">Quitar admin</button></li>`).join('')}</ul>` : '<p class="small">Además de ti, nadie tiene el rol de administrador.</p>'}` : ''}
     <h2 class="team-h2">Preguntas que más falla el equipo</h2>
     ${hardest(rows)}`);
-  $('#teamCsv').onclick = () => teamCsv(rows);
+  $('#teamCsv').onclick = () => teamCsv(rows, sup);
   if (sup) at.querySelector('.team-act').insertAdjacentHTML('beforeend', '<p class="small">Como super admin puedes dar o quitar el rol de administrador. El rol se da al correo que ves en la fila. Un admin ve todas las secciones, las soluciones, este panel y la clase en vivo, pero no puede cambiar roles.</p>');
   const setRole = async (b, mail, on) => {
     if (on && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = `¿Hacer admin a ${mail}? Confirmar`; return; }
@@ -539,7 +547,7 @@ async function showTeam(rows) {
     const r = rows[+b.dataset.reset], who = r.nombre || r.correo || 'esta persona';
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = `¿Borrar todo el progreso de ${who}? Confirmar`; return; }
     b.disabled = true; b.textContent = 'Reiniciando…';
-    try { await C.resetUser(r.id); toast(`Se reinició el progreso de ${who}.`); Object.assign(r, { aprobadas: [], mejor: {}, fallas: {}, actualizado: new Date() }); if (at.isConnected) showTeam(rows); }
+    try { await C.resetUser(r.id); toast(`Se reinició el progreso de ${who}.`); Object.assign(r, { aprobadas: [], mejor: {}, fallas: {}, tiempo: { total: 0, semana: 0, sec: {} }, actualizado: new Date() }); if (at.isConnected) showTeam(rows); }
     catch (e) { b.textContent = 'No se pudo: actualiza las reglas de Firestore'; console.warn(e); }
   });
 }
@@ -558,11 +566,11 @@ function hardest(rows) {
   if (!list.length) return '<p class="lead">Todavía no hay respuestas suficientes.</p>';
   return `<div class="tscroll"><table class="cmp thard"><thead><tr><th>Pregunta</th><th>Sección</th><th>Personas que fallaron</th><th>Intentos fallidos</th></tr></thead><tbody>${list.map(([k, a]) => { const l = qLabel(k); return `<tr><td><small>${l.type}</small>${escH(l.text)}</td><td>S${l.sid}</td><td>${a.failed} de ${a.people}</td><td>${a.f} de ${a.n}</td></tr>`; }).join('')}</tbody></table></div>`;
 }
-function teamCsv(rows) {
+function teamCsv(rows, sup) {
   // un texto que empieza como fórmula se ejecutaría al abrir el archivo en Excel: el apóstrofo lo deja como texto
   const q = v => `"${String(v ?? '').replace(/^(?=\s*[=+\-@\t\r])/, "'").replace(/"/g, '""')}"`;
-  const head = ['Nombre', 'Correo', ...SECTIONS.map(s => `S${s.id} ${s.title}`), 'Secciones aprobadas', 'Última actividad'];
-  const body = rows.map(r => [r.nombre, r.correo, ...SECTIONS.map(s => r.aprobadas.includes(s.id) ? 'Aprobada' : r.mejor[s.id] !== undefined ? Math.round(r.mejor[s.id] * 100) + '%' : ''), r.aprobadas.length, r.actualizado ? r.actualizado.toLocaleString('es-CL') : '']);
+  const head = ['Nombre', 'Correo', ...SECTIONS.map(s => `S${s.id} ${s.title}`), 'Secciones aprobadas', ...(sup ? ['Minutos totales', 'Minutos últimos 7 días'] : []), 'Última actividad'];
+  const body = rows.map(r => [r.nombre, r.correo, ...SECTIONS.map(s => r.aprobadas.includes(s.id) ? 'Aprobada' : r.mejor[s.id] !== undefined ? Math.round(r.mejor[s.id] * 100) + '%' : ''), r.aprobadas.length, ...(sup ? [Math.round(r.tiempo.total / 60), Math.round(r.tiempo.semana / 60)] : []), r.actualizado ? r.actualizado.toLocaleString('es-CL') : '']);
   const csv = '\ufeff' + [head, ...body].map(l => l.map(q).join(';')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -1237,6 +1245,38 @@ $('#modeBtn').onclick = () => {
   paintMode();
 };
 paintMode();
+
+/* tiempo de estudio: cuenta solo con la pestaña visible y actividad reciente */
+{
+  let last = Date.now(), tick = 0;
+  ['pointerdown', 'keydown', 'scroll', 'mousemove', 'touchstart'].forEach(ev => addEventListener(ev, () => { last = Date.now(); }, { passive: true }));
+  setInterval(() => {
+    if (document.visibilityState !== 'visible' || Date.now() - last > 120000) return;
+    const T = (S.time ||= { total: 0, sec: {}, days: {} }), m = location.hash.match(/^#(?:seccion|evaluacion|clase)-(\d)$/), day = new Date().toISOString().slice(0, 10);
+    T.total += 15; if (m) T.sec[m[1]] = (T.sec[m[1]] || 0) + 15; T.days[day] = (T.days[day] || 0) + 15;
+    const keep = Object.keys(T.days).sort().slice(-30); for (const d of Object.keys(T.days)) if (!keep.includes(d)) delete T.days[d];
+    // cada minuto en este navegador; a la nube cada 5 (o antes, junto con otro guardado) para cuidar la cuota de Firebase
+    if (++tick % 20 === 0) save(); else if (tick % 4 === 0) { pull(); store(); }
+  }, 15000);
+}
+const fmtT = sec => { sec = Math.round(sec || 0); if (sec < 60) return sec ? '<1 min' : '–'; const n = Math.round(sec / 60), h = Math.floor(n / 60), m = n % 60; return h ? `${h} h ${m} min` : `${m} min`; };
+
+/* menú de opciones: hoja de referencia y reiniciar mi avance */
+{
+  const ob = $('#optBtn'), ol = $('#optList'), rb = $('#resetMine'), rn = $('#resetNote');
+  const shut = () => { ol.hidden = true; ob.setAttribute('aria-expanded', 'false'); rb.classList.remove('sure'); rb.textContent = 'Reiniciar mi avance'; rn.hidden = true; };
+  ob.onclick = e => { e.stopPropagation(); if (ol.hidden) { ol.hidden = false; ob.setAttribute('aria-expanded', 'true'); ol.querySelector('a,button').focus(); } else shut(); };
+  ol.onclick = e => e.stopPropagation();
+  ol.querySelector('a').onclick = shut;
+  document.addEventListener('click', () => { if (!ol.hidden) shut(); });
+  ol.addEventListener('keydown', e => { if (e.key === 'Escape') { shut(); ob.focus(); } });
+  rb.onclick = () => {
+    if (!rb.classList.contains('sure')) { rb.classList.add('sure'); rb.textContent = 'Sí, borrar todo mi avance'; rn.hidden = false; return; }
+    // resetSeen marca el borrado para que otra pestaña o equipo no lo deshaga
+    S = cleanState({ admin: S.admin, clave: S.clave, owner: S.owner, resetSeen: stamp(S.resetSeen) }); lessonIdx = {}; save(true);
+    shut(); go('inicio'); toast('Listo: tu avance se reinició. Empiezas desde la sección 1.');
+  };
+}
 
 /* ---------- arranque ---------- */
 const start = d => { load(d); route(); };
