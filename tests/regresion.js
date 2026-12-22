@@ -295,15 +295,15 @@ const casos = {
 };
 
 Object.assign(casos, {
-  async chatVisible() { // sin la clave de reCAPTCHA solo lo ven los administradores; R3-11
+  async chatVisible() { // con la clave de App Check (Fraud Defense) lo ven todos los que iniciaron sesión; sin clave, solo los administradores (R3-11)
     docs['config/admins'] = { correos: ['eva@x.cl'] };
     const a = await entrar('ana@x.cl'), e = await entrar('eva@x.cl', '#seccion-1'), otro = await chat('leo@x.cl', '', { nombre: '' });
-    assert.deepEqual([await a.isVisible('#aiFab'), await e.isVisible('#aiFab'), await otro.isVisible('#aiFab')], [false, true, true]);
+    assert.deepEqual([await a.isVisible('#aiFab'), await e.isVisible('#aiFab'), await otro.isVisible('#aiFab')], [true, true, true]);
     await otro.click('#aiFab'); assert.match(await otro.innerText('.ai-empty'), /^Hola\. /);
     await e.evaluate(() => { __ia = () => ({ error: '[403 ] Firebase AI Logic API has not been used' }); }); await e.click('#aiFab'); await pregunta(e, 'x'); await e.waitForSelector('.ai-msg.err');
     assert.equal(await ultimo(e), 'El asistente aún no está activado en Firebase (AI Logic y App Check).');
     await ir(e, '#evaluacion-1'); assert.ok(await e.isHidden('#aiFab') && await e.isHidden('#aiPane')); await ir(e, '#seccion-1');
-    docs['config/admins'] = { correos: [] }; await e.evaluate(() => Curso.checkRole()); await e.waitForSelector('#aiFab', { state: 'hidden' });
+    docs['config/admins'] = { correos: [] }; await e.evaluate(() => Curso.checkRole()); await e.waitForSelector('#aiFab');   // al dejar de ser admin lo sigue viendo
   },
   async chatTexto() { // R3-04, R3-06, R3-07, lenguaje y saltos de línea
     const p = await chat('ana@x.cl', '#seccion-1'); await p.click('#aiFab');
