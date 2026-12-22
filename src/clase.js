@@ -21,13 +21,13 @@ const CLASE = {
     ]
   },
   2: {
-    intro: 'Clase de localizadores: usen el modo Explorar del navegador del laboratorio para que el equipo vea qué localizador sugiere cada elemento.',
+    intro: 'Clase de localizadores: usen «Probar la app» y luego «Ver localizador» en el navegador del laboratorio para que el equipo vea qué localizador sugiere cada elemento.',
     preguntas: [
       { q: 'Si desarrollo cambia el color o la clase CSS de un botón, ¿qué tests deberían romperse?', g: 'Ninguno, si usamos getByRole o getByLabel. Los tests que dependen de clases CSS se rompen con cambios que el usuario ni nota.' },
       { q: '¿Por qué getByRole va primero en la lista de localizadores?', g: 'Porque busca como lo hace una persona (y un lector de pantalla): un botón que dice "Ingresar". Además, si falla, suele revelar un problema real de accesibilidad.' },
       { q: '¿Cuándo vale la pena pedirle a desarrollo un data-testid?', g: 'Cuando no hay texto ni rol estable: un total que cambia, un ícono sin texto, una tabla dinámica. Se acuerda con el equipo y no cambia con el diseño.' },
       { q: 'Playwright reclama "strict mode violation". ¿Es un problema del test o de la app?', g: 'Del test: el localizador encontró más de un elemento. Se arregla acotando (filter, un contenedor, exact), no con first(), que esconde el problema.' },
-      { q: 'Abran el inventario en modo Explorar: ¿qué localizador elegirían para el botón de la Mochila urbana y por qué no sirve el de la Botella?', g: 'Todos los botones dicen "Agregar al carro", así que hay que partir de la tarjeta: getByRole("listitem").filter({ hasText: "Mochila urbana" }).getByRole("button").' }
+      { q: 'Abran el inventario con «Probar la app» y «Ver localizador»: ¿qué localizador elegirían para el botón de la Mochila urbana y por qué no sirve el de la Botella?', g: 'Todos los botones dicen "Agregar al carro", así que hay que partir de la tarjeta: getByRole("listitem").filter({ hasText: "Mochila urbana" }).getByRole("button").' }
     ],
     ejercicios: [
       { t: 'Leer una tabla', task: '<p>En <code>/productos</code> verifiquen que el <b>Monitor 24 pulgadas</b> tiene stock <b>3</b>, sin depender del orden de las filas. Discutan: ¿qué pasa si mañana agregan un producto arriba?</p>', app: 'buscador',

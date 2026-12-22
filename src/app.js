@@ -1010,7 +1010,7 @@ function rCode(card, q, ans, a, changed) {
       <div class="hintbox" id="hintbox" hidden>${q.hint}</div>
     </div>
     <div class="lab-r">
-      <div class="browser" id="brw"><div class="b-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="b-url" id="burl">about:blank</span><select class="b-route" id="broute" aria-label="Página de la app" hidden>${Object.keys(APPS[q.app].routes).map(r => `<option value="${r}">${Engine.BASE.replace('https://', '')}${r}</option>`).join('')}</select><button type="button" class="b-btn" id="bexp" aria-pressed="false" title="Navega la app y haz clic en un elemento para ver su localizador">Explorar</button><button type="button" class="b-btn b-run" id="brun" hidden>Ejecutar</button><button type="button" class="b-btn" id="bbig" aria-pressed="false">Ampliar</button></div><div class="b-insp" id="binsp" hidden></div><div class="vp" id="vp"><div class="app-blank">El navegador se abrirá cuando ejecutes el test</div></div><div class="b-step" id="bstep" hidden></div></div>
+      <div class="browser" id="brw"><div class="b-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="b-url" id="burl">about:blank</span><select class="b-route" id="broute" aria-label="Página de la app" hidden>${Object.keys(APPS[q.app].routes).map(r => `<option value="${r}">${Engine.BASE.replace('https://', '')}${r}</option>`).join('')}</select><button type="button" class="b-btn b-try" id="bexp" aria-pressed="false" title="Usa la app como un usuario: escribe, haz clic y navega">Probar la app</button><button type="button" class="b-btn" id="bpick" aria-pressed="false" hidden title="Haz clic en un elemento para ver su localizador">Ver localizador</button><button type="button" class="b-btn b-run" id="brun" hidden>Ejecutar</button><button type="button" class="b-btn" id="bbig" aria-pressed="false">Ampliar</button></div><div class="b-insp" id="binsp" hidden></div><div class="vp" id="vp"><div class="app-blank">El navegador se abrirá cuando ejecutes el test.<br><button type="button" class="b-btn b-try" data-try>Probar la app mientras tanto</button></div></div><div class="b-step" id="bstep" hidden></div></div>
       <div class="out">
         <div class="out-h"><b>Resultado</b><span id="ostat"></span></div>
         <ol class="steps-log" id="olog"><li class="muted">Ejecuta el test para ver cada paso aquí.</li></ol>
@@ -1103,8 +1103,8 @@ function rCode(card, q, ans, a, changed) {
     }
   };
   /* --- navegador: ampliar y explorar --- */
-  const brw = $('#brw', card), bbig = $('#bbig', card), bexp = $('#bexp', card), broute = $('#broute', card), binsp = $('#binsp', card);
-  let big = false, exploring = false, host = null, hov = null, picked = null, ph = null, shade = null;
+  const brw = $('#brw', card), bbig = $('#bbig', card), bexp = $('#bexp', card), bpick = $('#bpick', card), broute = $('#broute', card), binsp = $('#binsp', card);
+  let big = false, exploring = false, picking = false, host = null, hov = null, picked = null, ph = null, shade = null;
   const life = new AbortController();   // al salir de este laboratorio se corta la ejecución y se sueltan sus oyentes
   let job = null;                       // ejecución en curso
   // cada ejecución o exploración usa su propio contenedor: lo que quede pendiente de la anterior no toca a la nueva
@@ -1157,23 +1157,34 @@ function rCode(card, q, ans, a, changed) {
   };
   const setExplore = on => {
     exploring = on; vp.classList.toggle('exploring', on); bexp.setAttribute('aria-pressed', on);
-    bexp.textContent = on ? 'Salir de explorar' : 'Explorar';
+    bexp.textContent = on ? 'Cerrar la app' : 'Probar la app';
     broute.hidden = !on; burl.hidden = on; binsp.hidden = true; clearMarks();
+    bpick.hidden = !on; setPick(false);
     if (on) {
       const cur = (burl.textContent.match(/^https?:\/\/[^/]+(\/[^?#]*)/) || [])[1];
       const mine = stage();
       host = Engine.explore(APPS[q.app], mine, u => { if (!mine.isConnected) return; burl.textContent = u; const p = u.replace(Engine.BASE, ''); if (broute.querySelector(`option[value="${p}"]`)) broute.value = p; }, cur);
     } else host = null;
   };
+  // dos formas de explorar: usar la app como un usuario, o tocar un elemento para ver su localizador
+  function setPick(on) {
+    picking = on; vp.classList.toggle('picking', on); bpick.setAttribute('aria-pressed', on);
+    bpick.textContent = on ? 'Volver a usar la app' : 'Ver localizador';
+    if (!on) { binsp.hidden = true; clearMarks(); hov = null; }
+  }
   bexp.onclick = () => { if (!job) setExplore(!exploring); };
+  bpick.onclick = () => setPick(!picking);
+  vp.addEventListener('click', e => { if (e.target.closest('[data-try]') && !job) setExplore(true); });
   broute.onchange = () => { host?.go(broute.value); binsp.hidden = true; };
-  vp.addEventListener('mouseover', e => { if (!exploring || e.target === vp || e.target.parentNode === vp) return; const t = Engine.pickTarget(e.target, vp); if (hov !== t) { hov?.classList.remove('pw-hover'); hov = t; if (t !== picked) t.classList.add('pw-hover'); } });
+  vp.addEventListener('mouseover', e => { if (!exploring || !picking || e.target === vp || e.target.parentNode === vp) return; const t = Engine.pickTarget(e.target, vp); if (hov !== t) { hov?.classList.remove('pw-hover'); hov = t; if (t !== picked) t.classList.add('pw-hover'); } });
   vp.addEventListener('mouseleave', () => { hov?.classList.remove('pw-hover'); hov = null; });
   vp.addEventListener('click', e => {
     if (!exploring) return;
-    if (e.target.closest('a,button,label') || e.target.type === 'checkbox' || e.target.type === 'radio') e.preventDefault();
+    const act = e.target.closest('a,button,label') || e.target.type === 'checkbox' || e.target.type === 'radio';
+    if (act) e.preventDefault();
     if (e.target === vp || e.target.parentNode === vp) return;
-    showPick(Engine.pickTarget(e.target, vp));
+    if (picking) return showPick(Engine.pickTarget(e.target, vp));
+    if (act) host?.click(Engine.pickTarget(e.target, vp));   // modo usar: el clic hace lo mismo que haría el usuario
   });
   vp.addEventListener('input', e => { if (exploring) host?.input(e.target); });
   vp.addEventListener('change', e => { if (exploring) host?.change(e.target); });

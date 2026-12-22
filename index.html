@@ -308,6 +308,8 @@ a.rrow[href]:hover{background:var(--sea2)}
 .practica h3{margin:0 0 4px}.practica .pasos{padding-left:22px}.practica .pasos li{margin:8px 0}
 .practica label{display:inline;cursor:pointer}.practica input{margin-right:6px;accent-color:var(--acct);vertical-align:-2px}
 .practica label:has(input:checked){opacity:.6}
+.app-blank .b-try{margin-top:12px;pointer-events:auto;cursor:pointer}
+.vp.exploring:not(.picking) *{cursor:auto}.vp.exploring:not(.picking) :is(a,button,label,select,input[type=checkbox],input[type=radio]){cursor:pointer}
 .lerr{margin:26px 0 0;padding:12px 16px;border-radius:var(--r);background:color-mix(in srgb,var(--bad) 9%,transparent);border-left:3px solid var(--bad)}
 .lerr b{display:block;font-size:13px;color:var(--bad);margin-bottom:2px}.lerr p{margin:0}
 .lmore{margin:14px 0 0;border:1px solid var(--line);border-radius:var(--r);padding:0 16px}
@@ -467,8 +469,8 @@ pre.tree{font:13.5px/1.6 var(--mono);white-space:pre;overflow-x:auto}
 .b-btn:disabled{opacity:.45;cursor:not-allowed}
 .b-btn:focus-visible{outline:2px solid #5b7cfa;outline-offset:2px}
 .vp [hidden]{display:none !important}
-.vp.exploring{pointer-events:auto;user-select:auto;cursor:crosshair}
-.vp.exploring input,.vp.exploring select,.vp.exploring textarea{cursor:text}
+.vp.exploring{pointer-events:auto;user-select:auto}.vp.picking,.vp.picking *{cursor:crosshair}
+.vp.picking input,.vp.picking select,.vp.picking textarea{cursor:text}
 .vp .pw-hover{outline:2px dashed #5b7cfa !important;outline-offset:2px}
 .vp .pw-pick{outline:2px solid #5b7cfa !important;outline-offset:2px;background-color:rgba(91,124,250,.08)}
 .b-insp{background:#f3f6fa;border-bottom:1px solid #d9e2ec;padding:8px 12px;color:#1d2733;font-size:13px}
@@ -684,7 +686,7 @@ dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8p
 </div></header>
 <div id="liveBar" class="livebar" role="status" hidden></div>
 <main id="main"></main>
-<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.22-43943</span></p></footer>
+<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.22-fc243</span></p></footer>
 <dialog id="adm" aria-labelledby="admT">
   <div id="admIn">
     <h2 id="admT">Acceso administrador</h2>
@@ -5617,13 +5619,13 @@ const CLASE = {
     ]
   },
   2: {
-    intro: 'Clase de localizadores: usen el modo Explorar del navegador del laboratorio para que el equipo vea qué localizador sugiere cada elemento.',
+    intro: 'Clase de localizadores: usen «Probar la app» y luego «Ver localizador» en el navegador del laboratorio para que el equipo vea qué localizador sugiere cada elemento.',
     preguntas: [
       { q: 'Si desarrollo cambia el color o la clase CSS de un botón, ¿qué tests deberían romperse?', g: 'Ninguno, si usamos getByRole o getByLabel. Los tests que dependen de clases CSS se rompen con cambios que el usuario ni nota.' },
       { q: '¿Por qué getByRole va primero en la lista de localizadores?', g: 'Porque busca como lo hace una persona (y un lector de pantalla): un botón que dice "Ingresar". Además, si falla, suele revelar un problema real de accesibilidad.' },
       { q: '¿Cuándo vale la pena pedirle a desarrollo un data-testid?', g: 'Cuando no hay texto ni rol estable: un total que cambia, un ícono sin texto, una tabla dinámica. Se acuerda con el equipo y no cambia con el diseño.' },
       { q: 'Playwright reclama "strict mode violation". ¿Es un problema del test o de la app?', g: 'Del test: el localizador encontró más de un elemento. Se arregla acotando (filter, un contenedor, exact), no con first(), que esconde el problema.' },
-      { q: 'Abran el inventario en modo Explorar: ¿qué localizador elegirían para el botón de la Mochila urbana y por qué no sirve el de la Botella?', g: 'Todos los botones dicen "Agregar al carro", así que hay que partir de la tarjeta: getByRole("listitem").filter({ hasText: "Mochila urbana" }).getByRole("button").' }
+      { q: 'Abran el inventario con «Probar la app» y «Ver localizador»: ¿qué localizador elegirían para el botón de la Mochila urbana y por qué no sirve el de la Botella?', g: 'Todos los botones dicen "Agregar al carro", así que hay que partir de la tarjeta: getByRole("listitem").filter({ hasText: "Mochila urbana" }).getByRole("button").' }
     ],
     ejercicios: [
       { t: 'Leer una tabla', task: '<p>En <code>/productos</code> verifiquen que el <b>Monitor 24 pulgadas</b> tiene stock <b>3</b>, sin depender del orden de las filas. Discutan: ¿qué pasa si mañana agregan un producto arriba?</p>', app: 'buscador',
@@ -6899,7 +6901,7 @@ function rCode(card, q, ans, a, changed) {
       <div class="hintbox" id="hintbox" hidden>${q.hint}</div>
     </div>
     <div class="lab-r">
-      <div class="browser" id="brw"><div class="b-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="b-url" id="burl">about:blank</span><select class="b-route" id="broute" aria-label="Página de la app" hidden>${Object.keys(APPS[q.app].routes).map(r => `<option value="${r}">${Engine.BASE.replace('https://', '')}${r}</option>`).join('')}</select><button type="button" class="b-btn" id="bexp" aria-pressed="false" title="Navega la app y haz clic en un elemento para ver su localizador">Explorar</button><button type="button" class="b-btn b-run" id="brun" hidden>Ejecutar</button><button type="button" class="b-btn" id="bbig" aria-pressed="false">Ampliar</button></div><div class="b-insp" id="binsp" hidden></div><div class="vp" id="vp"><div class="app-blank">El navegador se abrirá cuando ejecutes el test</div></div><div class="b-step" id="bstep" hidden></div></div>
+      <div class="browser" id="brw"><div class="b-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="b-url" id="burl">about:blank</span><select class="b-route" id="broute" aria-label="Página de la app" hidden>${Object.keys(APPS[q.app].routes).map(r => `<option value="${r}">${Engine.BASE.replace('https://', '')}${r}</option>`).join('')}</select><button type="button" class="b-btn b-try" id="bexp" aria-pressed="false" title="Usa la app como un usuario: escribe, haz clic y navega">Probar la app</button><button type="button" class="b-btn" id="bpick" aria-pressed="false" hidden title="Haz clic en un elemento para ver su localizador">Ver localizador</button><button type="button" class="b-btn b-run" id="brun" hidden>Ejecutar</button><button type="button" class="b-btn" id="bbig" aria-pressed="false">Ampliar</button></div><div class="b-insp" id="binsp" hidden></div><div class="vp" id="vp"><div class="app-blank">El navegador se abrirá cuando ejecutes el test.<br><button type="button" class="b-btn b-try" data-try>Probar la app mientras tanto</button></div></div><div class="b-step" id="bstep" hidden></div></div>
       <div class="out">
         <div class="out-h"><b>Resultado</b><span id="ostat"></span></div>
         <ol class="steps-log" id="olog"><li class="muted">Ejecuta el test para ver cada paso aquí.</li></ol>
@@ -6992,8 +6994,8 @@ function rCode(card, q, ans, a, changed) {
     }
   };
   /* --- navegador: ampliar y explorar --- */
-  const brw = $('#brw', card), bbig = $('#bbig', card), bexp = $('#bexp', card), broute = $('#broute', card), binsp = $('#binsp', card);
-  let big = false, exploring = false, host = null, hov = null, picked = null, ph = null, shade = null;
+  const brw = $('#brw', card), bbig = $('#bbig', card), bexp = $('#bexp', card), bpick = $('#bpick', card), broute = $('#broute', card), binsp = $('#binsp', card);
+  let big = false, exploring = false, picking = false, host = null, hov = null, picked = null, ph = null, shade = null;
   const life = new AbortController();   // al salir de este laboratorio se corta la ejecución y se sueltan sus oyentes
   let job = null;                       // ejecución en curso
   // cada ejecución o exploración usa su propio contenedor: lo que quede pendiente de la anterior no toca a la nueva
@@ -7046,23 +7048,34 @@ function rCode(card, q, ans, a, changed) {
   };
   const setExplore = on => {
     exploring = on; vp.classList.toggle('exploring', on); bexp.setAttribute('aria-pressed', on);
-    bexp.textContent = on ? 'Salir de explorar' : 'Explorar';
+    bexp.textContent = on ? 'Cerrar la app' : 'Probar la app';
     broute.hidden = !on; burl.hidden = on; binsp.hidden = true; clearMarks();
+    bpick.hidden = !on; setPick(false);
     if (on) {
       const cur = (burl.textContent.match(/^https?:\/\/[^/]+(\/[^?#]*)/) || [])[1];
       const mine = stage();
       host = Engine.explore(APPS[q.app], mine, u => { if (!mine.isConnected) return; burl.textContent = u; const p = u.replace(Engine.BASE, ''); if (broute.querySelector(`option[value="${p}"]`)) broute.value = p; }, cur);
     } else host = null;
   };
+  // dos formas de explorar: usar la app como un usuario, o tocar un elemento para ver su localizador
+  function setPick(on) {
+    picking = on; vp.classList.toggle('picking', on); bpick.setAttribute('aria-pressed', on);
+    bpick.textContent = on ? 'Volver a usar la app' : 'Ver localizador';
+    if (!on) { binsp.hidden = true; clearMarks(); hov = null; }
+  }
   bexp.onclick = () => { if (!job) setExplore(!exploring); };
+  bpick.onclick = () => setPick(!picking);
+  vp.addEventListener('click', e => { if (e.target.closest('[data-try]') && !job) setExplore(true); });
   broute.onchange = () => { host?.go(broute.value); binsp.hidden = true; };
-  vp.addEventListener('mouseover', e => { if (!exploring || e.target === vp || e.target.parentNode === vp) return; const t = Engine.pickTarget(e.target, vp); if (hov !== t) { hov?.classList.remove('pw-hover'); hov = t; if (t !== picked) t.classList.add('pw-hover'); } });
+  vp.addEventListener('mouseover', e => { if (!exploring || !picking || e.target === vp || e.target.parentNode === vp) return; const t = Engine.pickTarget(e.target, vp); if (hov !== t) { hov?.classList.remove('pw-hover'); hov = t; if (t !== picked) t.classList.add('pw-hover'); } });
   vp.addEventListener('mouseleave', () => { hov?.classList.remove('pw-hover'); hov = null; });
   vp.addEventListener('click', e => {
     if (!exploring) return;
-    if (e.target.closest('a,button,label') || e.target.type === 'checkbox' || e.target.type === 'radio') e.preventDefault();
+    const act = e.target.closest('a,button,label') || e.target.type === 'checkbox' || e.target.type === 'radio';
+    if (act) e.preventDefault();
     if (e.target === vp || e.target.parentNode === vp) return;
-    showPick(Engine.pickTarget(e.target, vp));
+    if (picking) return showPick(Engine.pickTarget(e.target, vp));
+    if (act) host?.click(Engine.pickTarget(e.target, vp));   // modo usar: el clic hace lo mismo que haría el usuario
   });
   vp.addEventListener('input', e => { if (exploring) host?.input(e.target); });
   vp.addEventListener('change', e => { if (exploring) host?.change(e.target); });

@@ -308,6 +308,8 @@ a.rrow[href]:hover{background:var(--sea2)}
 .practica h3{margin:0 0 4px}.practica .pasos{padding-left:22px}.practica .pasos li{margin:8px 0}
 .practica label{display:inline;cursor:pointer}.practica input{margin-right:6px;accent-color:var(--acct);vertical-align:-2px}
 .practica label:has(input:checked){opacity:.6}
+.app-blank .b-try{margin-top:12px;pointer-events:auto;cursor:pointer}
+.vp.exploring:not(.picking) *{cursor:auto}.vp.exploring:not(.picking) :is(a,button,label,select,input[type=checkbox],input[type=radio]){cursor:pointer}
 .lerr{margin:26px 0 0;padding:12px 16px;border-radius:var(--r);background:color-mix(in srgb,var(--bad) 9%,transparent);border-left:3px solid var(--bad)}
 .lerr b{display:block;font-size:13px;color:var(--bad);margin-bottom:2px}.lerr p{margin:0}
 .lmore{margin:14px 0 0;border:1px solid var(--line);border-radius:var(--r);padding:0 16px}
@@ -467,8 +469,8 @@ pre.tree{font:13.5px/1.6 var(--mono);white-space:pre;overflow-x:auto}
 .b-btn:disabled{opacity:.45;cursor:not-allowed}
 .b-btn:focus-visible{outline:2px solid #5b7cfa;outline-offset:2px}
 .vp [hidden]{display:none !important}
-.vp.exploring{pointer-events:auto;user-select:auto;cursor:crosshair}
-.vp.exploring input,.vp.exploring select,.vp.exploring textarea{cursor:text}
+.vp.exploring{pointer-events:auto;user-select:auto}.vp.picking,.vp.picking *{cursor:crosshair}
+.vp.picking input,.vp.picking select,.vp.picking textarea{cursor:text}
 .vp .pw-hover{outline:2px dashed #5b7cfa !important;outline-offset:2px}
 .vp .pw-pick{outline:2px solid #5b7cfa !important;outline-offset:2px;background-color:rgba(91,124,250,.08)}
 .b-insp{background:#f3f6fa;border-bottom:1px solid #d9e2ec;padding:8px 12px;color:#1d2733;font-size:13px}
