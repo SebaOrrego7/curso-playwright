@@ -710,7 +710,7 @@ function showStudy(id) {
       <article class="lesson">
         <p class="lcount">Lección ${i + 1} de ${s.lessons.length}</p>
         <h2>${L.t}</h2>
-        ${L.body}
+        ${L.body}${L.plus || ''}
         ${L.err ? `<aside class="lerr"><b>Error común</b><p>${L.err}</p></aside>` : ''}${L.more ? `<details class="lmore"><summary>Saber más</summary><div>${L.more}</div></details>` : ''}
         <div class="lnav">
           ${i > 0 ? `<button class="btn ghost" data-go="-1">Anterior</button>` : '<span></span>'}

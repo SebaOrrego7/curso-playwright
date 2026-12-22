@@ -64,16 +64,17 @@ const Lang = (() => {
     let auxPage = false;
     L.forEach(x => { x.t = x.t.replace(/^(\s*const \w+ = (?:async )?)(\w+) =>/, (m, a, p) => { if (p === 'async') return m; if (p === 'page') auxPage = true; return `${a}(${p}: ${p === 'page' ? 'Page' : NUM_PARAM.test(p) ? 'number' : 'string'}) =>`; }); });
     // Hooks y steps reciben el World como this
-    let steps = false;
+    let steps = false, needDT = false;
     L.forEach(x => {
-      x.t = x.t.replace(/^(\s*)(Before|After)\((async )?function\s*\(\)/, `$1$2($3function (this: ${W})`);
+      x.t = x.t.replace(/^(\s*)(Before|After)\((async )?function\s*\(([^)]*)\)/, (m, i, k, as, ps) => `${i}${k}(${as || ''}function (this: ${W}${ps.trim() ? ', ' + ps.trim() : ''})`);
       x.t = x.t.replace(/^(\s*)(Given|When|Then|And|But)\((['"`])(.*?)\3,\s*async function\s*\(([^)]*)\)/, (m, ind, kw, q, pat, ps) => {
         steps = true;
         const ph = pat.match(/\{(\w+)\}/g) || [];
-        const args = ps.split(',').map(p => p.trim()).filter(Boolean).map((p, k) => /[:=]/.test(p) ? p : `${p}: ${/\{(int|float)\}/.test(ph[k] || '') ? 'number' : 'string'}`);
+        const args = ps.split(',').map(p => p.trim()).filter(Boolean).map((p, k) => /[:=]/.test(p) ? p : k >= ph.length && /:\s*$/.test(pat) ? (needDT = true, `${p}: DataTable`) : `${p}: ${/\{(int|float)\}/.test(ph[k] || '') ? 'number' : 'string'}`);
         return `${ind}${kw}(${q}${pat}${q}, async function (${[`this: ${W}`, ...args].join(', ')})`;
       });
     });
+    if (needDT) L.forEach(x => { if (/from ['"]@cucumber\/cucumber['"]/.test(x.t)) x.t = addNames(x.t, ['DataTable']); });
     if ((steps || L.some(x => /^\s*import\s*\{[^}]*\b(Given|When|Then)\b[^}]*\}\s*from ['"]@cucumber/.test(x.t))) && wi < 0 && hasCuke && !safe) {
       let last = -1; L.forEach((x, i) => { if (/^\s*import\b/.test(x.t)) last = i; });
       L.splice(last + 1, 0, { t: `import { ${W} } from '../support/world';`, o: -1 });
