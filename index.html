@@ -418,11 +418,12 @@ pre.tree{font:13.5px/1.6 var(--mono);white-space:pre;overflow-x:auto}
 .ed-tip{margin:8px 2px 0;color:var(--dim);font-size:13px}
 @media (pointer:coarse){.ed-tip{display:none}}
 .ed-body{display:flex;height:400px}
-.gutter{flex:none;width:40px;padding:14px 8px 14px 0;text-align:right;font:12px/21.6px var(--mono);color:#9486b4;overflow:hidden;user-select:none}
+.gutter{flex:none;width:40px;padding:14px 8px 54px 0;text-align:right;font:12px/21.6px var(--mono);color:#9486b4;overflow:hidden;user-select:none}
 .gutter span{display:block}
 .ed-wrap{position:relative;flex:1}
+/* .ed-hl y .gutter llevan 40px extra abajo y a la derecha: así alcanzan el mismo desplazamiento que el editor cuando este muestra barras (Windows) */
 .ed-hl,.ed-ta{position:absolute;inset:0;margin:0;padding:14px 14px 14px 8px;font:13.5px/21.6px var(--mono);white-space:pre;overflow:auto;tab-size:2;letter-spacing:0}
-.qcard .ed-hl{pointer-events:none;overflow:hidden;padding:14px 14px 14px 8px;margin:0;background:none;box-shadow:none;border-radius:0;font:13.5px/21.6px var(--mono)}
+.qcard .ed-hl{pointer-events:none;overflow:hidden;padding:14px 54px 54px 8px;margin:0;background:none;box-shadow:none;border-radius:0;font:13.5px/21.6px var(--mono)}
 .qcard .ed-hl code{font-size:inherit;line-height:inherit;overflow-wrap:normal}
 .ed-ta:focus-visible{outline:none}
 .ed-ta{background:transparent;color:transparent;caret-color:var(--acct);border:0;resize:none;outline:none}
@@ -659,7 +660,7 @@ dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8p
 </div></header>
 <div id="liveBar" class="livebar" role="status" hidden></div>
 <main id="main"></main>
-<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.22-fb932</span></p></footer>
+<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.22-9d565</span></p></footer>
 <dialog id="adm" aria-labelledby="admT">
   <div id="admIn">
     <h2 id="admT">Acceso administrador</h2>
