@@ -114,6 +114,23 @@
 .adm-list li{display:flex;justify-content:space-between;align-items:center;gap:6px 14px;flex-wrap:wrap;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .adm-list small{color:var(--dim)}
 .role.sup{background:var(--acc);color:#2a0606;border-color:transparent}
+/* grupos: chip con el color que elige el super admin */
+.gchip{--g:var(--acct);display:inline-flex;align-items:center;gap:6px;margin-left:8px;padding:2px 10px 2px 8px;border-radius:99px;font:600 12px/1.5 var(--sans);color:var(--ink);background:color-mix(in srgb,var(--g) 15%,transparent);border:1px solid color-mix(in srgb,var(--g) 45%,transparent);vertical-align:2px;white-space:nowrap}
+.gchip::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--g);flex:none}
+.gbar{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
+.gbar .gchip{margin:0;padding:6px 12px 6px 10px;font-size:13.5px;cursor:pointer;transition:background .15s,box-shadow .15s}
+.gbar .gchip b{font-weight:700;color:var(--mut);margin-left:2px}
+.gbar .gchip:hover{background:color-mix(in srgb,var(--g) 26%,transparent)}
+.gbar .gchip[aria-pressed=true]{background:color-mix(in srgb,var(--g) 32%,transparent);border-color:var(--g);box-shadow:0 0 0 1px var(--g)}
+.gbar .gchip[aria-pressed=true] b{color:var(--ink)}
+.gsel{display:block;margin-top:4px;max-width:150px;font:13px var(--sans);padding:4px 6px;border-radius:8px;border:1px solid var(--line);background:var(--sea);color:var(--ink)}
+.glist{list-style:none;margin:10px 0 0;padding:0;max-width:680px}
+.glist li{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line)}
+.glist input[type=color]{width:34px;height:34px;padding:0;border:1px solid var(--line);border-radius:50%;background:none;cursor:pointer;overflow:hidden;flex:none}
+.glist input[type=color]::-webkit-color-swatch-wrapper{padding:0}.glist input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
+.glist input[type=color]::-moz-color-swatch{border:0;border-radius:50%}
+.glist input[type=text]{flex:1;min-width:160px;font:15px var(--sans);padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--sea);color:var(--ink)}
+.gcount{color:var(--dim);font-size:13px;min-width:80px}
 .tteam td.acts{font-weight:400;white-space:nowrap}.tteam td.acts .linkbtn+.linkbtn{margin-left:14px}
 .livebar{position:sticky;top:var(--toph,58px);z-index:19;background:var(--sea2);border-bottom:1px solid var(--line)}
 .livebar[hidden]{display:none}

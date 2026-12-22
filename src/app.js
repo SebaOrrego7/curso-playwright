@@ -611,6 +611,25 @@ function teamRow(d) {
   } catch (e) { console.warn(e); }
   return r;
 }
+/* ---------- grupos del equipo ---------- */
+const GCOL = ['#2563eb', '#16a34a', '#dc2626', '#9333ea', '#ea580c', '#0891b2', '#db2777', '#ca8a04'];
+let teamG = '';   // filtro del panel: '' todos, '-' sin grupo, o el id de un grupo
+// el documento lo escribe el super admin, pero aquí queda con tipos conocidos igual
+function cleanGroups(g) {
+  const lista = [], ids = new Set();
+  for (const x of Array.isArray(g?.lista) ? g.lista : []) {
+    if (!isObj(x) || typeof x.id !== 'string' || !/^[a-z0-9]{1,16}$/.test(x.id) || ids.has(x.id)) continue;
+    const nombre = typeof x.nombre === 'string' ? x.nombre.trim().slice(0, 40) : '';
+    if (!nombre) continue;
+    ids.add(x.id); lista.push({ id: x.id, nombre, color: /^#[0-9a-f]{6}$/i.test(x.color) ? x.color.toLowerCase() : GCOL[0] });
+    if (lista.length >= 30) break;
+  }
+  const miembros = {};
+  for (const [k, v] of pairs(g?.miembros)) if (typeof v === 'string' && ids.has(v) && k.length <= 128) miembros[k] = v;
+  return { lista, miembros };
+}
+const gChip = (g, extra = '') => g ? `<span class="gchip"${extra} style="--g:${g.color}">${escH(g.nombre)}</span>` : '';
+
 async function showTeam(rows, modo) {
   const C = window.Curso, frame = html => `<p class="crumb"><a href="#inicio">‹ Inicio</a></p><h1>Avance del equipo</h1>${html}`;
   renderTop();
@@ -630,8 +649,14 @@ async function showTeam(rows, modo) {
   }
   const at = main.firstElementChild;
   try { admins = (await C.fetchAdmins?.()) || []; } catch (e) { console.warn(e); }
+  let groups = { lista: [], miembros: {} }, gOk = true;
+  try { groups = cleanGroups(await C.fetchGroups?.()); } catch (e) { console.warn(e); gOk = false; }
   if (!at.isConnected) return;
   rows.sort((a, b) => b.aprobadas.length - a.aprobadas.length || (b.actualizado || 0) - (a.actualizado || 0));
+  const gOf = r => groups.lista.find(g => g.id === groups.miembros[r.id]);
+  rows.forEach(r => { r.grupo = gOf(r) || null; });
+  if (teamG && teamG !== '-' && !groups.lista.some(g => g.id === teamG)) teamG = '';
+  const view = rows.filter(r => !teamG || (teamG === '-' ? !r.grupo : r.grupo?.id === teamG));
   const fmtD = d => d ? d.toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–';
   const cell = (r, s) => {
     const ok = r.aprobadas.includes(s.id), best = r.mejor[s.id];
@@ -645,21 +670,34 @@ async function showTeam(rows, modo) {
   const role = r => fake(r) ? '<span class="role warn">Correo falso</span>' : r.id !== me.uid && twice(r) ? '<span class="role warn">Correo repetido</span>'
     : isSup(r) ? '<span class="role sup">Super admin</span>' : admins.includes(r.correo) ? '<span class="role">Admin</span>' : '';
   const roleBtn = (r, i) => !sup || !r.correo || fake(r) || isSup(r) ? '' : `<button class="linkbtn" data-role="${i}">${admins.includes(r.correo) ? 'Quitar admin' : 'Hacer admin'}</button>`;
+  const n = f => rows.filter(f).length, none = n(r => !r.grupo);
+  const fchip = (id, label, count, color) => `<button type="button" class="gchip gf" data-gf="${id}" aria-pressed="${teamG === id}" style="--g:${color}">${label}<b>${count}</b></button>`;
+  const groupBar = () => groups.lista.length ? `<div class="gbar" role="group" aria-label="Filtrar por grupo">${fchip('', 'Todos', rows.length, 'var(--mut)')}${groups.lista.map(g => fchip(g.id, escH(g.nombre), n(r => r.grupo?.id === g.id), g.color)).join('')}${none ? fchip('-', 'Sin grupo', none, 'var(--dim)') : ''}</div>` : '';
+  const gSel = (r, i) => !sup || !groups.lista.length ? '' : `<select class="gsel" data-gs="${i}" aria-label="Grupo de ${escH(r.nombre || r.correo || 'esta persona')}"><option value="">Sin grupo</option>${groups.lista.map(g => `<option value="${g.id}"${r.grupo?.id === g.id ? ' selected' : ''}>${escH(g.nombre)}</option>`).join('')}</select>`;
+  const nextCol = GCOL.find(c => !groups.lista.some(g => g.color === c)) || GCOL[groups.lista.length % GCOL.length];
+  const groupAdmin = () => `<h2 class="team-h2">Grupos</h2>
+    <p class="small">Crea grupos con el nombre y color que quieras y asígnalos a cada persona con el selector de su fila. Luego filtra la tabla tocando un grupo arriba. Solo tú puedes crearlos y asignarlos; los admins los ven.</p>
+    ${gOk ? '' : '<p class="small warnbox">No se pudieron leer los grupos. Si es la primera vez, pega en Firestore las reglas nuevas del README (bloque «config/grupos»).</p>'}
+    <datalist id="gpal">${GCOL.map(c => `<option value="${c}">`).join('')}</datalist>
+    <ul class="glist">${groups.lista.map(g => `<li data-gid="${g.id}"><input type="color" list="gpal" value="${g.color}" aria-label="Color de ${escH(g.nombre)}"><input type="text" maxlength="40" value="${escH(g.nombre)}" aria-label="Nombre del grupo"><span class="gcount">${n(r => r.grupo?.id === g.id)} ${n(r => r.grupo?.id === g.id) === 1 ? 'persona' : 'personas'}</span><button type="button" class="linkbtn" data-gsave>Guardar</button><button type="button" class="linkbtn" data-gdel>Borrar</button></li>`).join('')}
+    <li class="gnew"><input type="color" list="gpal" value="${nextCol}" aria-label="Color del grupo nuevo"><input type="text" maxlength="40" placeholder="Nombre del grupo nuevo, por ejemplo Grupo 1" aria-label="Nombre del grupo nuevo"><button type="button" class="btn sm" data-gadd>Crear grupo</button></li></ul>`;
   at.innerHTML = frame(`
-    <p class="lead">${rows.length} ${rows.length === 1 ? 'persona ha' : 'personas han'} iniciado sesión. ✓ es sección aprobada; el porcentaje es su mejor intento sin aprobar.</p>
+    <p class="lead">${rows.length} ${rows.length === 1 ? 'persona ha' : 'personas han'} iniciado sesión${teamG ? `; ves ${view.length}` : ''}. ✓ es sección aprobada; el porcentaje es su mejor intento sin aprobar.</p>
     ${modo === 'reglas' ? '<p class="small warnbox">El panel cargó el progreso completo de todos, que es más lento. Para que cargue rápido, pega en Firestore las reglas nuevas del README (bloque «resumen»).</p>' : ''}
     <div class="team-act"><button class="btn" id="teamCsv">Descargar Excel</button><button class="btn ghost" id="teamRe" title="Vuelve a leer el progreso completo de todos y actualiza la tabla. Úsalo si una fila parece desactualizada.">Rehacer resúmenes</button></div>
+    ${groupBar()}
     <p class="small">Haz clic en el nombre de una persona para ver su avance detallado: lecciones, intentos, respuestas y su código.</p>
     <div class="tscroll"><table class="cmp tteam"><thead><tr><th>Persona</th>${SECTIONS.map(s => `<th title="${escH(s.title)}">S${s.id}</th>`).join('')}${sup ? '<th title="Tiempo con el curso abierto y en uso">Tiempo total</th><th>Últimos 7 días</th>' : ''}<th>Última actividad</th><th><span class="sr">Acciones</span></th></tr></thead>
-    <tbody>${rows.map((r, i) => `<tr><th><button class="linkbtn who" data-who="${i}">${escH(r.nombre || 'Sin nombre')}</button>${role(r)}<small>${escH(r.correo || '')}</small></th>${SECTIONS.map(s => cell(r, s)).join('')}${sup ? `<td class="when" title="${SECTIONS.map(s => `S${s.id}: ${fmtT(r.tiempo.sec[s.id])}`).join(' · ')}">${fmtT(r.tiempo.total)}</td><td class="when">${fmtT(r.tiempo.semana)}</td>` : ''}<td class="when">${fmtD(r.actualizado)}</td><td class="acts"><button class="linkbtn" data-reset="${i}">Reiniciar</button>${roleBtn(r, i)}</td></tr>`).join('') || `<tr><td colspan="${SECTIONS.length + (sup ? 5 : 3)}">Todavía nadie ha iniciado sesión.</td></tr>`}</tbody></table></div>
+    <tbody>${view.map((r, i) => `<tr><th><button class="linkbtn who" data-who="${i}">${escH(r.nombre || 'Sin nombre')}</button>${role(r)}${gChip(r.grupo)}<small>${escH(r.correo || '')}</small></th>${SECTIONS.map(s => cell(r, s)).join('')}${sup ? `<td class="when" title="${SECTIONS.map(s => `S${s.id}: ${fmtT(r.tiempo.sec[s.id])}`).join(' · ')}">${fmtT(r.tiempo.total)}</td><td class="when">${fmtT(r.tiempo.semana)}</td>` : ''}<td class="when">${fmtD(r.actualizado)}</td><td class="acts"><button class="linkbtn" data-reset="${i}">Reiniciar</button>${roleBtn(r, i)}${gSel(r, i)}</td></tr>`).join('') || `<tr><td colspan="${SECTIONS.length + (sup ? 5 : 3)}">${rows.length ? 'Nadie en este grupo.' : 'Todavía nadie ha iniciado sesión.'}</td></tr>`}</tbody></table></div>
+    ${sup ? groupAdmin() : ''}
     ${sup ? `<h2 class="team-h2">Administradores</h2>${admins.length ? `<ul class="adm-list">${admins.map((m, i) => `<li><span>${escH(m)}${rows.some(r => r.correo === m) ? '' : ' <small>no aparece en la tabla</small>'}</span><button class="linkbtn" data-unrole="${i}">Quitar admin</button></li>`).join('')}</ul>` : '<p class="small">Además de ti, nadie tiene el rol de administrador.</p>'}` : ''}
     <h2 class="team-h2">Cómo avanza el equipo por sección</h2>
-    ${secStats(rows, sup)}
+    ${secStats(view, sup)}
     <h2 class="team-h2">Preguntas y ejercicios que más falla el equipo</h2>
-    ${hardest(rows)}`);
+    ${hardest(view)}`);
   $('#teamRe').onclick = () => showTeam(true);
-  $$('[data-who]').forEach(b => b.onclick = () => showStudent(rows[+b.dataset.who], () => showTeam(rows, modo)));
-  $('#teamCsv').onclick = () => teamCsv(rows, sup);
+  $$('[data-who]').forEach(b => b.onclick = () => showStudent(view[+b.dataset.who], () => showTeam(rows, modo)));
+  $('#teamCsv').onclick = () => teamCsv(view, sup);
   if (sup) at.querySelector('.team-act').insertAdjacentHTML('beforeend', '<p class="small">Como super admin puedes dar o quitar el rol de administrador. El rol se da al correo que ves en la fila. Un admin ve todas las secciones, las soluciones, este panel y la clase en vivo, pero no puede cambiar roles.</p>');
   const setRole = async (b, mail, on) => {
     if (on && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = `¿Hacer admin a ${mail}? Confirmar`; return; }
@@ -667,15 +705,47 @@ async function showTeam(rows, modo) {
     try { await C.setAdminRole(mail, on); toast(on ? `${mail} ahora es administrador.` : `${mail} ya no es administrador.`); if (at.isConnected) showTeam(rows); }
     catch (e) { console.warn(e); b.disabled = false; b.textContent = 'No se pudo: pega las reglas nuevas'; }
   };
-  $$('[data-role]').forEach(b => b.onclick = () => { const m = rows[+b.dataset.role].correo; setRole(b, m, !admins.includes(m)); });
+  $$('[data-role]').forEach(b => b.onclick = () => { const m = view[+b.dataset.role].correo; setRole(b, m, !admins.includes(m)); });
   $$('[data-unrole]').forEach(b => b.onclick = () => setRole(b, admins[+b.dataset.unrole], false));
   $$('[data-reset]').forEach(b => b.onclick = async () => {
-    const r = rows[+b.dataset.reset], who = r.nombre || r.correo || 'esta persona';
+    const r = view[+b.dataset.reset], who = r.nombre || r.correo || 'esta persona';
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = `¿Borrar todo el progreso de ${who}? Confirmar`; return; }
     b.disabled = true; b.textContent = 'Reiniciando…';
     try { await C.resetUser(r.id); toast(`Se reinició el progreso de ${who}.`); Object.assign(r, { aprobadas: [], mejor: {}, fallas: {}, tiempo: { total: 0, semana: 0, sec: {} }, actualizado: new Date() }); if (at.isConnected) showTeam(rows); }
     catch (e) { b.textContent = 'No se pudo: actualiza las reglas de Firestore'; console.warn(e); }
   });
+  $$('[data-gf]').forEach(b => b.onclick = () => { teamG = b.dataset.gf; showTeam(rows, modo); });
+  const saveG = async (change, done, b) => {
+    if (b) { b.disabled = true; b.innerHTML = '<span class="spin" aria-hidden="true"></span>Guardando…'; }
+    try { await C.saveGroups(g => { const c = cleanGroups(g); change(c); return cleanGroups(c); }); if (done) toast(done); if (at.isConnected) showTeam(rows, modo); }
+    catch (e) { console.warn(e); toast('No se pudo guardar el grupo. Revisa que pegaste las reglas nuevas del README (bloque «config/grupos»).', 9000); if (at.isConnected) showTeam(rows, modo); }
+  };
+  $$('[data-gs]').forEach(s => s.onchange = () => {
+    const r = view[+s.dataset.gs], v = s.value; s.disabled = true;
+    saveG(g => { if (v) g.miembros[r.id] = v; else delete g.miembros[r.id]; }, null);
+  });
+  $$('.glist [data-gsave]').forEach(b => b.onclick = () => {
+    const li = b.closest('li'), id = li.dataset.gid, nombre = li.querySelector('[type=text]').value.trim(), color = li.querySelector('[type=color]').value;
+    if (!nombre) { toast('El grupo necesita un nombre.'); return; }
+    saveG(g => { const x = g.lista.find(x => x.id === id); if (x) Object.assign(x, { nombre, color }); }, `Grupo «${nombre}» guardado.`, b);
+  });
+  $$('.glist [data-gdel]').forEach(b => b.onclick = () => {
+    const li = b.closest('li'), id = li.dataset.gid, nombre = groups.lista.find(g => g.id === id)?.nombre || '';
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = `¿Borrar «${nombre}»? Las personas quedan sin grupo. Confirmar`; return; }
+    saveG(g => { g.lista = g.lista.filter(x => x.id !== id); for (const [k, v] of Object.entries(g.miembros)) if (v === id) delete g.miembros[k]; }, `Grupo «${nombre}» borrado.`, b);
+  });
+  const addB = at.querySelector('[data-gadd]');
+  if (addB) {
+    const li = addB.closest('li'), name = li.querySelector('[type=text]');
+    const add = () => {
+      const nombre = name.value.trim(), color = li.querySelector('[type=color]').value;
+      if (!nombre) { toast('Escribe el nombre del grupo.'); name.focus(); return; }
+      if (groups.lista.length >= 30) { toast('Puedes tener hasta 30 grupos.'); return; }
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      saveG(g => { g.lista.push({ id, nombre, color }); }, `Grupo «${nombre}» creado. Asígnalo con el selector de cada fila.`, addB);
+    };
+    addB.onclick = add; name.onkeydown = e => { if (e.key === 'Enter') add(); };
+  }
 }
 /* por sección: cuántos aprobaron, en cuántos intentos y cuánto tiempo de estudio les tomó (promedio de quienes aprobaron) */
 function secStats(rows, sup) {
@@ -692,7 +762,7 @@ function secStats(rows, sup) {
 /* avance detallado de una persona: se lee su progreso completo solo al abrirlo */
 async function showStudent(r, back) {
   const C = window.Curso;
-  main.innerHTML = `<section class="team stu"><p class="crumb"><button class="linkbtn" id="stuBack">‹ Volver al equipo</button></p><h1>${escH(r.nombre || 'Sin nombre')}</h1><p class="lead">${escH(r.correo)}</p><p class="lead loading"><span class="spin" aria-hidden="true"></span>Cargando su avance…</p></section>`;
+  main.innerHTML = `<section class="team stu"><p class="crumb"><button class="linkbtn" id="stuBack">‹ Volver al equipo</button></p><h1>${escH(r.nombre || 'Sin nombre')}</h1><p class="lead">${escH(r.correo)} ${gChip(r.grupo)}</p><p class="lead loading"><span class="spin" aria-hidden="true"></span>Cargando su avance…</p></section>`;
   const at = main.firstElementChild; $('#stuBack').onclick = back; scrollTo(0, 0);
   let o;
   try { o = await C.fetchStudent(r.id); } catch (e) { console.warn(e); }
@@ -790,8 +860,8 @@ function hardest(rows) {
 function teamCsv(rows, sup) {
   // un texto que empieza como fórmula se ejecutaría al abrir el archivo en Excel: el apóstrofo lo deja como texto
   const q = v => `"${String(v ?? '').replace(/^(?=\s*[=+\-@\t\r])/, "'").replace(/"/g, '""')}"`;
-  const head = ['Nombre', 'Correo', ...SECTIONS.map(s => `S${s.id} ${s.title}`), 'Secciones aprobadas', ...(sup ? ['Minutos totales', 'Minutos últimos 7 días'] : []), 'Última actividad'];
-  const body = rows.map(r => [r.nombre, r.correo, ...SECTIONS.map(s => r.aprobadas.includes(s.id) ? 'Aprobada' : r.mejor[s.id] !== undefined ? Math.round(r.mejor[s.id] * 100) + '%' : ''), r.aprobadas.length, ...(sup ? [Math.round(r.tiempo.total / 60), Math.round(r.tiempo.semana / 60)] : []), r.actualizado ? r.actualizado.toLocaleString('es-CL') : '']);
+  const head = ['Nombre', 'Correo', 'Grupo', ...SECTIONS.map(s => `S${s.id} ${s.title}`), 'Secciones aprobadas', ...(sup ? ['Minutos totales', 'Minutos últimos 7 días'] : []), 'Última actividad'];
+  const body = rows.map(r => [r.nombre, r.correo, r.grupo?.nombre || '', ...SECTIONS.map(s => r.aprobadas.includes(s.id) ? 'Aprobada' : r.mejor[s.id] !== undefined ? Math.round(r.mejor[s.id] * 100) + '%' : ''), r.aprobadas.length, ...(sup ? [Math.round(r.tiempo.total / 60), Math.round(r.tiempo.semana / 60)] : []), r.actualizado ? r.actualizado.toLocaleString('es-CL') : '']);
   const csv = '\ufeff' + [head, ...body].map(l => l.map(q).join(';')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));

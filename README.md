@@ -119,6 +119,11 @@ service cloud.firestore {
       allow read: if esAdmin();
       allow write: if esSuper();
     }
+    match /config/grupos {
+      allow read: if esAdmin();
+      allow write: if esSuper() && request.resource.data.lista is list && request.resource.data.lista.size() <= 30
+        && request.resource.data.miembros is map;
+    }
     match /config/clase {
       allow read: if request.auth != null;
       allow write: if esAdmin();

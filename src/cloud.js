@@ -197,6 +197,14 @@ async function start() {
   };
   // el detalle de una persona: su progreso completo, ya limpio
   C.fetchStudent = async uid => { const d = await F.getDocFromServer(F.doc(db, 'progreso', uid)); return d.exists() ? readCloud(d.data()) : null; };
+  // grupos del equipo: { lista: [{ id, nombre, color }], miembros: { uid: id } }. Los lee cualquier admin y solo el super admin los cambia.
+  const GRUPOS = F.doc(db, 'config', 'grupos');
+  C.fetchGroups = async () => { const d = await F.getDocFromServer(GRUPOS); return d.exists() ? d.data() : {}; };
+  C.saveGroups = change => F.runTransaction(db, async tx => {
+    const cur = await tx.get(GRUPOS), next = change(cur.exists() ? cur.data() : {});
+    tx.set(GRUPOS, { lista: next.lista, miembros: next.miembros, actualizado: F.serverTimestamp() });
+    return next;
+  });
   C.fetchAdmins = async () => [...new Set(mails(await F.getDocFromServer(ADMINS)))];
   C.setAdminRole = (mail, on) => F.runTransaction(db, async tx => {
     const list = mails(await tx.get(ADMINS)).filter(x => x !== low(mail));

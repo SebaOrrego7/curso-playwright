@@ -12,6 +12,7 @@ const admin = m => m === SUPER || (docs['config/admins']?.correos || []).include
 const puede = (op, ruta, u) => {
   if (!u) return false;
   if (ruta === 'config/admins') return op === 'leer' ? admin(u.email) : u.email === SUPER;
+  if (ruta === 'config/grupos') return op === 'leer' ? admin(u.email) : u.email === SUPER;
   if (ruta === 'config/clase') return op === 'leer' || admin(u.email);
   return ruta === 'progreso/' + u.uid || ruta === 'resumen/' + u.uid || admin(u.email);
 };
@@ -384,6 +385,43 @@ Object.assign(casos, {
     await p.click('#stuBack'); await p.waitForSelector('.tstat');
     assert.ok(/1 de \d+/.test(await p.locator('.tstat tbody tr').first().innerText()));
     if (process.env.FOTOS) await p.screenshot({ path: '/tmp/team.png', fullPage: true });
+  },
+  async grupos() { // el super admin crea grupos con color, los asigna y filtra; un admin los ve sin poder cambiarlos
+    for (const [u, n] of [['u-ana', 'Ana'], ['u-bea', 'Bea'], ['u-ciro', 'Ciro']]) docs['progreso/' + u] = { nombre: n, correo: n.toLowerCase() + '@x.cl', foto: '', estado: '{}', resumen: { aprobadas: [], mejor: {}, vistas: {}, fallas: {} } };
+    const p = await entrar(SUPER); await ir(p, '#equipo'); await p.waitForSelector('.tteam');
+    assert.equal(await p.locator('.gbar').count(), 0, 'sin grupos no hay filtro');
+    await p.fill('.gnew [type=text]', 'Grupo 1'); await p.click('[data-gadd]');
+    await espera(() => docs['config/grupos']?.lista?.length === 1, 'grupo creado');
+    await p.waitForSelector('.gsel');
+    await p.fill('.gnew [type=text]', 'Grupo <b>2</b>'); await p.locator('.gnew [type=text]').press('Enter');
+    await espera(() => docs['config/grupos']?.lista?.length === 2, 'segundo grupo');
+    const [g1, g2] = docs['config/grupos'].lista;
+    assert.ok(/^#[0-9a-f]{6}$/.test(g1.color) && g1.color !== g2.color, 'colores distintos por defecto');
+    await p.waitForFunction(() => document.querySelectorAll('.gsel').length === 4 && document.querySelectorAll('.gsel option').length === 12);
+    const fila = n => p.locator('.tteam tbody tr', { hasText: n });
+    await fila('Ana').locator('.gsel').selectOption(g1.id); await espera(() => docs['config/grupos'].miembros['u-ana'] === g1.id, 'ana en g1');
+    await p.waitForFunction(() => !document.querySelector('.gsel[disabled]'));
+    await fila('Bea').locator('.gsel').selectOption(g1.id); await espera(() => docs['config/grupos'].miembros['u-bea'] === g1.id, 'bea en g1');
+    await p.waitForFunction(() => !document.querySelector('.gsel[disabled]') && document.querySelectorAll('.tteam .gchip').length === 2);
+    assert.equal((await p.locator('.gbar .gchip', { hasText: 'Grupo 1' }).innerText()).replace(/\s/g, ''), 'Grupo12');
+    assert.ok((await p.locator('.gbar').innerHTML()).includes('&lt;b&gt;'), 'nombre escapado');
+    await p.click('.gbar [data-gf="' + g1.id + '"]'); await p.waitForFunction(() => document.querySelectorAll('.tteam tbody tr').length === 2);
+    await p.click('.gbar [data-gf="-"]'); await p.waitForFunction(() => document.querySelectorAll('.tteam tbody tr').length === 2);
+    assert.match(await p.locator('.tteam tbody').innerText(), /Ciro/);
+    await p.click('.gbar [data-gf="' + g2.id + '"]'); await p.waitForSelector('text=Nadie en este grupo.');
+    await p.click('.gbar [data-gf=""]'); await p.waitForFunction(() => document.querySelectorAll('.tteam tbody tr').length === 4);
+    // renombrar y cambiar color
+    const li = p.locator(`.glist li[data-gid="${g1.id}"]`);
+    await li.locator('[type=text]').fill('Mañana'); await li.locator('[type=color]').fill('#123456'); await li.locator('[data-gsave]').click();
+    await espera(() => docs['config/grupos'].lista[0].nombre === 'Mañana' && docs['config/grupos'].lista[0].color === '#123456', 'renombrado');
+    // borrar deja a sus personas sin grupo
+    await p.waitForSelector(`.glist li[data-gid="${g1.id}"] [data-gdel]`);
+    await p.click(`.glist li[data-gid="${g1.id}"] [data-gdel]`); await p.click(`.glist li[data-gid="${g1.id}"] [data-gdel]`);
+    await espera(() => docs['config/grupos'].lista.length === 1 && !Object.keys(docs['config/grupos'].miembros).length, 'borrado');
+    // un admin ve chips y filtro, pero no edita
+    docs['config/grupos'].miembros['u-ciro'] = g2.id; docs['config/admins'] = { correos: ['eva@x.cl'] };
+    const e = await entrar('eva@x.cl'); await ir(e, '#equipo'); await e.waitForSelector('.tteam .gchip');
+    assert.deepEqual([await e.locator('.gsel').count(), await e.locator('.glist').count(), await e.locator('.gbar').count()], [0, 0, 1]);
   },
   async semana() { // R3-02: los últimos 7 días se suman al abrir el panel; valores falsos o antiguos no lo rompen
     const dia = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10), fila = (n, tiempo, hace = 0) => { docs['progreso/' + n] = { nombre: n, correo: n + '@x.cl', foto: '', estado: '{}', resumen: { aprobadas: [], mejor: {}, vistas: {}, fallas: {}, tiempo }, reinicio: null, actualizado: { __t: Date.now() - hace * 864e5 } }; };
