@@ -13,6 +13,7 @@ const Engine = (() => {
     if (v instanceof RegExp) return String(v);
     if (typeof v === 'string') return `'${v}'`;
     if (v && v.__loc) return v.desc;
+    if (Array.isArray(v)) return '[' + v.map(fmt).join(', ') + ']';
     if (v && typeof v === 'object') return '{ ' + Object.entries(v).map(([k, x]) => `${k}: ${fmt(x)}`).join(', ') + ' }';
     return String(v);
   }
@@ -86,7 +87,7 @@ const Engine = (() => {
   /* ---------- motores de búsqueda: cada uno recibe un elemento contenedor ---------- */
   const Q = {
     getByRole(scope, root, role, o = {}) {
-      return all(scope).filter(el => roleOf(el) === role && !hidden(el, root) &&
+      return all(scope).filter(el => roleOf(el) === role && (o.includeHidden || !hidden(el, root)) &&
         (o.name === undefined || textMatch(accName(el), o.name, o.exact)) &&
         (o.level === undefined || el.tagName === 'H' + o.level) &&
         (o.checked === undefined || el.checked === o.checked) &&
@@ -118,7 +119,7 @@ const Engine = (() => {
       if (o) return Q.locator(scope, root, sel).filter(el => filterOk(el, o, root));
       if (sel.__loc) return sel._resolve([scope]);
       let s = String(sel);
-      const partes = s.split(/\s*>>\s*(?=(?:[^"']|"[^"]*"|'[^']*')*$)/);
+      const partes = partirSelector(s);
       if (partes.length > 1) return partes.reduce((l, x) => uniq(l.flatMap(sc => Q.locator(sc, root, x))), [scope]);
       if (s.startsWith('xpath=') || s.startsWith('//') || s.startsWith('..')) {
         s = s.replace(/^xpath=/, '');
@@ -129,9 +130,12 @@ const Engine = (() => {
         return out;
       }
       if (s.startsWith('text=')) { const m = s.slice(5).trim().match(/^(["'])(.*)\1$/); return Q.getByText(scope, root, m ? m[2] : s.slice(5), { exact: !!m }); }
+      const motor = s.match(/^(?!css=)([\w:-]+)=/);
+      if (motor) throw new PWError(`El selector «${motor[1]}=» no está soportado en el laboratorio. Usa un localizador como getByRole() o getByTestId().`);
       return cssPW(scope, root, s.replace(/^css=/, ''));
     }
   };
+  const partirSelector = s => s.split(/\s*>>\s*(?=(?:[^"']|"[^"]*"|'[^']*')*$)/);
   // CSS con los agregados de Playwright (:has-text, :text, :text-is y :visible): se marcan los elementos y se busca por la marca
   function cssPW(scope, root, sel) {
     const marcas = [];
@@ -140,7 +144,7 @@ const Engine = (() => {
       const css = sel.replace(/:(has-text|text-is|text)\(\s*(["'])(.*?)\2\s*\)|:visible(?![\w-])/g, (_, k, q, t) => marcar(
         !k ? all(root).filter(e => !hidden(e, root)) : k === 'has-text' ? all(root).filter(e => textMatch(e.textContent, t)) : Q.getByText(root, root, t, { exact: k === 'text-is' })));
       return [...scope.querySelectorAll(css)];
-    } catch { throw new PWError(`Selector CSS inválido: ${sel}`); }
+    } catch { throw new PWError(`Selector CSS inválido o no soportado en el laboratorio: ${sel}`); }
     finally { marcas.forEach(([a, els]) => els.forEach(e => e.removeAttribute(a))); }
   }
   const GETTERS = ['getByRole', 'getByText', 'getByLabel', 'getByPlaceholder', 'getByTestId', 'getByAltText', 'getByTitle', 'locator'];
@@ -264,8 +268,17 @@ const Engine = (() => {
     async all() { return this._resolve().map((_, i) => this.nth(i)); }
   }
   const kindsDe = (g, a) => [g, ...(a[0]?.kinds || []), ...(a[1]?.has?.kinds || []), ...(a[1]?.hasNot?.kinds || [])];
+  // pasos de un localizador: «>> nth=0» y «>> visible=true» se aplican a toda la lista, no a cada contenedor
+  const pasosDe = (g, a) => {
+    if (g !== 'locator' || typeof a[0] !== 'string' || !/(^|>>)\s*(nth|visible)=/.test(a[0])) return [{ k: g, a, kinds: kindsDe(g, a) }];
+    const ps = partirSelector(a[0].trim()).map(x => {
+      const m = x.match(/^(?:nth=(-?\d+)|visible=(true|false))$/);
+      return !m ? { k: 'locator', a: [x] } : m[1] ? { k: 'nth', i: +m[1] } : { k: 'filter', o: { visible: m[2] === 'true' } };
+    });
+    return a[1] ? [...ps, { k: 'filter', o: a[1], kinds: kindsDe(g, a) }] : ps;
+  };
   for (const g of GETTERS) {
-    Locator.prototype[g] = function (...a) { return this._add({ k: g, a, kinds: kindsDe(g, a) }, `${g}(${fmtArgs(a)})`); };
+    Locator.prototype[g] = function (...a) { return new Locator(this.run, [...this.steps, ...pasosDe(g, a)], `${this.desc}.${g}(${fmtArgs(a)})`); };
   }
   function filterOk(el, o, root) {
     if (o.hasText !== undefined && !textMatch(el.textContent, o.hasText, false)) return false;
@@ -279,14 +292,14 @@ const Engine = (() => {
   /* ---------- Page ---------- */
   function makePage(run) {
     const page = { __page: true };
-    for (const g of GETTERS) page[g] = (...a) => new Locator(run, [{ k: g, a, kinds: kindsDe(g, a) }], `${g === 'locator' ? 'page.locator' : 'page.' + g}(${fmtArgs(a)})`);
+    for (const g of GETTERS) page[g] = (...a) => new Locator(run, pasosDe(g, a), `${g === 'locator' ? 'page.locator' : 'page.' + g}(${fmtArgs(a)})`);
     // primer paso sin prefijo "page." en la descripción del Locator para que se vea como Playwright
     page.goto = (url, o) => run.action(`page.goto(${fmt(url)})`, { type: 'goto', url }, async e => {
       if (typeof url !== 'string') throw new PWError('page.goto() necesita una URL de texto');
-      let path = url;
-      if (url.startsWith(BASE)) path = url.slice(BASE.length) || '/';
-      else if (/^https?:\/\//.test(url)) throw new PWError(`net::ERR_NAME_NOT_RESOLVED en ${url}. En este laboratorio la app vive en ${BASE} (o usa una ruta relativa como '/login').`);
-      if (!path.startsWith('/')) path = '/' + path;
+      // como en Playwright, la ruta se resuelve contra baseURL: 'login' y '/login' abren la misma página
+      let u; try { u = new URL(url, BASE); } catch { throw new PWError(`page.goto() recibió una URL inválida: ${url}`); }
+      if (u.origin !== BASE) throw new PWError(`net::ERR_NAME_NOT_RESOLVED en ${url}. En este laboratorio la app vive en ${BASE} (o usa una ruta relativa como '/login').`);
+      const path = u.pathname + u.search + u.hash; e.url = BASE + path;
       run.tick(0); run.app.go(path); await sleep(run.delay);
     });
     page.url = () => run.app.url;
@@ -311,7 +324,9 @@ const Engine = (() => {
   }
   // toHaveURL compara el texto completo (con baseURL); los comodines ** y * solo existen en waitForURL
   const conBase = u => /^(\*|[a-z]+:)/i.test(u) ? u : BASE + (u.startsWith('/') ? '' : '/') + u;
-  const urlMatch = (url, u) => u instanceof RegExp ? new RegExp(u.source, u.flags.replace(/[gy]/g, '')).test(url) : typeof u === 'function' ? !!u(new URL(url)) : url === conBase(String(u));
+  // opción ignoreCase de las aserciones de texto y de URL
+  const sinCaso = (x, ic) => ic === undefined ? x : x instanceof RegExp ? new RegExp(x.source, x.flags.replace('i', '') + (ic ? 'i' : '')) : ic ? x.toLowerCase() : x;
+  const urlMatch = (url, u, ic) => u instanceof RegExp ? sinCaso(new RegExp(u.source, u.flags.replace(/[gy]/g, '')), ic).test(url) : typeof u === 'function' ? !!u(new URL(url)) : sinCaso(url, ic) === sinCaso(conBase(String(u)), ic);
   const urlGlob = (url, u) => typeof u !== 'string' ? urlMatch(url, u) : new RegExp('^' + conBase(u).replace(/\*\*|[*{},.+?^$()|[\]\\]/g, (c, i, t) =>
     c === '**' ? '.*' : c === '*' ? '[^/]*' : c === '{' ? '(?:' : c === '}' ? ')' : c === ',' && /\{[^}]*$/.test(t.slice(0, i)) ? '|' : '\\' + c) + '$').test(url);
 
@@ -320,6 +335,7 @@ const Engine = (() => {
     const expect = (subject, msg) => buildMatchers(getRun(), subject, false, msg);
     expect.soft = (subject) => buildMatchers(getRun(), subject, false, undefined, true);
     expect.configure = () => expect;
+    expect.poll = () => { throw new PWError('expect.poll() no está soportado en el laboratorio. Usa una aserción que espera sola, como toHaveText() o toHaveCount(), o expect(async () => { … }).toPass().'); };
     return expect;
   }
   function buildMatchers(run, subject, neg, msg, soft) {
@@ -372,14 +388,36 @@ const Engine = (() => {
         if (!pass && !soft) throw new PWError(`${desc}\n${entry.error}`);
       };
     }
-    return m;
+    // repite un bloque de código hasta que no falle; sin timeout, hasta que se acaba el tiempo del test
+    m.toPass = (o = {}) => {
+      if (typeof subject !== 'function') throw new PWError('toPass() se usa con una función: await expect(async () => { … }).toPass()');
+      return run.action(`expect(async () => { … })${neg ? '.not' : ''}.toPass(${Object.keys(o).length ? fmt(o) : ''})`, { type: 'assert', matcher: 'toPass', neg }, async () => {
+        const inicio = run.clock, pausas = o.intervals?.length ? o.intervals : [100, 250, 500, 1000];
+        for (let i = 0; ; i++) {
+          const n = run.entries.length; let err = null;
+          run.esperando++;   // mientras corre el bloque, esta aserción solo espera
+          try { await subject(); } catch (x) { err = x; } finally { run.esperando--; }
+          if (run.fin) throw run.fin;
+          if (!err !== !!neg) return;
+          if (o.timeout && run.clock - inicio >= o.timeout) throw new PWError(`Timeout ${o.timeout}ms: el bloque de toPass() ${neg ? 'nunca falló' : 'siguió fallando'}.\n  ${err?.message || ''}`);
+          run.entries.slice(n).forEach(e => { if (e.status === 'fail') { e.status = 'retry'; e.desc += ' (falló, se reintenta)'; e.error = null; run.ui?.update(e); } });
+          const pausa = pausas[Math.min(i, pausas.length - 1)];
+          if (run.clock + pausa >= run.vence) throw run.cancelar(new PWError(`Se acabó el tiempo (${run.limite / 1000} segundos) y el bloque de toPass() ${neg ? 'nunca falló' : 'siguió fallando'}.\n  ${err?.message || ''}`));
+          run.tick(pausa);
+        }
+      });
+    };
+    return new Proxy(m, { get: (t, k) => {
+      if (typeof k === 'string' && k !== 'then' && !(k in t)) throw new PWError(`${k}() no existe o no está soportado en el laboratorio. Revisa cómo se escribe.`);
+      return t[k];
+    } });
   }
   // si el elemento no existe, la aserción falla con y sin .not (salvo visible, oculto, attached y cantidad)
   const cumple = (r, neg) => !r.falta && r.pass !== !!neg;
   function evalLoc(run, subject, name, args, isPage) {
     const exp = args[0];
     if (isPage) {
-      if (name === 'toHaveURL') return { pass: urlMatch(run.app.url, exp), received: run.app.url, why: `URL esperada: ${fmt(exp)}\nURL recibida: ${run.app.url}` + (typeof exp === 'string' && exp.includes('*') ? '\ntoHaveURL() no acepta comodines como **: usa la ruta completa o una expresión regular, por ejemplo /inventario$/' : '') };
+      if (name === 'toHaveURL') return { pass: urlMatch(run.app.url, exp, args[1]?.ignoreCase), received: run.app.url, why: `URL esperada: ${fmt(exp)}\nURL recibida: ${run.app.url}` + (typeof exp === 'string' && exp.includes('*') ? '\ntoHaveURL() no acepta comodines como **: usa la ruta completa o una expresión regular, por ejemplo /inventario$/' : '') };
       const t = run.app.title(); return { pass: exp instanceof RegExp ? exp.test(t) : t === exp, received: t, why: `Título recibido: '${t}'` };
     }
     const list = subject._resolve();
@@ -396,11 +434,12 @@ const Engine = (() => {
       case 'toBeHidden': return { pass: !vis, el, why: 'el elemento sigue visible' };
       case 'toBeAttached': return { pass: !!el, el, why: 'el elemento no existe' };
       case 'toHaveText': case 'toContainText': {
-        if (multiOk) { const ts = list.map(e => norm(e.textContent)); const ok = (x, t) => x instanceof RegExp ? x.test(t) : name === 'toHaveText' ? t === norm(x) : t.includes(norm(x));
+        const ic = args[1]?.ignoreCase;
+        const ok = (x, t) => { if (x instanceof RegExp) return sinCaso(x, ic).test(t); x = sinCaso(norm(x), ic); t = sinCaso(t, ic); return name === 'toHaveText' ? t === x : t.includes(x); };
+        if (multiOk) { const ts = list.map(e => norm(e.textContent));
           // toHaveText exige la lista completa; toContainText acepta un subconjunto en el mismo orden
           let k = 0; const pass = name === 'toHaveText' ? ts.length === exp.length && exp.every((x, i) => ok(x, ts[i])) : (ts.forEach(t => { if (k < exp.length && ok(exp[k], t)) k++; }), k === exp.length); return { pass, received: ts, why: `Recibido: ${JSON.stringify(ts)}` }; }
-        const pass = exp instanceof RegExp ? exp.test(txt) : name === 'toHaveText' ? txt === norm(exp) : txt.includes(norm(exp));
-        return { pass, el, received: txt, why: `Texto esperado: ${fmt(exp)}\nTexto recibido: '${txt}'` };
+        return { pass: ok(exp, txt), el, received: txt, why: `Texto esperado: ${fmt(exp)}\nTexto recibido: '${txt}'` };
       }
       case 'toHaveValue': return { pass: exp instanceof RegExp ? exp.test(c.value) : c.value === exp, el: c, received: c.value, why: `Valor recibido: '${c.value ?? ''}'` };
       case 'toBeChecked': { const want = args[0]?.checked ?? true; return { pass: c.checked === want, el: c, why: `checked = ${c.checked}` }; }
@@ -409,7 +448,7 @@ const Engine = (() => {
       case 'toBeEditable': return { pass: !c.disabled && !c.readOnly, el: c, why: 'no es editable' };
       case 'toBeFocused': return { pass: el === run.foco, el, why: 'no tiene el foco' };
       case 'toBeEmpty': return { pass: !!el && !(el.value ?? el.textContent).trim(), el, why: 'no está vacío' };
-      case 'toHaveAttribute': { const v = el?.getAttribute(exp); const want = args[1]; return { pass: !!el && v !== null && (want === undefined || (want instanceof RegExp ? want.test(v) : v === want)), el, why: `atributo ${exp} = ${v}` }; }
+      case 'toHaveAttribute': { const v = el?.getAttribute(exp), want = args[1], ic = args[2]?.ignoreCase; return { pass: !!el && v !== null && (want === undefined || (want instanceof RegExp ? sinCaso(want, ic).test(v) : sinCaso(v, ic) === sinCaso(want, ic))), el, why: `atributo ${exp} = ${v}` }; }
     }
     return { pass: false, why: 'aserción no soportada en el laboratorio' };
   }
@@ -613,9 +652,9 @@ const Engine = (() => {
     return ks.map(k => k.out ?? k.v).join('');
   }
   // compila el código del alumno; el error de sintaxis siempre sale del código original
-  function compilar(nombres, code) {
-    const original = new AsyncFunction(...nombres, code);
-    try { return new AsyncFunction(...nombres, '__vuelta', vigilarBucles(code)); } catch { return original; }
+  function compilar(nombres, code, F = AsyncFunction) {
+    const original = new F(...nombres, code);
+    try { return new F(...nombres, '__vuelta', vigilarBucles(code)); } catch { return original; }
   }
   const DETENIDO = 'Detuviste la ejecución antes de que terminara.';
   function guardia(alCortar) {
@@ -753,7 +792,9 @@ const Engine = (() => {
         else f.errors.push(`Línea ${ln}: el paso «${line}» no está dentro de un Escenario ni de Antecedentes`);
         lastStep = st; return;
       }
-      if (mode === 'feat') return; // descripción libre de la característica
+      // descripción libre: va justo después del título, antes del primer paso o de la tabla
+      const inicio = mode === 'feat' || (mode === 'bg' && !f.background.length) || (mode === 'sc' && !cur.steps.length) || (mode === 'ex' && !exHead);
+      if (inicio && !/^(given|when|then|and|but|dad[oa]s?|cuando|entonces|pero)\s/i.test(line)) return;
       f.errors.push(`Línea ${ln}: no entiendo «${line}». ` + (es ? 'Los pasos empiezan con Dado, Cuando, Entonces, Y o Pero.' : 'Los pasos empiezan con Given, When, Then, And o But.'));
     });
     const out = [];
@@ -796,9 +837,19 @@ const Engine = (() => {
     const expr = text.replace(/"[^"]*"/g, () => { params.push('texto' + (++n > 1 ? n : '')); return '{string}'; }).replace(/\b\d+\b/g, () => { params.push('numero' + (params.length + 1)); return '{int}'; });
     return `${map[kw] || kw}('${expr.replace(/'/g, "\\'")}', async function (${params.join(', ')}) {\n  // escribe aquí el paso\n});`;
   }
-  function prepareMulti(code) {
-    return prepare(code)
-      .replace(/^[ \t]*(const|let|var)\s+\w+\s*=\s*require\([^)]*\)(\.\w+)?[ \t]*;?/mg, '');
+  /* Cada archivo .js es un módulo con su propio ámbito, como en Node. import y export se pasan a require y exports. */
+  function aModulo(code) {
+    const sale = [], llaves = t => t.replace(/\s+as\s+/g, ': ');
+    const js = code
+      .replace(/^[ \t]*import\s+(?:([\w$]+)\s*,?\s*)?(?:\*\s*as\s+([\w$]+)\s*|(\{[^}]*\})\s*)?from\s*((["'])[^"'\n]*\5)/mg, (_, d, todo, n, de) =>
+        [d && `const ${d} = __defecto(require(${de}))`, todo && `const ${todo} = require(${de})`, n && `const ${llaves(n)} = require(${de})`].filter(Boolean).join('; '))
+      .replace(/^[ \t]*import\s*((["'])[^"'\n]*\2)/mg, 'require($1)')
+      .replace(/^([ \t]*)export\s+default\s+((?:class|(?:async\s+)?function\s*\*?)\s+([\w$]+))/mg, (_, e, t, n) => { sale.push(`default: ${n}`); return e + t; })
+      .replace(/^[ \t]*export\s+default\s+/mg, 'exports.default = ')
+      .replace(/^[ \t]*export\s*\{([^}]*)\}/mg, (_, t) => { for (const x of t.split(',')) { const [a, b = a] = x.trim().split(/\s+as\s+/); if (a) sale.push(`${b}: ${a}`); } return ''; })
+      .replace(/^([ \t]*)export\s+((?:const|let|var|class|(?:async\s+)?function\s*\*?)\s+([\w$]+))/mg, (_, e, t, n) => { sale.push(n); return e + t; });
+    // el bloque permite declarar lo que ya llega como parámetro: const { Given } = require(…)
+    return `{\n${js}\n${sale.length ? `;Object.assign(exports, { ${sale.join(', ')} });\n` : ''}}`;
   }
   async function executeBdd(files, appDef, root, ui, { delay = 160, signal } = {}) {
     const featureFiles = files.filter(f => f.name.endsWith('.feature'));
@@ -807,14 +858,15 @@ const Engine = (() => {
     const result = { code, files: Object.fromEntries(files.map(f => [f.name, f.code])), tests: [], error: null, feature: null };
     const defs = [], before = [], after = [], beforeAll = [], afterAll = [];
     let World = function () {}; let cur = null, tope = 5000; // cada step y cada hook tiene 5 s, como en Cucumber
-    const g = guardia(e => cur?.cancelar(e)), modulo = { exports: {} };
+    const g = guardia(e => cur?.cancelar(e)), dueno = new Map(); let archivo = '';   // dueno: en qué archivo está cada step y cada hook
     const reg = kind => (pattern, a, b) => {
       const fn = typeof a === 'function' ? a : b;
       if (typeof fn !== 'function') throw new PWError(`${kind}('${pattern}') necesita una función como segundo argumento`);
       let c; try { c = compileExpr(pattern); } catch (e) { throw new PWError(`En el step «${pattern}»: ${e.message}`); }
+      dueno.set(fn, archivo);
       defs.push({ kind, pattern: String(pattern), fn, tope: typeof a === 'object' ? a?.timeout : undefined, ...c });
     };
-    const hook = list => (a, b) => list.push(typeof a === 'function' ? a : b);
+    const hook = list => (a, b) => { const fn = typeof a === 'function' ? a : b; dueno.set(fn, archivo); list.push(fn); };
     const browser = { newContext: async () => ({ newPage: async () => makePage(cur), close: async () => {} }), newPage: async () => makePage(cur), close: async () => {} };
     const chromium = { launch: async () => browser };
     const api = {
@@ -822,30 +874,69 @@ const Engine = (() => {
       Before: hook(before), After: hook(after), BeforeAll: hook(beforeAll), AfterAll: hook(afterAll),
       setWorldConstructor: W => { World = W; }, setDefaultTimeout: ms => { tope = ms; },
       World: function (opts) { this.attach = () => {}; this.parameters = opts?.parameters || {}; },
-      chromium, firefox: chromium, webkit: chromium, expect: makeExpect(() => cur), module: modulo, exports: modulo.exports
+      chromium, firefox: chromium, webkit: chromium, expect: makeExpect(() => cur)
     };
-    const names = Object.keys(api);
-    let fn;
-    try { fn = compilar(names, prepareMulti(code)); }
-    catch (e) { result.error = 'Error de sintaxis en los archivos .js: ' + e.message + '\nRevisa paréntesis, llaves y comillas.'; return result; }
-    try { await conTope(fn(...names.map(n => api[n]), g.vuelta), signal); if (g.fin) throw g.fin; }
-    catch (e) { g.parar = true; result.error = e.message; return result; }
+    const names = [...Object.keys(api), 'require', 'module', 'exports', '__defecto'], mods = new Map(), sinJs = n => n.split('/').pop().replace(/\.js$/, '');
+    for (const f of jsFiles) {
+      const js = aModulo(f.code) + `\n//# sourceURL=${f.name}`;
+      try {
+        let fn; try { fn = compilar(names, js, Function); } catch { fn = compilar(names, js); }   // asíncrono solo si usa await fuera de una función
+        mods.set(sinJs(f.name), { fn, name: f.name, code: f.code, module: { exports: {} }, listo: null });
+      } catch (e) {
+        result.error = `Error de sintaxis en ${f.name}: ${e.message}\n` + (/already been declared/.test(e.message) ? 'Dentro de un mismo archivo, cada const, let o class se declara una sola vez.' : 'Revisa paréntesis, llaves y comillas.'); return result;
+      }
+    }
+    const CUKE = ['Given', 'When', 'Then', 'defineStep', 'Before', 'After', 'BeforeAll', 'AfterAll', 'setWorldConstructor', 'setDefaultTimeout', 'World'];
+    // una librería avisa si le piden algo que viene de la otra
+    const libreria = (suyos, de, otra) => new Proxy(Object.fromEntries(Object.entries(api).filter(([k]) => CUKE.includes(k) === suyos)), { get: (t, k) => {
+      if (!(k in t) && Object.hasOwn(api, k)) throw new PWError(`${k} no viene de '${de}'. Impórtalo así: const { ${k} } = require('${otra}');`);
+      return t[k];
+    } });
+    const cuke = libreria(true, '@cucumber/cucumber', '@playwright/test'), pw = libreria(false, '@playwright/test', '@cucumber/cucumber');
+    const carga = m => {
+      if (m.listo) return m.module.exports;
+      const antes = archivo; archivo = m.name; m.listo = Promise.resolve();
+      const propios = { require: pide, module: m.module, exports: m.module.exports, __defecto: x => x?.default ?? x };
+      try { m.listo = Promise.resolve(m.fn(...names.map(n => propios[n] ?? api[n]), g.vuelta)); m.listo.catch(() => {}); return m.module.exports; }
+      finally { archivo = antes; }
+    };
+    const pide = ruta => {
+      if (ruta === '@cucumber/cucumber') return cuke;
+      if (/^(@playwright\/test|playwright|playwright-core)$/.test(ruta)) return pw;
+      const m = /^\.{0,2}\//.test(ruta) && mods.get(sinJs(ruta));
+      if (!m) throw new PWError(/^\.{0,2}\//.test(ruta) ? `No existe el archivo '${ruta}' que pide el require. Archivos disponibles: ${[...mods.values()].map(x => x.name).join(', ')}.` : `El paquete '${ruta}' no está soportado en el laboratorio.`);
+      return carga(m);
+    };
+    // agrega al error en qué archivo ocurrió y qué falta importar o exportar
+    const explica = (e, donde) => {
+      const m = e.message, n = (m.match(/^(?:.*\.)?([\w$]+) is not (?:defined|a constructor)/) || [])[1];
+      if (!n || e instanceof PWError) return m;
+      const en = [...mods.values()].map(x => [x.name, (e.stack || '').indexOf(x.name + ':')]).filter(x => x[1] >= 0).sort((a, b) => a[1] - b[1])[0]?.[0] || donde;
+      const de = [...mods.values()].find(x => x.name !== en && new RegExp(`\\b(class|const|let|var|function)\\s+${n.replace(/\$/g, '\\$')}\\b`).test(sinComentarios(x.code)));
+      if (!de) return `${m} (en ${en})`;
+      return `${m} (en ${en}).\n${n} está en ${de.name}. Revisa las dos partes:\n  • ${de.name} lo exporta: module.exports = { ${n} };\n  • ${en} lo importa: const { ${n} } = require('…/${sinJs(de.name)}');`;
+    };
+    for (const m of mods.values()) {
+      try { archivo = m.name; carga(m); await conTope(m.listo, signal); if (g.fin) throw g.fin; }
+      catch (e) { g.parar = true; result.error = g.fin === e || e instanceof PWError && e.message === DETENIDO ? e.message : `Error al cargar ${m.name}: ${explica(e, m.name)}`; return result; }
+    }
     if (!featureFiles.length) { result.error = 'No hay ningún archivo .feature.'; return result; }
     const feat = parseGherkin(featureFiles.map(f => f.code).join('\n'));
     result.feature = feat;
     if (feat.errors.length) { result.error = 'Error en el .feature:\n' + feat.errors.join('\n'); return result; }
     if (!feat.runs.length) { result.error = 'El .feature no tiene ningún Escenario.'; return result; }
-    try { for (const h of beforeAll) await conTope(h.call({}), signal); } catch (e) { result.error = 'Falló BeforeAll: ' + e.message; return result; }
+    try { for (const h of beforeAll) await conTope(h.call({}), signal); } catch (e) { result.error = 'Falló BeforeAll: ' + explica(e, 'el hook BeforeAll'); return result; }
     for (const sc of feat.runs) {
       cur = new Run(appDef, root, ui, delay); cur.espera = 30000; cur.bdd = true;
       const run = cur, correr = (fn, ms = tope) => { run.plazo(ms); return vigilar(run, g, signal, fn); };
       ui?.testStart('Escenario: ' + sc.title);
       const tr = { title: sc.title, ok: true, error: null, entries: cur.entries, run: cur, steps: [] };
       let world;
-      try { world = new World({ parameters: {} }); } catch (e) { world = {}; tr.ok = false; tr.error = 'Error al crear el World: ' + e.message; }
+      try { world = new World({ parameters: {} }); } catch (e) { world = {}; tr.ok = false; tr.error = 'Error al crear el World: ' + explica(e, 'el World'); }
       const steps = [...feat.background, ...sc.steps];
       try {
-        if (tr.ok) for (const h of before) await correr(() => h.call(world, { pickle: { name: sc.title } }));
+        if (tr.ok) for (const h of before) try { await correr(() => h.call(world, { pickle: { name: sc.title } })); }
+          catch (e) { throw signal?.aborted ? e : new PWError(`Falló el hook Before de ${dueno.get(h)}: ${explica(e, dueno.get(h))}`); }
         tr.pages = Object.values(world).map(v => v?.constructor?.name); // lo que dejó listo el Before
         if (tr.ok && !world.page) throw new PWError('El World no tiene this.page. En un hook Before crea el navegador y la página, por ejemplo:\n  this.browser = await chromium.launch();\n  this.page = await this.browser.newPage();');
         for (const st of tr.ok ? steps : []) {
@@ -868,14 +959,17 @@ const Engine = (() => {
           }
           catch (e) {
             ge.status = 'fail';
-            let msg = e.message;
+            let msg = explica(e, dueno.get(d.fn));
             if (e instanceof TypeError && /undefined/.test(msg)) msg = (/^(async\s*)?(\([^)]*\)|[\w$]+)\s*=>/.test(String(d.fn)) ? '¿Usaste una función flecha (=>)? En Cucumber los steps se escriben con async function () { ... } para poder usar this.\n'
               : 'El step usa algo que no existe. Si es una page de this (por ejemplo this.carro), revisa que el hook Before de world.js la cree con ese nombre.\n') + e.message;
             ge.error = msg; ui?.update(ge); throw new PWError(msg);
           }
         }
       } catch (e) { tr.ok = false; tr.error = tr.error || e.message; }
-      try { for (const h of after) await correr(() => h.call(world, { result: { status: tr.ok ? 'PASSED' : 'FAILED' } })); } catch (e) { if (tr.ok) { tr.ok = false; tr.error = 'Falló el hook After: ' + e.message; } }
+      for (const h of after) {
+        try { await correr(() => h.call(world, { result: { status: tr.ok ? 'PASSED' : 'FAILED' } })); }
+        catch (e) { if (tr.ok) { tr.ok = false; tr.error = `Falló el hook After de ${dueno.get(h)}: ` + explica(e, dueno.get(h)); } break; }
+      }
       await sleep(30);
       const lost = cur.entries.filter(e => !e.awaited);
       if (lost.length) { lost.forEach(e => { e.status = 'lost'; ui?.update(e); }); if (tr.ok) { tr.ok = false; tr.error = 'Falta await en:\n' + lost.map(e => '  • ' + e.desc).join('\n'); } }
@@ -989,9 +1083,9 @@ const Engine = (() => {
       try { return cumple(evalLoc(run, e.loc, e.matcher, e.args, false), e.neg); } catch { return false; } finally { run.root = root; }
     },
     depende: (e, cambiar) => H.pasaCon(e) && !H.pasaCon(e, cambiar),
-    // verificó el texto dentro de sel: tiene que fallar si cambia cualquiera de sus palabras (con exacto, también si sobra algo)
-    dice(rt, sel, texto, { exacto, tras, con } = {}) {
-      const otros = [...texto.matchAll(/[\p{L}]+|\d+/gu)].map(m => texto.slice(0, m.index) + (/\d/.test(m[0]) ? m[0].replace(/\d/g, d => (+d + 1) % 10) : 'zqx') + texto.slice(m.index + m[0].length));
+    // verificó el texto completo dentro de sel: tiene que fallar si cambia cualquiera de sus palabras o si falta la primera o la última letra (con exacto, también si sobra algo)
+    dice(rt, sel, texto, { exacto, tras, con, otros } = {}) {
+      otros ||= [texto.slice(1), texto.slice(0, -1), ...[...texto.matchAll(/[\p{L}]+|\d+/gu)].map(m => texto.slice(0, m.index) + (/\d/.test(m[0]) ? m[0].replace(/\d/g, d => (+d + 1) % 10) : 'zqx') + texto.slice(m.index + m[0].length))];
       if (exacto) otros.push(texto + ' zqx');
       const cambio = nuevo => c => {
         let n = 0;
@@ -1003,17 +1097,19 @@ const Engine = (() => {
       };
       return H.verifs(rt, tras).some(e => (!con || con.includes(e.matcher)) && otros.every(o => H.depende(e, cambio(o))));
     },
-    // verificó que hay n elementos en total: tiene que fallar si aparece uno más
-    cuenta: (rt, caja, item, n, { con, extra = '<li><span>zqx</span></li>' } = {}) => H.verifs(rt).some(e => (!con || con.includes(e.matcher)) && e.foto.querySelector(caja)?.querySelectorAll(item).length === n &&
+    // verificó qué producto es: basta una parte del nombre que lo distinga de los demás («Mochila»), pero no una o dos letras
+    producto: (rt, sel, nombre, todos) => H.dice(rt, sel, nombre, { otros: [...todos.filter(x => !x.includes(nombre)), nombre.replace(/(?<=\p{L}{2})\p{L}+/gu, '')] }),
+    // verificó que hay n elementos en total: tiene que fallar si aparece uno más, igual a los reales pero de otro producto
+    cuenta: (rt, caja, item, n, { con, extra = '<li><span>Producto zqx</span><span class="a-price">$5.990</span><button class="a-btn sm ghost" data-act="del" data-id="zqx">Eliminar</button></li>' } = {}) => H.verifs(rt).some(e => (!con || con.includes(e.matcher)) && e.foto.querySelector(caja)?.querySelectorAll(item).length === n &&
       H.depende(e, c => { c.querySelector(caja).insertAdjacentHTML('beforeend', extra); })),
-    filas: (rt, n, o) => H.cuenta(rt, 'tbody', 'tr', n, { ...o, extra: '<tr><td>zqx</td><td>zqx</td><td>zqx</td></tr>' }),
+    filas: (rt, n, o) => H.cuenta(rt, 'tbody', 'tr', n, { ...o, extra: '<tr><td>Producto zqx</td><td>$5.990</td><td>5</td></tr>' }),
     // verificó que un botón quedó deshabilitado
     apagado: (rt, sel) => H.verifs(rt).some(e => H.depende(e, c => { const b = c.querySelector(sel); if (!b) return false; b.disabled = false; })),
     // verificó la URL: lo esperado coincide con esa ruta y con ninguna otra de la app
     url: (rt, ruta, tras) => (rt.tests || [rt]).some(t => {
       const i = tras ? t.entries.findIndex(e => e.status === 'ok' && tras(e)) : -1;
-      return (!tras || i >= 0) && t.entries.slice(i + 1).some(e => e.matcher === 'toHaveURL' && !e.neg && e.status === 'ok' && urlMatch(BASE + ruta, e.expected) &&
-        !Object.keys(t.run.app.def.routes).some(x => x !== ruta && urlMatch(BASE + x, e.expected)));
+      return (!tras || i >= 0) && t.entries.slice(i + 1).some(e => e.matcher === 'toHaveURL' && !e.neg && e.status === 'ok' && urlMatch(BASE + ruta, e.expected, e.args[1]?.ignoreCase) &&
+        !Object.keys(t.run.app.def.routes).some(x => x !== ruta && urlMatch(BASE + x, e.expected, e.args[1]?.ignoreCase)));
     }),
     noWait: r => !H.code(r, /waitForTimeout/),
     text: el => norm(el?.textContent)

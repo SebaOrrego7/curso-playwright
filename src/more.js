@@ -5,7 +5,8 @@ const login = (r, H) => H.act(r, 'fill', e => e.id === 'u', 'standard_user') && 
 const loginEach = r => r.tests.every(t => t.entries.some(e => e.type === 'action' && e.el?.id === 'p' && e.status === 'ok'));
 const clic = re => e => e.name === 'click' && re.test(e.el?.textContent);
 const quedaUno = (rt, H, o) => H.cuenta(rt, '.a-cartlist', 'li', 1, o);
-const busca = (t, txt) => t.entries.some(e => (e.name === 'fill' || e.name === 'pressSequentially') && e.args?.[0] === txt);
+const busca = (t, txt) => Engine.H.act({ tests: [t] }, 'fill', null, txt);
+const nombres = PRODUCTS.map(p => p.name);
 const noVis = (r, H) => !H.code(r, /isVisible\s*\(/);
 const START = `import { test, expect } from '@playwright/test';\n\n`;
 
@@ -44,7 +45,7 @@ push(1,
       { t: 'Inicia sesión', f: login },
       { t: 'Hace clic en el enlace «Carro»', f: (r, H) => H.act(r, 'click', e => !!e.closest('a[href="/carro"]')) },
       { t: 'Verifica con toHaveURL() que la URL es /carro', f: (r, H) => H.url(r, '/carro') },
-      { t: 'Verifica el título «Tu carro»', f: (r, H) => H.dice(r, 'h1', 'Tu carro') },
+      { t: 'Verifica el título completo «Tu carro»', f: (r, H) => H.dice(r, 'h1', 'Tu carro') },
       { t: 'Verifica el mensaje completo «Tu carro está vacío»', f: (r, H) => H.dice(r, 'p', 'Tu carro está vacío') }
     ],
     hint: 'Un enlace tiene el rol <code>link</code>: <code>page.getByRole(\'link\', { name: \'Carro\' })</code>. Para el título usa el rol <code>heading</code>, y para el mensaje <code>getByText</code>.',
@@ -111,7 +112,7 @@ push(2,
       { t: 'Agrega los dos productos desde el inventario', f: (r, H) => H.act(r, 'click', e => e.dataset.act === 'add' && e.dataset.id === 'mochila') && H.act(r, 'click', e => e.dataset.act === 'add' && e.dataset.id === 'botella') },
       { t: 'Elimina la Botella térmica y no la mochila', f: r => r.tests.some(t => t.state.cart.join() === 'mochila' && t.entries.some(e => e.name === 'click' && e.el?.dataset.act === 'del' && e.el.dataset.id === 'botella')) },
       { t: 'Verifica con toHaveCount(1) que en el carro queda un solo producto en total (sin filtrar por nombre)', f: (r, H) => quedaUno(r, H, { con: ['toHaveCount'] }) },
-      { t: 'Verifica en el carro que el producto que queda es la Mochila urbana', f: (r, H) => H.dice(r, '.a-cartlist li', 'Mochila urbana') },
+      { t: 'Verifica en el carro que el producto que queda es la Mochila urbana', f: (r, H) => H.producto(r, '.a-cartlist li', 'Mochila urbana', nombres) },
       { t: 'No usa nth(), first() ni last()', f: (r, H) => !H.usedAny(r, ['nth', 'first', 'last']) }
     ],
     hint: 'En el carro, cada fila es un <code>listitem</code>. Filtra por texto y busca el botón dentro: <code>page.getByRole(\'listitem\').filter({ hasText: \'Botella térmica\' }).getByRole(\'button\', { name: \'Eliminar\' })</code>. Después de eliminar, la lista tarda un instante en actualizarse; toHaveCount espera.',
@@ -139,7 +140,7 @@ push(2,
       { t: 'Agrega solo el gorro y la botella, en ese orden', f: r => r.tests.some(t => t.state.cart.join() === 'gorro,botella') },
       { t: 'Verifica el contador en 2', f: (r, H) => H.dice(r, '[data-testid=cart-count]', '2') },
       { t: 'Verifica «Quitar» en ambas tarjetas', f: (r, H) => ['gorro', 'botella'].every(id => H.dice(r, `button[data-id=${id}]`, 'Quitar')) },
-      { t: 'Verifica los dos productos del carro y su orden en una sola aserción, con una lista', f: (r, H) => H.dice(r, '.a-cartlist li:first-child', 'Gorro de lana') && H.dice(r, '.a-cartlist li:last-child', 'Botella térmica') && H.verifs(r).some(e => H.depende(e, c => { const l = c.querySelector('.a-cartlist'); if (!l) return false; l.append(l.firstElementChild); })) },
+      { t: 'Verifica los dos productos del carro y su orden en una sola aserción, con una lista', f: (r, H) => H.producto(r, '.a-cartlist li:first-child', 'Gorro de lana', nombres) && H.producto(r, '.a-cartlist li:last-child', 'Botella térmica', nombres) && H.verifs(r).some(e => H.depende(e, c => { const l = c.querySelector('.a-cartlist'); if (!l) return false; l.append(l.firstElementChild); })) },
       { t: 'Verifica el total $22.980', f: (r, H) => H.dice(r, '[data-testid=total]', '22.980') },
       { t: 'Sin CSS/XPath ni nth(), first(), last()', f: (r, H) => H.noCss(r) && !H.usedAny(r, ['nth', 'first', 'last']) }
     ],
@@ -174,8 +175,8 @@ push(3,
     start: START + `test('estados del pago', async ({ page }) => {\n  await page.goto('/checkout');\n\n});`,
     reqs: [
       { t: 'Verifica que el botón Pagar queda deshabilitado', f: (r, H) => H.apagado(r, '[data-act=pagar]') },
-      { t: 'Verifica el texto «Procesando pago…»', f: (r, H) => H.dice(r, '[role=status]', 'Procesando pago') },
-      { t: 'Verifica el texto «Pago aprobado»', f: (r, H) => H.dice(r, '.a-done h2', 'Pago aprobado') },
+      { t: 'Verifica el texto completo «Procesando pago…»', f: (r, H) => H.dice(r, '[role=status]', 'Procesando pago') },
+      { t: 'Verifica el texto completo «Pago aprobado»', f: (r, H) => H.dice(r, '.a-done h2', 'Pago aprobado') },
       { t: 'Al final, verifica que el mensaje de procesando ya no se ve', f: (r, H) => H.verifs(r).some(e => e.foto.querySelector('.a-done:not([hidden])') && H.depende(e, c => { c.querySelector('[role=status]').hidden = false; })) },
       { t: 'Sin waitForTimeout ni isVisible()', f: (r, H) => H.noWait(r) && noVis(r, H) }
     ],
@@ -246,11 +247,11 @@ push(4,
     app: 'tienda',
     start: START + `class InventarioPage {\n  constructor(page) {\n    this.page = page;\n  }\n}\n\ntest('agregar con Page Object', async ({ page }) => {\n\n});`,
     reqs: [
-      { t: 'La clase tiene un método async agregar(nombre)', f: (r, H) => H.code(r, /class\s+InventarioPage[\s\S]*(async\s+agregar\s*\(\s*\w+\s*\)|agregar\s*=\s*async\b)/) },
-      { t: 'La clase define this.contador', f: (r, H) => H.code(r, /this\.contador\s*=/) },
+      { t: 'La clase tiene un método agregar(nombre)', f: (r, H) => H.code(r, /class\s+InventarioPage[\s\S]*(?<![.\w])(this\.)?agregar\s*(\(\s*\w[^()]*\)\s*\{|=\s*(async\b|\(\s*\w|\w+\s*=>))/) },
+      { t: 'La clase tiene la propiedad contador', f: (r, H) => H.code(r, /this\.contador\s*=|\bget\s+contador\s*\(/) },
       { t: 'El test usa new InventarioPage(page) y agrega los productos con agregar(), una llamada por producto o en un bucle', f: (r, H) => {
         const usos = (H.sinComentarios(r.code).match(/\.agregar\s*\(/g) || []).length;
-        return H.code(r, /new\s+InventarioPage\s*\(\s*page\s*\)/) && (usos >= 2 || (usos === 1 && H.code(r, /\bfor\s*\(|\.(forEach|map)\s*\(/)));
+        return H.code(r, /new\s+InventarioPage\s*\(\s*page\s*\)/) && (usos >= 2 || (usos === 1 && H.code(r, /\b(for|while)\s*\(|\.(forEach|map)\s*\(/)));
       } },
       { t: 'Quedan en el carro solo la mochila y el gorro', f: r => r.tests.some(t => [...t.state.cart].sort().join() === 'gorro,mochila') },
       { t: 'Verifica el contador en 2', f: (r, H) => H.dice(r, '[data-testid=cart-count]', '2') }
@@ -290,7 +291,7 @@ test('agregar con Page Object', async ({ page }) => {
     app: 'tienda',
     start: START + `const casos = [\n  // completa los tres casos\n];\n\n`,
     reqs: [
-      { t: 'Crea los tests dentro de un for o forEach', f: (r, H) => H.code(r, /(for\s*\(|\.forEach\s*\()[\s\S]*test\s*\(/) },
+      { t: 'Crea los tests dentro de un bucle (for, forEach o map)', f: (r, H) => H.code(r, /(for\s*\(|\.(forEach|map)\s*\()[\s\S]*test\s*\(/) },
       { t: 'Se ejecutan 3 tests con nombres distintos', f: r => r.tests.length >= 3 && new Set(r.tests.map(t => t.title)).size === r.tests.length },
       { t: 'Cada mensaje completo se verifica en su propio test', f: (r, H) => ['El usuario es obligatorio', 'La contraseña es obligatoria', 'Usuario o contraseña incorrectos'].every(m => r.tests.some(t => H.dice(t, '[role=alert]', m))) },
       { t: 'Cada test verifica con toHaveURL() que sigue en /login', f: (r, H) => r.tests.every(t => H.url(t, '/login')) }
@@ -463,7 +464,7 @@ Esperado:
     reqs: [
       { t: 'Hay un test por escenario (al menos 2)', f: r => r.tests.length >= 2 },
       { t: '2.1: busca «tablet» y verifica «0 productos» y que la tabla no tiene ninguna fila de datos (sin filtrar por texto)', f: (r, H) => r.tests.some(t => busca(t, 'tablet') && H.filas(t, 0) && H.dice(t, '[data-testid=resultados]', '0 productos')) },
-      { t: '2.2: busca «MONITOR» en mayúsculas y verifica que queda 1 fila en total y que contiene «Monitor 24 pulgadas»', f: (r, H) => r.tests.some(t => busca(t, 'MONITOR') && H.filas(t, 1) && H.dice(t, 'tbody tr', 'Monitor 24 pulgadas')) },
+      { t: '2.2: busca «MONITOR» en mayúsculas y verifica que queda 1 fila en total y que contiene «Monitor 24 pulgadas»', f: (r, H) => r.tests.some(t => busca(t, 'MONITOR') && H.filas(t, 1) && H.producto(t, 'tbody tr', 'Monitor 24 pulgadas', APPS.buscador.state().rows.map(x => x[0]))) },
       { t: '2.2: verifica «1 producto»', f: (r, H) => r.tests.some(t => busca(t, 'MONITOR') && H.dice(t, '[data-testid=resultados]', '1 producto')) },
       { t: 'Sin waitForTimeout', f: (r, H) => H.noWait(r) }
     ],

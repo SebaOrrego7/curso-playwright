@@ -169,7 +169,7 @@ module.exports = {
     format: ['progress', 'html:reports/cucumber.html']
   }
 };</code></pre>
-<p>Se ejecuta con <code>npx cucumber-js</code>. Para correr solo algunos escenarios, filtra por nombre: <code>npx cucumber-js --name "Compra"</code>, o por etiqueta: <code>npx cucumber-js --tags @compra</code>. Pasar la ruta de un archivo no sirve aquí: se suma a los <code>paths</code> de la configuración y corren todos los features.</p>
+<p>Se ejecuta con <code>npx cucumber-js</code>. Para correr solo algunos escenarios, filtra por nombre: <code>npx cucumber-js --name "Compra"</code>. Pasar la ruta de un archivo no sirve aquí: se suma a los <code>paths</code> de la configuración y corren todos los features.</p>
 <p class="tip">Ojo: aquí no se usa <code>npx playwright test</code>. Quien ejecuta es Cucumber; Playwright solo maneja el navegador.</p>`
     },
     {

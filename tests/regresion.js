@@ -95,6 +95,10 @@ const casos = {
         test: M({ att: { 1: at({ ans: { 2: { done: true, ok: true, tries: 2, u: 5 } } }) } }, { att: { 1: at({ ans: { 2: { done: true, ok: false, tries: 3, last: false, u: 9 } } }) } }).att[1].ans[2],
         reintento: [M({ att: { 1: at({ seed: 6, n: 1, u: 10 }) } }, { att: { 1: at({ done: true, u: 99, ans: { 0: { done: true } } }) } }).att[1].seed, M({ att: { 1: at({ done: true, u: 99 }) } }, { att: { 1: at({ seed: 6, n: 1, u: 10 }) } }).att[1].seed],
         vacioNoGana: M({ att: { 1: at({ seed: 6 }) } }, { att: { 1: at({ ans: { 0: { done: true } } }) } }).att[1].seed,
+        // el mismo reintento empezado en dos equipos: gana el más respondido, en cualquier orden, y recibe los tests del otro
+        empate: [[1, 0], [0, 1]].map(o => { const x = [at({ seed: 6, n: 1, u: 10, qs: [1, 0, qs[2]], ans: { 0: { done: true }, 1: { done: true } } }), at({ seed: 7, n: 1, u: 99, ans: { 2: { done: true, ok: true, tries: 1, u: 99 } } })]; const r = M({ att: { 1: x[o[0]] } }, { att: { 1: x[o[1]] } }).att[1]; return [r.seed, Object.keys(r.ans).join(), r.ans[2].ok]; }),
+        empateVacio: [[1, 0], [0, 1]].map(o => { const x = [at({ seed: 6, n: 1, u: 10, ans: { 0: { done: true } } }), at({ seed: 7, n: 1, u: 99 })]; return M({ att: { 1: x[o[0]] } }, { att: { 1: x[o[1]] } }).att[1].seed; }),
+        limpio: M({ att: { 1: at({ seed: 8, n: 2, u: 5 }) } }, { att: { 1: at({ seed: 6, n: 1, u: 99, ans: { 0: { done: true }, 2: { done: true, ok: true, tries: 1 } } }) } }).att[1],
         reinicio: [M({ passed: { 1: true }, best: { 1: 1 }, drafts: { a: 'x' }, dt: { a: 9e12 } }, { resetSeen: 50 }), M({ resetSeen: 50 }, { passed: { 1: true } })].map(s => [s.passed, s.drafts, s.resetSeen]),
         ajeno: M({ owner: 'yo', admin: false }, { owner: 'otro', admin: true, clave: true })
       };
@@ -107,6 +111,8 @@ const casos = {
     assert.ok(r.test.ok && r.test.tries === 3);
     assert.deepEqual(r.reintento, [6, 6]);
     assert.equal(r.vacioNoGana, 5);
+    assert.deepEqual([r.empate, r.empateVacio], [[[6, '0,1,2', true], [6, '0,1,2', true]], [6, 6]]);
+    assert.deepEqual([r.limpio.seed, r.limpio.ans], [8, {}]);
     assert.deepEqual(r.reinicio, [[{}, {}, 50], [{}, {}, 50]]);
     assert.ok(r.ajeno.owner === 'yo' && !r.ajeno.admin && !r.ajeno.clave);
   },
@@ -149,6 +155,43 @@ const casos = {
     await p.click('#retry'); const semilla = (await S(p)).att[1].seed; await p.reload(); await dentro(p);
     const a = (await S(p)).att[1]; assert.ok(a.seed === semilla && !a.done && a.n === 1);
     await guardada('ana@x.cl', s => s.att[1]?.seed === semilla);
+  },
+  async dobleReintento() { // R2-01: «Repetir» en un equipo desactualizado no borra el intento en curso del otro
+    const A = await entrar('ana@x.cl'); await poner(A, listo); await ir(A, '#evaluacion-1'); await A.click('#qstart');
+    await A.click('.qdots li:last-child button'); await A.click('#finish'); await A.click('#finish'); await guardada('ana@x.cl', s => s.att[1]?.done);
+    const B = await entrar('ana@x.cl', '#evaluacion-1'); await A.click('#retry');
+    await A.evaluate(() => { const a = Curso.S.att[1]; a.ans[0] = { done: true, ok: true, u: Date.now() }; a.u = Date.now(); Curso.onSave(true); });
+    await guardada('ana@x.cl', s => s.att[1].n === 1 && s.att[1].ans[0]?.done); const semilla = nube('ana@x.cl').att[1].seed;
+    await B.waitForTimeout(20); await B.click('#retry'); await espera(async () => (await S(B)).att[1].seed === semilla, 'B recibe el intento en curso');
+    await A.reload(); await dentro(A); assert.ok((await S(A)).att[1].ans[0].ok && nube('ana@x.cl').att[1].ans[0].ok);
+    // un reintento legítimo parte limpio y el equipo que se quedó atrás no lo deshace
+    await A.click('.qdots li:last-child button'); await A.click('#finish'); await A.click('#finish'); await guardada('ana@x.cl', s => s.att[1].done);
+    await A.click('#retry'); await guardada('ana@x.cl', s => s.att[1].n === 2); await B.evaluate(() => Curso.onSave(true)); await B.click('.qdots li:last-child button'); await B.evaluate(() => { Curso.S.seen[1] = 2; Curso.onSave(true); });
+    await espera(async () => (await S(B)).att[1].n === 2, 'B recibe el reintento'); assert.ok(!nube('ana@x.cl').att[1].done && !Object.values(nube('ana@x.cl').att[1].ans).some(r => r.done));
+  },
+  async almacenamiento() { // R2-02, R2-03: navegador con el almacenamiento bloqueado o lleno
+    for (const f of [['getItem', 'setItem'], ['setItem']]) {   // bloqueado del todo, y lleno: se lee pero no se escribe
+      const c = await navegador(SUPER), p = await abrir(c); await p.click('#gIn'); await dentro(p);
+      await c.addInitScript(fs => { for (const f of fs) { const o = Storage.prototype[f]; Storage.prototype[f] = function (k, ...a) { if (String(k).startsWith('pw-curso')) throw new DOMException('no', 'SecurityError'); return o.call(this, k, ...a); }; } }, f);
+      await p.reload(); await dentro(p); await ir(p, '#evaluacion-1'); assert.ok(!/Revisando/.test(await p.innerText('#main')), f);
+      const antes = await p.evaluate(() => Curso.S.admin); await p.click('#admToggle'); assert.equal(await p.evaluate(() => Curso.S.admin), !antes, f);
+      await p.evaluate(() => Curso.checkRole()); await p.waitForTimeout(100); assert.equal(await p.evaluate(() => Curso.S.admin), !antes, f + ': la elección se conserva');
+    }
+  },
+  async avisoReinicio() { // R2-04: en la evaluación se alcanza a ver el aviso del reinicio
+    const s = await entrar('ana@x.cl'); await poner(s, listo); await enCodigo(s); await s.evaluate(() => Curso.onSave(true)); await guardada('ana@x.cl', x => x.studied[1]);
+    const a = await entrar(SUPER, '#equipo'); await a.evaluate(() => Curso.resetUser('u-ana'));
+    await s.fill('.ed-ta', '// x'); await s.evaluate(() => Curso.onSave(true)); await espera(async () => !(await S(s)).studied[1], 'llega el reinicio'); await s.waitForTimeout(300);
+    assert.match(await s.innerText('#toast'), /reinició tu progreso/); assert.equal(await s.evaluate(() => location.hash), '#seccion-1');
+  },
+  async certificado() { // R2-05 y el resumen «1 de 1 test pasó»
+    const p = await abrir(await navegador(null, { viewport: { width: 390, height: 844 } })); await p.evaluate(() => { for (const x of SECTIONS) { Curso.S.passed[x.id] = Curso.S.studied[x.id] = true; Curso.S.best[x.id] = 1; } Curso.requireLogin = Curso.connecting = false; }); await ir(p, '#certificado');
+    for (const width of [390, 360]) {
+      await p.setViewportSize({ width, height: 844 });
+      const [l, f] = await p.evaluate(() => [document.querySelector('.cert-line').getBoundingClientRect().right, document.querySelector('.cert-foot div:last-child').getBoundingClientRect().left]); assert.ok(l <= f, `${width}: ${l} / ${f}`);
+    }
+    await enCodigo(p); await p.evaluate(() => { const t = document.querySelector('.ed-ta'); t.value = SECTIONS[0].quiz.find(q => q.type === 'code').sol; t.oninput(); });
+    await p.click('#run'); await p.waitForSelector('.rmsg', { timeout: 15000 }); assert.equal(await p.innerText('#ostat'), '1 de 1 test pasó');
   },
   async reinicio() { // el reinicio del administrador gana y un equipo viejo no lo deshace
     const s = await entrar('ana@x.cl', '#seccion-1'); for (let i = 0; i < 4; i++) await s.click('[data-go="1"]');

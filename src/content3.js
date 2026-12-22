@@ -163,8 +163,8 @@ test('pago aprobado', async ({ page }) => {
 });`,
       reqs: [
         { t: 'Hace clic en el botón Pagar', f: (r, H) => H.act(r, 'click', e => /Pagar/.test(e.textContent)) },
-        { t: 'Verifica el texto «Pago aprobado» con una aserción web-first', f: (r, H) => H.dice(r, '.a-done h2', 'Pago aprobado') },
-        { t: 'Verifica que el número de orden contiene 48213', f: (r, H) => H.dice(r, '[data-testid=orden]', '48213') },
+        { t: 'Verifica el texto completo «Pago aprobado» con una aserción web-first', f: (r, H) => H.dice(r, '.a-done h2', 'Pago aprobado') },
+        { t: 'Verifica el número de orden completo, 48213', f: (r, H) => H.dice(r, '[data-testid=orden]', '48213') },
         { t: 'No usa waitForTimeout', f: (r, H) => H.noWait(r) }
       ],
       hint: 'El tiempo de espera por defecto (5 s) alcanza. El número de orden tiene <code>data-testid="orden"</code>; como el texto completo es «N° de orden: 48213», te conviene <code>toContainText</code>.',
@@ -194,7 +194,7 @@ test('buscar teclados', async ({ page }) => {
         { t: 'Escribe «teclado» en el buscador', f: (r, H) => H.act(r, 'fill', e => e.type === 'search', /^teclado$/i) },
         { t: 'Presiona Enter', f: (r, H) => H.has(r, e => e.name === 'press' && e.key === 'Enter') },
         { t: 'Verifica con toHaveCount que la tabla quedó con 2 filas de datos en total (no solo que existen 2 teclados)', f: (r, H) => H.filas(r, 2, { con: ['toHaveCount'] }) },
-        { t: 'Verifica que la primera fila de resultados contiene «Teclado mecánico», por ejemplo con first()', f: (r, H) => H.dice(r, 'tbody tr:first-child', 'Teclado mecánico') && H.verifs(r).some(e => /Teclado mecánico/.test(e.foto.querySelector('tbody tr')?.textContent) && H.depende(e, c => { const f = c.querySelector('tbody tr'); f.parentElement.append(f); })) },
+        { t: 'Verifica que la primera fila de resultados contiene «Teclado mecánico», por ejemplo con first()', f: (r, H) => H.producto(r, 'tbody tr:first-child', 'Teclado mecánico', APPS.buscador.state().rows.map(x => x[0])) && H.verifs(r).some(e => /Teclado mecánico/.test(e.foto.querySelector('tbody tr')?.textContent) && H.depende(e, c => { const f = c.querySelector('tbody tr'); f.parentElement.append(f); })) },
         { t: 'No usa waitForTimeout', f: (r, H) => H.noWait(r) }
       ],
       hint: 'Antes de buscar ya hay 2 filas con «Teclado» en la tabla, así que contar filas filtradas por texto pasaría aunque el buscador no funcionara. Cuenta todas las filas del cuerpo de la tabla: <code>page.getByRole(\'rowgroup\').nth(1).getByRole(\'row\')</code> (el primer rowgroup es el encabezado).',

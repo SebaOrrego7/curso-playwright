@@ -56,7 +56,7 @@ function cleanState(o) {
 
 /* ---------- unir dos copias del progreso (esta pestaña con otra, o este equipo con la nube) ----------
    Nada aprobado, estudiado o respondido se pierde. En borradores e intentos gana lo más reciente:
-   dt = fecha de cada borrador, u = fecha del intento o respuesta, n = número de reintento.
+   dt = fecha de cada borrador, u = fecha del intento o respuesta, n = número de reintento (si empata, gana el intento con más respuestas).
    Un documento antiguo sin fechas cuenta como fecha 0. En empate manda la segunda copia (la guardada). */
 const stamp = prev => Math.max(Date.now(), (prev || 0) + 1);
 const touch = (a, ans) => { ans.u = stamp(ans.u); a.u = stamp(a.u); };
@@ -74,7 +74,14 @@ function mergeAns(a, b) {
 }
 function mergeAtt(a, b) {
   if (!a || !b) return a || b;
-  if (!sameAtt(a, b)) return ((a.n || 0) - (b.n || 0) || (a.u || 0) - (b.u || 0) || doneN(a) - doneN(b)) > 0 ? a : b;
+  if (!sameAtt(a, b)) {
+    const tie = (a.n || 0) === (b.n || 0), w = ((a.n || 0) - (b.n || 0) || doneN(a) - doneN(b) || (a.u || 0) - (b.u || 0)) > 0 ? a : b, l = w === a ? b : a;
+    if (!tie) return w;
+    // el mismo reintento se empezó en dos equipos: queda el más respondido y recibe los tests hechos en el otro (están en todos los intentos)
+    const ans = { ...w.ans };
+    for (const [k, r] of Object.entries(l.ans)) { const i = w.qs.indexOf(l.qs[k]); if (r.tries && i >= 0) ans[i] = mergeAns(ans[i], r); }
+    return { ...w, ans };
+  }
   const top = (b.u || 0) > (a.u || 0) || a.cur < 0 ? b : a, ans = {};
   for (const k of new Set([...Object.keys(a.ans), ...Object.keys(b.ans)])) ans[k] = mergeAns(a.ans[k], b.ans[k]);
   return { ...top, ans, done: !!(a.done || b.done), n: Math.max(a.n || 0, b.n || 0), u: Math.max(a.u || 0, b.u || 0) };
@@ -1121,7 +1128,7 @@ function rCode(card, q, ans, a, changed) {
     });
     const nT = res.tests.length, nOk = res.tests.filter(t => t.ok).length;
     const unit = multi ? ['escenario', 'escenarios'] : ['test', 'tests'];
-    ostat.textContent = res.error ? 'No se pudo ejecutar' : `${nOk} de ${nT} ${nT === 1 ? unit[0] : unit[1]} pasaron`;
+    ostat.textContent = res.error ? 'No se pudo ejecutar' : `${nOk} de ${nT} ${nT === 1 ? unit[0] : unit[1]} ${nT === 1 || nOk === 1 ? 'pasó' : 'pasaron'}`;
     ostat.className = passed ? 'ok' : 'bad';
     if (!passed) $$('#reqs li', card).forEach(li => li.className = 'wait');
     const box = $('.reqs', card);

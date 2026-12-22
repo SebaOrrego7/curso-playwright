@@ -6,7 +6,7 @@ const add = (id, before, after) => {
   q.splice(firstCode < 0 ? q.length : firstCode, 0, ...before);
   q.push(...after);
 };
-const busca = (t, re) => t.entries.some(e => (e.name === 'fill' || e.name === 'pressSequentially') && re.test(e.args?.[0]));
+const busca = (t, re) => Engine.H.act({ tests: [t] }, 'fill', null, re);
 
 /* ---------------- Sección 1 ---------------- */
 add(1, [
@@ -457,8 +457,8 @@ test('pago', async ({ page }) => {
 });`,
     reqs: [
       { t: 'Hace clic en el botón Pagar', f: (r, H) => H.act(r, 'click', e => /Pagar/.test(e.textContent)) },
-      { t: 'Verifica el texto «Pago aprobado» con una aserción web-first', f: (r, H) => H.dice(r, '.a-done h2', 'Pago aprobado') },
-      { t: 'Verifica que el número de orden contiene 48213, con una aserción web-first', f: (r, H) => H.dice(r, '[data-testid=orden]', '48213') },
+      { t: 'Verifica el texto completo «Pago aprobado» con una aserción web-first', f: (r, H) => H.dice(r, '.a-done h2', 'Pago aprobado') },
+      { t: 'Verifica el número de orden completo, 48213, con una aserción web-first', f: (r, H) => H.dice(r, '[data-testid=orden]', '48213') },
       { t: 'No usa waitForTimeout ni isVisible()', f: (r, H) => H.noWait(r) && !H.code(r, /isVisible\s*\(/) },
       { t: 'No usa locator() con CSS ni XPath', f: (r, H) => H.noCss(r) }
     ],

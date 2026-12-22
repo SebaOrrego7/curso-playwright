@@ -211,7 +211,8 @@ const LB = L.replace('secret123', 'clave_mala');
   bien(6,f3,'page local en Before',null,{frep:[[WD,"this.page = await this.browser.newPage();","const page = await this.browser.newPage();\n  this.page = page;"],[WD,"(this.page)","(page)"]]});
   bien(6,f3,'newContext',null,{frep:[[WD,"this.page = await this.browser.newPage();","this.context = await this.browser.newContext();\n  this.page = await this.context.newPage();"]]});
   bien(6,f3,'module.exports multilínea',null,{frep:[['CarroPage.js',"module.exports = { CarroPage };","module.exports = {\n  CarroPage,\n};"]]});
-  bien(6,f3,'module.exports = Clase',null,{frep:[['CarroPage.js',"module.exports = { CarroPage };","module.exports = CarroPage;"]]});
+  bien(6,f3,'module.exports = Clase, importada sin llaves',null,{frep:[['CarroPage.js',"module.exports = { CarroPage };","module.exports = CarroPage;"],[WD,'const { CarroPage } =','const CarroPage =']]});
+  mal(6,f3,'module.exports = Clase, importada con llaves (en Node tampoco funciona)',null,{frep:[['CarroPage.js',"module.exports = { CarroPage };","module.exports = CarroPage;"]]});
   bien(6,f3,'export class',null,{frep:[['CarroPage.js',"module.exports = { CarroPage };",""],['CarroPage.js',"class CarroPage","export class CarroPage"]]});
   bien(6,f3,'gracias toBeVisible desde page',null,{frep:[['CarroPage.js',"this.mensaje = page.getByRole('status');","this.gracias = page.getByText('¡Gracias por tu compra!');"],['compra.steps.js',"toHaveText(mensaje)","toBeVisible()"],['compra.steps.js',"this.carro.mensaje","this.carro.gracias"]]});
   bien(6,f3,'cierra page y browser',null,{frep:[[WD,"await this.browser.close();","await this.page.close();\n  await this.browser.close();"]]});
@@ -255,9 +256,69 @@ const LB = L.replace('secret123', 'clave_mala');
   mal(6, 'Automatiza la compra', 'step que no recibe el valor capturado', null, { frep: [['compra.steps.js', 'async function (producto) {\n  await this.inventario.agregar(producto)', "async function () {\n  await this.inventario.agregar('Mochila urbana')"]] });
   mal(6, 'Automatiza la compra', 'falta crear una page en el Before', null, { frep: [['world.js', 'this.carro = new CarroPage(this.page);', '']] });
 }
+// verificaciones cortadas (N-01), formas naturales que deben valer (N-02, N-03, N-05, N-06, N-08)
+{
+  const P = 'Verifica un pago', Q = 'Automatiza el caso neg', E = 'Elimina un producto', A = 'Arma un carro', C = 'Crea un Page', B = 'Prueba un busc', F3 = 'Automatiza la compra';
+  const MSG = "toHaveText('Usuario o contraseña incorrectos')", LISTA = "toContainText(['Gorro de lana', 'Botella térmica'])", CUENTA = "expect(page.getByRole('listitem')).toHaveCount(1)";
+  for (const x of ["'48'", "'8'", "'4821'", "'8213'", "/^N° de orden: 4/"]) mal(3, P, 'orden cortada ' + x, [["toContainText('48213')", `toContainText(${x})`]]);
+  mal(5, 'Revisa y corrige', 'orden cortada', [["toContainText('48213')", "toContainText('48')"]]);
+  mal(1, Q, 'mensaje sin la última letra', [[MSG, "toContainText('Usuario o contraseña incorrecto')"]]);
+  mal(1, Q, 'mensaje sin la primera letra', [[MSG, "toContainText('suario o contraseña incorrectos')"]]);
+  mal(1, 'Navega con', 'título cortado', [["getByRole('heading', { name: 'Tu carro' })", "getByRole('heading', { name: 'Tu c' })"]]);
+  mal(1, 'Sesión completa', 'título cortado', [["{ name: 'Inventario' }", "{ name: 'Inv' }"]]);
+  mal(2, 'Completa un form', 'mensaje cortado', [["toHaveText('Cuenta creada para Tony Stark')", "toContainText('Cuenta creada para Tony S')"]]);
+  mal(2, 'Agrega un producto', 'botón cortado', [["toHaveText('Quitar')", "toContainText('Q')"]]);
+  mal(5, 'Corrige un test', 'tarea cortada', [["filter({ hasText: 'Revisar casos de regresión' })", "filter({ hasText: 'Revisar casos de reg' })"]]);
+  mal(6, 'Escribe los step', 'total sin el último dígito', null, { frep: [['carro.steps.js', 'toHaveText(texto)', 'toContainText(texto.slice(0, -1))']] });
+  bien(2, E, 'cuenta los botones Eliminar', [[CUENTA, "expect(page.getByRole('button', { name: 'Eliminar' })).toHaveCount(1)"]]);
+  bien(2, E, 'cuenta los textos Eliminar', [[CUENTA, "expect(page.getByText('Eliminar')).toHaveCount(1)"]]);
+  bien(2, E, 'cuenta las filas con precio', [[CUENTA, "expect(page.getByRole('listitem').filter({ hasText: '$' })).toHaveCount(1)"]]);
+  mal(2, E, 'cuenta el botón de un producto por su nombre', [[CUENTA, "expect(producto('Mochila').getByRole('button', { name: 'Eliminar' })).toHaveCount(1)"]]);
+  mal(2, E, 'cuenta por el precio de la mochila', [[CUENTA, "expect(page.getByText('$29.990', { exact: true })).toHaveCount(1)"]]);
+  bien(4, 'Una suite', 'cuenta los botones Eliminar', [["this.productos = page.getByRole('listitem');", "this.productos = page.getByRole('listitem');\n    this.botones = page.getByRole('button', { name: 'Eliminar' });"], ['expect(carro.productos).toHaveCount(1)', 'expect(carro.botones).toHaveCount(1)']]);
+  bien(3, B, 'filas con $', [["page.getByRole('rowgroup').nth(1).getByRole('row')", "page.getByRole('row').filter({ hasText: '$' })"]]);
+  bien(4, 'Escribe varios', 'filas con $', [["page.getByRole('rowgroup').nth(1).getByRole('row')", "page.getByRole('row').filter({ hasText: '$' })"]]);
+  bien(2, E, 'Mochila', [["toContainText('Mochila urbana')", "toContainText('Mochila')"]]);
+  bien(2, E, '/mochila/i', [["toContainText('Mochila urbana')", 'toContainText(/mochila/i)']]);
+  mal(2, E, 'una letra del producto', [["toContainText('Mochila urbana')", "toContainText('M')"]]);
+  mal(2, E, 'texto que tienen todos los productos', [["toContainText('Mochila urbana')", "toContainText('Eliminar')"]]);
+  bien(2, A, 'lista con nombres cortos', [[LISTA, "toContainText(['Gorro', 'Botella'])"]]);
+  bien(2, A, 'lista de regex cortas', [[LISTA, 'toHaveText([/gorro/i, /botella/i])']]);
+  mal(2, A, 'lista de letras', [[LISTA, "toContainText(['o', 'a'])"]]);
+  mal(3, B, 'primera fila: «Teclado» no distingue cuál', [["toContainText('Teclado mecánico')", "toContainText('Teclado')"]]);
+  bien(4, 'Escribe varios', 'busca con keyboard.type', [["await buscador.fill('mouse');", "await buscador.click();\n    await page.keyboard.type('mouse');"]]);
+  bien(5, 'Convierte un plan', 'busca con keyboard.type', [["await page.getByRole('searchbox').fill('MONITOR');", "await page.getByRole('searchbox').click();\n    await page.keyboard.type('MONITOR');"]]);
+  mal(5, 'Convierte un plan', 'busca en minúsculas', [["fill('MONITOR')", "fill('monitor')"]]);
+  bien(4, 'Genera varios', 'map', [['for (const caso of casos) {', 'casos.map((caso) => {'], ['  });\n}', '  });\n});']]);
+  const DOS = "  await inventario.agregar('Mochila urbana');\n  await inventario.agregar('Gorro de lana');", CONT = "    this.contador = page.getByTestId('cart-count');\n";
+  bien(4, C, 'while', [[DOS, "  const p = ['Gorro de lana', 'Mochila urbana'];\n  while (p.length) await inventario.agregar(p.pop());"]]);
+  bien(4, C, 'get contador()', [[CONT, ''], ['  async agregar(', "  get contador() {\n    return this.page.getByTestId('cart-count');\n  }\n  async agregar("]]);
+  bien(4, C, 'parámetro con valor por defecto', [['async agregar(nombre)', "async agregar(nombre = '')"]]);
+  bien(4, C, 'método que devuelve la promesa', [['async agregar(nombre) {\n    await this', 'agregar(nombre) {\n    return this']]);
+  mal(4, C, 'sin método agregar', [['async agregar(nombre)', 'async sumar(nombre)'], ['inventario.agregar(', 'inventario.sumar(']]);
+  bien(1, Q, 'ignoreCase', [[MSG, "toHaveText('usuario o CONTRASEÑA incorrectos', { ignoreCase: true })"]]);
+  mal(1, Q, 'ignoreCase con texto cortado', [[MSG, "toContainText('usuario o contraseña', { ignoreCase: true })"]]);
+  mal(1, Q, 'ignoreCase: false manda sobre la regex', [[MSG, 'toHaveText(/^usuario o contraseña incorrectos$/i, { ignoreCase: false })']]);
+  bien(1, 'Automatiza tu primer', "goto('login')", [["goto('/login')", "goto('login')"]]);
+  bien(1, 'Automatiza tu primer', 'URL con ignoreCase', T(L + `await expect(page).toHaveURL('/INVENTARIO', { ignoreCase: true });`));
+  bien(3, P, 'toPass', [["await expect(page.getByRole('heading', { name: 'Pago aprobado' })).toBeVisible();", "await expect(async () => {\n    await expect(page.getByRole('heading', { name: 'Pago aprobado' })).toBeVisible({ timeout: 100 });\n  }).toPass();"]]);
+  // N-04: cada archivo .js tiene su propio ámbito, e import/export/require funcionan como en Node
+  const CP = 'CarroPage.js', ST = 'compra.steps.js', WD = 'world.js', cierra = 'module.exports = { CarroPage };';
+  const f = (ok, n, frep) => (ok ? bien : mal)(6, F3, n, null, { frep });
+  f(true, 'la misma constante en dos pages', [[CP, 'class CarroPage {', "const BASE = 'https://demo.qa-lab.cl';\n\nclass CarroPage {"]]);
+  f(true, 'la misma constante en una page y en los steps', [[CP, 'class CarroPage {', 'const ESPERA = 10000;\nclass CarroPage {'], [ST, "Given('que", "const ESPERA = 10000;\nGiven('que"]]);
+  f(true, 'export default e import', [[CP, cierra, ''], [CP, 'class CarroPage', 'export default class CarroPage'], [WD, "const { CarroPage } = require('../../pages/CarroPage');", "import CarroPage from '../../pages/CarroPage.js';"]]);
+  f(true, 'export { } con otro nombre', [[CP, cierra, 'export { CarroPage as Carro };'], [WD, "const { CarroPage } = require('../../pages/CarroPage');", "import { Carro as CarroPage } from '../../pages/CarroPage';"]]);
+  f(true, 'exports.X e import * as', [[CP, cierra, 'exports.CarroPage = CarroPage;'], [WD, "const { CarroPage } = require('../../pages/CarroPage');", "import * as carro from '../../pages/CarroPage';\nconst { CarroPage } = carro;"]]);
+  f(false, 'page sin exportar', [[CP, cierra, '']]);
+  f(false, 'page sin importar', [[WD, "const { CarroPage } = require('../../pages/CarroPage');", '']]);
+  bien(6, 'Escribe el feature', 'descripción en Scenario, Outline y Examples', null, { frep: [['login.feature', 'Scenario: Login exitoso', 'Scenario: Login exitoso\n    El usuario existe y su clave es correcta\n    y puede comprar'], ['login.feature', 'Login con datos inválidos', 'Login con datos inválidos\n    Tres casos'], ['login.feature', 'Examples:', 'Examples:\n      Un error por fila']] });
+  mal(6, 'Escribe el feature', 'texto suelto después de un paso', null, { frep: [['login.feature', 'Then veo el inventario', 'Then veo el inventario\n    y sigue en la tienda']] });
+  mal(6, 'Escribe el feature', 'primer paso con la palabra clave en minúscula', null, { frep: [['login.feature', 'Given que', 'given que']] });
+}
 
 /* ---------- localizadores: el simulador debe encontrar lo mismo que Playwright real ---------- */
-const LOCALIZADORES = `getByRole('listitem',{name:'Mochila urbana'})|getByRole('listitem',{name:/Mochila/})|getByRole('listitem')|getByRole('list')|getByRole('link',{name:'Carro'})|getByRole('link',{name:'Carro',exact:true})|getByText('Carro')|getByText('Carro',{exact:true})|getByRole('heading',{name:'inventario'})|getByRole('heading',{level:3})|getByText('Agregar al carro')|getByRole('button',{name:'Agregar al carro'})|getByTestId('cart-count')|getByText('Usuario')|getByLabel('Usuario')|getByLabel('Contraseña')|getByRole('textbox')|getByRole('textbox',{name:'contraseña'})|getByRole('alert')|getByRole('status')|getByText('Procesando')|getByText('Pago aprobado')|getByRole('row')|getByRole('row',{name:'Teclado'})|getByRole('row',{name:'Monitor 24 pulgadas $129.990 3'})|getByRole('cell',{name:'12',exact:true})|getByRole('columnheader')|getByRole('rowgroup')|getByRole('searchbox')|getByPlaceholder('buscar')|getByLabel('Buscar')|getByRole('checkbox',{name:'Actualizar'})|getByRole('checkbox',{checked:false})|getByRole('option',{name:'Chile'})|getByText('Chile')|getByLabel('correo electrónico')|getByLabel('Correo electrónico',{exact:true})|getByText('Total',{exact:true})|getByRole('paragraph')|getByRole('banner')|locator('li').filter({hasText:'botella'})|locator('li',{hasText:'Botella'})|locator('button',{hasText:'Mochila'})|locator('button:has-text("agregar")')|locator('button:text-is("Agregar al carro")')|locator('text="Inventario"')|locator('ul >> text=Mochila')|locator('p:visible')|locator('li:has-text("gorro"), h1')`.split('|');
+const LOCALIZADORES = `getByRole('listitem',{name:'Mochila urbana'})|getByRole('listitem',{name:/Mochila/})|getByRole('listitem')|getByRole('list')|getByRole('link',{name:'Carro'})|getByRole('link',{name:'Carro',exact:true})|getByText('Carro')|getByText('Carro',{exact:true})|getByRole('heading',{name:'inventario'})|getByRole('heading',{level:3})|getByText('Agregar al carro')|getByRole('button',{name:'Agregar al carro'})|getByTestId('cart-count')|getByText('Usuario')|getByLabel('Usuario')|getByLabel('Contraseña')|getByRole('textbox')|getByRole('textbox',{name:'contraseña'})|getByRole('alert')|getByRole('status')|getByText('Procesando')|getByText('Pago aprobado')|getByRole('row')|getByRole('row',{name:'Teclado'})|getByRole('row',{name:'Monitor 24 pulgadas $129.990 3'})|getByRole('cell',{name:'12',exact:true})|getByRole('columnheader')|getByRole('rowgroup')|getByRole('searchbox')|getByPlaceholder('buscar')|getByLabel('Buscar')|getByRole('checkbox',{name:'Actualizar'})|getByRole('checkbox',{checked:false})|getByRole('option',{name:'Chile'})|getByText('Chile')|getByLabel('correo electrónico')|getByLabel('Correo electrónico',{exact:true})|getByText('Total',{exact:true})|getByRole('paragraph')|getByRole('banner')|locator('li').filter({hasText:'botella'})|locator('li',{hasText:'Botella'})|locator('button',{hasText:'Mochila'})|locator('button:has-text("agregar")')|locator('button:text-is("Agregar al carro")')|locator('text="Inventario"')|locator('ul >> text=Mochila')|locator('p:visible')|locator('li:has-text("gorro"), h1')|locator('p >> nth=0')|locator('ul').locator('li >> nth=1')|locator('li').locator('nth=-1')|locator('p >> visible=true')|locator('p >> visible=false')|locator('li >> nth=1',{hasText:'Botella'})|getByRole('status',{includeHidden:true})|getByRole('alert',{includeHidden:true})`.split('|');
 
 /* ---------- bucles, tiempos y detener: [nombre, código, opciones, resultado esperado] ---------- */
 const V = `test('x', async ({ page }) => {\n`, cierra = '\n});\n';
@@ -299,6 +360,20 @@ const TIEMPOS = [
   ['detener en medio de los pasos', V + "await page.goto('/login');" + "await page.getByLabel('Usuario').fill('x');".repeat(40) + cierra + SEGUNDO, { delay: 170, abort: 800 }, { ok: [false], msg: /Detuviste/, ms: 2500 }],
   ['detener una promesa eterna', V + 'await new Promise(() => {});' + cierra, { abort: 300 }, { ok: [false], msg: /Detuviste/, ms: 2000 }],
   ['señal ya detenida', SEGUNDO, { abort: -1 }, { ok: [], msg: /Detuviste/, ms: 1000 }],
+  ['toPass reintenta hasta que pasa', V + L + "let n = 0; await expect(async () => { n++; expect(page.url()).toContain('inventario'); }).toPass(); expect(n).toBeGreaterThan(1);" + cierra, {}, { ok: [true], ms: 5000 }],
+  ['toPass con timeout', V + "await page.goto('/login'); await expect(async () => { expect(await page.getByText('zzz').count()).toBe(1); }).toPass({ timeout: 2000 });" + cierra, {}, { ok: [false], msg: /Timeout 2000ms.*toPass/, ms: 5000 }],
+  ['toPass que nunca pasa se corta con el test', V + "await page.goto('/login'); await expect(async () => { expect(1).toBe(2); }).toPass();" + cierra, {}, { ok: [false], msg: /30 segundos.*toPass/, ms: 8000 }],
+  ['toPass sobre un localizador', V + "await expect(page.getByText('x')).toPass();" + cierra, {}, { ok: [false], msg: /toPass\(\) se usa con una función/, ms: 3000 }],
+  ['aserción que no existe', V + "await expect(page.getByText('x')).toBeVisble();" + cierra, {}, { ok: [false], msg: /toBeVisble\(\) no existe o no está soportado/, ms: 3000 }],
+  ['motor de selectores no soportado', V + "await page.goto('/login'); await page.locator('role=button').click();" + cierra, {}, { ok: [false], msg: /role=» no está soportado en el laboratorio/, ms: 3000 }],
+  ['módulo: error de sintaxis con el archivo', '', { bdd: [...step(''), { name: 'Mala.js', code: 'class Mala {' }] }, { ok: [], msg: /sintaxis en Mala\.js/, ms: 3000 }],
+  ['módulo: declarado dos veces en el mismo archivo', '', { bdd: [...step(''), { name: 'Mala.js', code: 'const A = 1;\nconst A = 2;' }] }, { ok: [], msg: /Mala\.js[\s\S]*una sola vez/, ms: 3000 }],
+  ['módulo: archivo que no existe', '', { bdd: [...step(''), { name: 'Mala.js', code: "const { X } = require('./Otra');" }] }, { ok: [], msg: /Mala\.js: No existe el archivo '\.\/Otra'/, ms: 3000 }],
+  ['módulo: import de la librería equivocada', '', { bdd: [...step(''), { name: 'Mala.js', code: "const { expect } = require('@cucumber/cucumber');" }] }, { ok: [], msg: /expect no viene de '@cucumber\/cucumber'/, ms: 3000 }],
+  ['módulo: falta importar, se dice dónde está', '', { bdd: [...step('new Mia();'), { name: 'Mia.js', code: 'class Mia {}\nmodule.exports = { Mia };' }] }, { ok: [false], msg: /Mia is not defined \(en s\.js\)[\s\S]*Mia está en Mia\.js/, ms: 3000 }],
+  ['módulo: error en el hook', '', { bdd: [...step(''), { name: 'h.js', code: "const { Before } = require('@cucumber/cucumber');\nBefore(async function () { nada(); });" }] }, { ok: [false], msg: /hook Before de h\.js: nada is not defined/, ms: 3000 }],
+  ['módulo: require circular y datos compartidos', '', { bdd: [...FEATURE, { name: 's.js', code: "const { Given } = require('@cucumber/cucumber'), a = require('./a');\nGiven('uno {string}', async function (x) { if (a.b() !== 'ab' || require('./a') !== a) throw new Error('mal'); });" }, { name: 'a.js', code: "const b = require('./b');\nexports.n = 'a'; exports.b = () => b.n();" }, { name: 'b.js', code: "const a = require('./a');\nexports.n = () => a.n + 'b';" }] }, { ok: [true], ms: 3000 }],
+  ['módulo: while(true) al cargar', '', { bdd: [...step(''), { name: 'Mala.js', code: 'while (true) {}' }] }, { ok: [], msg: /Bucle sin fin/, ms: 4000 }],
   ['step con while(true)', '', { bdd: step('while (true) {}') }, { ok: [false], msg: /Bucle sin fin/, ms: 4000 }],
   ['step que pasa los 5 s de Cucumber', '', { bdd: step('await this.page.waitForTimeout(6000);') }, { ok: [false], msg: /5 segundos/, ms: 3000 }],
   ['detener un step', '', { bdd: step('await new Promise(() => {});'), abort: 300 }, { ok: [false], msg: /Detuviste/, ms: 2000 }],
@@ -377,6 +452,7 @@ const TIEMPOS = [
       root.remove(); return Engine.H.allOk(r);
     });
     anota(expl, 'Explorar: la acción pendiente rompió la ejecución siguiente');
+    anota(await p.evaluate(() => Engine.fmt(['Gorro', /a/])) === "['Gorro', /a/]", 'las listas se muestran como lista en el registro');
     const orden = await p.evaluate(() => SECTIONS.flatMap(s => s.quiz.filter(q => q.type === 'order').flatMap(q => q.items.flatMap((x, a) => q.items.flatMap((y, b) => a < b && x === y && !(q.same || []).some(g => g.includes(a) && g.includes(b)) ? [q.q] : [])))));
     anota(!orden.length, 'preguntas de ordenar con líneas idénticas que no se pueden intercambiar: ' + orden.join(' / '));
   };
