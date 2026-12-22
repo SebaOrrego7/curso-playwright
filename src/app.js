@@ -320,10 +320,11 @@ function route() {
   closeLab();
   setTitle(h);
   // en el sitio publicado, el curso exige iniciar sesión con Google; la portada y la hoja de referencia quedan libres
-  if (/^(seccion|evaluacion|clase)-\d$|^certificado$|^equipo$/.test(h) && (C.connecting || C.requireLogin && (!C.user || C.loading))) return showGate(h);
+  if (/^(seccion|evaluacion|clase|repaso)-\d$|^certificado$|^equipo$/.test(h) && (C.connecting || C.requireLogin && (!C.user || C.loading))) return showGate(h);
   if ((m = h.match(/^seccion-(\d)$/))) return showStudy(+m[1]);
   if ((m = h.match(/^evaluacion-(\d)$/))) return showQuiz(+m[1]);
   if ((m = h.match(/^clase-(\d)$/))) return showClase(+m[1]);
+  if ((m = h.match(/^repaso-(\d)$/))) return showReview(+m[1]);
   if (h === 'equipo') return showTeam();
   if (h === 'certificado') return showCert();
   if (h === 'referencia') return showRef();
@@ -331,8 +332,8 @@ function route() {
 }
 const TITLE = document.title;
 function setTitle(h) {
-  const m = h.match(/^(seccion|evaluacion|clase)-(\d)$/), s = m && sec(+m[2]);
-  const t = s ? `${{ seccion: 'Estudio', evaluacion: 'Evaluación', clase: 'Clase' }[m[1]]} · ${s.id}. ${s.title.replace(/<[^>]+>/g, '')}` : { certificado: 'Certificado', referencia: 'Hoja de referencia', equipo: 'Avance del equipo' }[h];
+  const m = h.match(/^(seccion|evaluacion|clase|repaso)-(\d)$/), s = m && sec(+m[2]);
+  const t = s ? `${{ seccion: 'Estudio', evaluacion: 'Evaluación', clase: 'Clase', repaso: 'Repaso' }[m[1]]} · ${s.id}. ${s.title.replace(/<[^>]+>/g, '')}` : { certificado: 'Certificado', referencia: 'Hoja de referencia', equipo: 'Avance del equipo' }[h];
   document.title = t ? t + ' · PlayLabQA' : TITLE;
 }
 /* deja el foco en un título para que el teclado y los lectores de pantalla sigan desde ahí */
@@ -849,6 +850,7 @@ function tabsHtml(s, tab) {
   return `
       <a href="#seccion-${s.id}" class="${tab === 'e' ? 'on' : ''}" ${tab === 'e' ? 'aria-current="page"' : ''}>Estudio</a>
       <a ${qOpen ? `href="#evaluacion-${s.id}"` : 'aria-disabled="true" title="Termina las lecciones para abrir la evaluación"'} class="${tab === 'q' ? 'on' : ''} ${qOpen ? '' : 'off'}">Evaluación${S.passed[s.id] ? ` <em>${Math.round(S.best[s.id] * 100)}%</em>` : ''}</a>
+      ${S.passed[s.id] || S.admin ? `<a href="#repaso-${s.id}" class="${tab === 'r' ? 'on' : ''}" ${tab === 'r' ? 'aria-current="page"' : ''} title="Las respuestas correctas, tu código y la solución de referencia">Repaso</a>` : ''}
       ${(S.admin || window.Curso?.live?.seccion === s.id) && typeof CLASE !== 'undefined' && CLASE[s.id] ? `<a href="#clase-${s.id}" class="adm-tab ${tab === 'c' ? 'on' : ''}" ${tab === 'c' ? 'aria-current="page"' : ''}>Para la clase</a>` : ''}`;
 }
 let lessonIdx = {};
@@ -1429,6 +1431,36 @@ function celebrate(big) {
   document.body.append(box); setTimeout(() => box.remove(), big ? 4200 : 3400);
 }
 
+/* ---------- repaso: con la sección aprobada se ven las respuestas correctas, la explicación, su código y la solución ---------- */
+function showReview(id) {
+  renderTop();
+  const s = sec(id);
+  if (!s) return showHome();
+  if (!S.passed[id] && !S.admin) { main.innerHTML = sectionHead(s, 'r') + `<p class="lead">El repaso con las respuestas se abre cuando apruebas esta sección.</p>`; return; }
+  const strip = t => String(t).replace(/<[^>]+>/g, '');
+  const mine = q => { const b = id + '-' + q.q, k = Lang.isTS() ? b + '@ts' : b; return q.files ? q.files.map(f => S.drafts[k + '::' + f.name] !== undefined && { name: f.label || f.name, code: S.drafts[k + '::' + f.name] }).filter(Boolean) : S.drafts[k] !== undefined ? [{ code: S.drafts[k] }] : []; };
+  const pre = (c, lang) => `<pre><code${lang ? ` class="${lang}"` : ''}>${escH(c)}</code></pre>`;
+  const body = q => {
+    if (q.type === 'mc' || q.type === 'multi') { const r = rightSet(q, q.opts.length); return (q.code ? pre(q.code) : '') + `<ul class="rv-opts">${q.opts.map((o, i) => `<li class="${r.has(i) ? 'ok' : ''}"><span class="si">${r.has(i) ? '✓' : ''}</span>${o}</li>`).join('')}</ul>`; }
+    if (q.type === 'bug') {   // en TypeScript pueden aparecer líneas nuevas: _map dice a qué línea original corresponde cada una
+      const r = rightSet(q, (q._raw?.lines || q.lines).length), hit = i => r.has(q._map ? q._map[i] : i);
+      return `<ol class="rv-lines">${q.lines.map((l, i) => `<li class="${hit(i) ? 'bad' : ''}"><code>${escH(l)}</code>${hit(i) ? '<em>esta línea</em>' : ''}</li>`).join('')}</ol>`;
+    }
+    if (q.type === 'blanks') return `<pre class="rv-blanks"><code>${q.code.split(/\[\[(.+?)\]\]/).map((p, i) => i % 2 ? `<mark>${escH(p.split('|')[0])}</mark>` : escH(p)).join('')}</code></pre>`;
+    if (q.type === 'order') return `<ol class="rv-lines">${q.items.map(l => `<li><code>${escH(l)}</code></li>`).join('')}</ol>`;
+    if (q.type === 'code') {
+      const m = mine(q), sol = q.files ? q.files.map(f => `<p class="small">${escH(f.label || f.name)}</p>${pre(f.sol, /\.feature$/.test(f.name) ? 'gherkin' : '')}`).join('') : pre(q.sol);
+      return `${q.task ? `<div class="rv-task">${q.task}</div>` : ''}
+        ${m.length ? `<details class="rv-code"><summary>Tu código</summary>${m.map(x => (x.name ? `<p class="small">${escH(x.name)}</p>` : '') + pre(x.code)).join('')}</details>` : ''}
+        <details class="rv-code" ${m.length ? '' : 'open'}><summary>Solución de referencia</summary>${sol}<p class="small">Es una forma de resolverlo; la tuya puede ser distinta y estar igual de bien si cumple los requisitos.</p></details>`;
+    }
+    return '';
+  };
+  const item = (q, i) => `<article class="rv-q"><small>${q.type === 'code' ? (q.final ? 'Desafío final' : 'Test de código') : 'Teoría'} · ${i + 1}</small><h3>${q.type === 'code' ? escH(strip(q.q)) : q.q}</h3>${body(q)}${q.why ? `<p class="rv-why"><b>Por qué:</b> ${q.why}</p>` : ''}</article>`;
+  main.innerHTML = sectionHead(s, 'r') + `<section class="review"><p class="lead">Todas las preguntas de esta sección con su respuesta correcta, y cada ejercicio con tu código y una solución de referencia. Úsalo para repasar cuando quieras.</p>${s.quiz.map(item).join('')}</section>`;
+  addCopy(main);
+}
+
 /* ---------- resultado ---------- */
 let waitTimer = null;
 function finish(id) {
@@ -1456,6 +1488,7 @@ function showResult(id, fresh) {
       <p>${ok ? (nx ? (window.Curso.user ? 'Tu progreso se guarda en tu cuenta.' : 'Tu progreso quedó guardado en este navegador.') : 'Terminaste el curso completo. Ahora practica automatizando un caso real de tu trabajo.') : `${before ? `Tu mejor resultado sigue siendo ${Math.round(S.best[id] * 100)}%. ` : ''}Para aprobar necesitas todos los tests funcionando y ${r.need} de ${r.thN} en teoría: ${why.join(' y ')}. Repasa las lecciones; el próximo intento traerá otras preguntas de teoría y tus tests quedan guardados, aunque hay que volver a ejecutarlos.`}</p>
       <div class="ract">
         ${ok && nx ? `<a class="btn" href="#seccion-${nx.id}">Ir a la sección ${nx.id}</a>` : ''}
+        ${ok ? `<a class="btn ghost" href="#repaso-${id}">Repasar respuestas</a>` : ''}
         ${ok && SECTIONS.every(x => S.passed[x.id]) ? '<a class="btn" href="#certificado">Descargar tu certificado</a>' : ''}
         ${!ok ? `<a class="btn ghost" href="#seccion-${id}">Repasar lecciones</a>` : ''}
         <button class="btn ${ok ? 'ghost' : ''}" id="retry">Repetir evaluación</button>
