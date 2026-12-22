@@ -41,7 +41,9 @@ const MOD = {
     export const getGenerativeModel=(ai,o)=>({ startChat:({history})=>({ sendMessageStream:async(q,op)=>{
       const n=(window.__pedidos||=[]).push({ modelo:o.model, q, sys:o.systemInstruction, h:JSON.parse(JSON.stringify(history)), op }), r=window.__ia(o.model,q,n);
       if(r.error) throw new Error(r.error); if(r.cuelga) await new Promise(()=>{});
-      return { stream:(async function*(){ for(const t of r.trozos){ if(t.espera){ await new Promise(ok=>{ window.__sigue=ok; }); continue; } if(t.error) throw new Error(t.error); yield { text:()=>t }; } window.__fin=n; })() }; } }) });`,
+      return { stream:(async function*(){ for(const t of r.trozos){ if(t.espera){ await new Promise(ok=>{ window.__sigue=ok; }); continue; } if(t.error) throw new Error(t.error); yield { text:()=>t }; } window.__fin=n; })() }; },
+      sendMessage:async q=>{ const n=(window.__pedidos||=[]).push({ modelo:o.model, q, completa:true, h:JSON.parse(JSON.stringify(history)) }), r=(window.__iaCompleta||window.__ia)(o.model,q,n);
+      if(r.error) throw new Error(r.error); if(r.cuelga) await new Promise(()=>{}); window.__fin=n; return { response:{ text:()=>(r.trozos||[]).filter(t=>typeof t==='string').join('') } }; } }) });`,
   'firebase-firestore.js': `const call=async(...a)=>{ const r=await window.__servidor(...a); if(r.error) throw Object.assign(new Error(r.error),{code:r.error}); return r; };
     const rev=v=>Array.isArray(v)?v.map(rev):v&&typeof v==='object'?('__t' in v?{toDate:()=>new Date(v.__t)}:Object.fromEntries(Object.entries(v).map(([k,x])=>[k,rev(x)]))):v;
     const snap=(id,d)=>({ id, exists:()=>!!d, data:()=>rev(d) });
@@ -339,9 +341,12 @@ Object.assign(casos, {
     await p.click('.ai-new'); assert.ok(await p.evaluate(() => __pedidos[0].op.signal && document.querySelectorAll('.ai-msg').length === 0));
     await p.evaluate(() => { __ia = () => ({ trozos: ['nueva'] }); }); await p.click('.ai-sug button >> nth=0'); await libre(p); await p.evaluate(() => __sigue()); await p.waitForTimeout(50);
     assert.equal(await p.locator('.ai-msg').count(), 2); assert.equal(await ultimo(p), 'nueva'); assert.equal((await p.evaluate(() => __pedidos[1].h)).length, 0);
-    for (const r of ['({ cuelga: 1 })', '({ trozos: ["mitad", { espera: 1 }] })']) {
+    // si la respuesta por partes no llega en 30 s y no hubo texto, se pide completa una vez (45 s más); con texto a medias se corta a los 30 s
+    for (const [r, extra] of [['({ trozos: ["mitad", { espera: 1 }] })', 0], ['({ cuelga: 1 })', 45000]]) {
       const n = await p.evaluate(r => { __ia = () => eval(r); return __pedidos.length; }, r); await pregunta(p, 'x'); await p.waitForFunction(n => __pedidos.length > n, n); await p.waitForTimeout(50);
-      await p.clock.runFor(29000); assert.ok(await p.isHidden('.ai-msg.err')); await p.clock.runFor(1500); await p.waitForSelector('.ai-msg.err'); assert.match(await ultimo(p), /tardando demasiado/); await p.click('.ai-new');
+      await p.clock.runFor(29000); assert.ok(await p.isHidden('.ai-msg.err')); await p.clock.runFor(1500); await p.waitForTimeout(50);
+      if (extra) { assert.ok(await p.isHidden('.ai-msg.err')); assert.ok(await p.evaluate(() => __pedidos.at(-1).completa)); await p.clock.runFor(extra); }
+      await p.waitForSelector('.ai-msg.err'); assert.match(await ultimo(p), /tardando demasiado/); await p.click('.ai-new');
     }
     await p.evaluate(() => { __ia = () => ({ trozos: ['ok'] }); }); await pregunta(p, 'x'); await libre(p); assert.equal(await ultimo(p), 'ok');
   },

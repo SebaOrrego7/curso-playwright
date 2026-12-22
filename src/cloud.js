@@ -18,6 +18,7 @@ if (HOSTED) FIREBASE_CONFIG.authDomain = location.hostname;
 const RECAPTCHA_SITE_KEY = '6LfcU04uAAAAABhDE1TfkpBNemkPpo7C7x43qVEI';   // clave del sitio de Fraud Defense (reCAPTCHA Enterprise, tipo Web, por puntuación): es pública
 const AI_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
 const AI_WAIT = 30000; // espera máxima sin recibir nada de la IA
+let noStream = (() => { try { return sessionStorage.getItem('pw-curso-qa.ia-completa') === '1'; } catch { return false; } })();
 const AI_DAILY = 40; // mensajes por persona al día, para cuidar la cuota gratuita
 const C = window.Curso;
 const box = document.getElementById('authBox');
@@ -380,15 +381,27 @@ No entregues soluciones completas de ejercicios de evaluación: guía con pistas
         if (!on()) return;
         text = '';   // lo que alcanzó a decir el modelo anterior no se mezcla
         try {
-          const s = model[k].startChat({ history: st.history });
-          const r = await limit(s.sendMessageStream(`${where()}\n\n${q}`, { signal: me.signal }), AI_WAIT, 'primera respuesta del modelo ' + model[k].model), it = r.stream[Symbol.asyncIterator]();
-          for (let x; !(x = await limit(it.next(), AI_WAIT, 'siguiente trozo del modelo ' + model[k].model)).done;) {
+          const msg = `${where()}\n\n${q}`;
+          if (noStream) {   // en algunas redes la respuesta por partes nunca llega: se pide completa
+            const r = await limit(model[k].startChat({ history: st.history }).sendMessage(msg), AI_WAIT * 1.5, 'respuesta completa del modelo ' + model[k].model);
             if (!on()) return;
-            text += x.value.text(); if (!text.trim()) continue;
-            out.classList.remove('typing'); out.innerHTML = md(text); log.scrollTop = log.scrollHeight;
+            text = r.response.text();
+            if (text.trim()) { out.classList.remove('typing'); out.innerHTML = md(text); log.scrollTop = log.scrollHeight; }
+          } else {
+            const s = model[k].startChat({ history: st.history });
+            const r = await limit(s.sendMessageStream(msg, { signal: me.signal }), AI_WAIT, 'primera respuesta del modelo ' + model[k].model), it = r.stream[Symbol.asyncIterator]();
+            for (let x; !(x = await limit(it.next(), AI_WAIT, 'siguiente trozo del modelo ' + model[k].model)).done;) {
+              if (!on()) return;
+              text += x.value.text(); if (!text.trim()) continue;
+              out.classList.remove('typing'); out.innerHTML = md(text); log.scrollTop = log.scrollHeight;
+            }
           }
           st.i = k; lastErr = null; break;
-        } catch (e) { lastErr = e; if (!/404|not found|429|quota|exhausted|unavailable|503/i.test(String(e.message || e))) break; }
+        } catch (e) {
+          lastErr = e;
+          if (e.code === 'timeout' && !noStream && !text) { noStream = true; try { sessionStorage.setItem('pw-curso-qa.ia-completa', '1'); } catch {} k--; continue; }   // reintenta el mismo modelo pidiendo la respuesta completa
+          if (!/404|not found|429|quota|exhausted|unavailable|503/i.test(String(e.message || e))) break;
+        }
       }
       if (!on()) return;
       if (lastErr) throw lastErr;
