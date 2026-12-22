@@ -31,7 +31,7 @@ function apply(id) {
   const island = `--sea2:${d.sea2};--sea3:${d.sea3};--line:${d.line};--acct:${d.acc};--ok:${d.ok};--bad:${d.bad};--ink:#fff;--mut:${d.mut};--dim:${d.dim};--codei:#f5f0ff;`;
   style.textContent = `
 :root{--sea:${d.sea};--sea2:${d.sea2};--sea3:${d.sea3};--line:${d.line};--code:${d.code};--acc:${d.acc};--acct:${d.acc};--ok:${d.ok};--bad:${d.bad};--mut:${d.mut};--dim:${d.dim};--ink:#fff;--top:${d.sea}eb;--glow:${d.glow};--grad:${d.grad || d.acc};--on:${d.on}}
-:root[data-mode=light]{--sea:#ffffff;--sea2:${l.sea2};--sea3:${l.sea3};--line:${l.line};--acct:${l.acct};--ok:${l.ok};--bad:${l.bad};--ink:${l.ink};--mut:${l.mut};--dim:${l.dim};--top:#ffffffeb;--codei:${l.ink}}
+:root[data-mode=light]{--sea:#ffffff;--sea2:${l.sea2};--sea3:${l.sea3};--line:${l.line};--acct:${l.acct};--ok:${l.ok};--bad:${l.bad};--ink:${l.ink};--mut:${l.mut};--dim:${l.dim};--top:#ffffffeb;--codei:${l.ink};--grad:linear-gradient(135deg,#1d4ed8,#2563eb 55%,#3b82f6);--on:#ffffff;--glow:37,99,235}
 :root[data-mode=light] .runner,:root[data-mode=light] .out,:root[data-mode=light] .editor,:root[data-mode=light] .bug,:root[data-mode=light] pre,:root[data-mode=light] .order.code li{${island}}
 .btn,.badge{color:var(--on)!important}.btn.ghost{color:var(--ink)!important}
 .btn:not(.ghost){background:var(--grad)}.btn:not(.ghost):hover{background:var(--grad);filter:brightness(1.08)}
