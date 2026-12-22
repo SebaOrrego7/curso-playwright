@@ -341,11 +341,12 @@ Object.assign(casos, {
     await p.click('.ai-new'); assert.ok(await p.evaluate(() => __pedidos[0].op.signal && document.querySelectorAll('.ai-msg').length === 0));
     await p.evaluate(() => { __ia = () => ({ trozos: ['nueva'] }); }); await p.click('.ai-sug button >> nth=0'); await libre(p); await p.evaluate(() => __sigue()); await p.waitForTimeout(50);
     assert.equal(await p.locator('.ai-msg').count(), 2); assert.equal(await ultimo(p), 'nueva'); assert.equal((await p.evaluate(() => __pedidos[1].h)).length, 0);
-    // si la respuesta por partes no llega en 30 s y no hubo texto, se pide completa una vez (45 s más); con texto a medias se corta a los 30 s
-    for (const [r, extra] of [['({ trozos: ["mitad", { espera: 1 }] })', 0], ['({ cuelga: 1 })', 45000]]) {
+    // si la respuesta por partes no empieza en 12 s, se pide completa (45 s más); con texto a medias se corta a los 30 s sin recibir nada
+    for (const [r, extra] of [['({ trozos: ["mitad", { espera: 1 }] })', 0], ['({ cuelga: 1 })', 1]]) {
       const n = await p.evaluate(r => { __ia = () => eval(r); return __pedidos.length; }, r); await pregunta(p, 'x'); await p.waitForFunction(n => __pedidos.length > n, n); await p.waitForTimeout(50);
-      await p.clock.runFor(29000); assert.ok(await p.isHidden('.ai-msg.err')); await p.clock.runFor(1500); await p.waitForTimeout(50);
-      if (extra) { assert.ok(await p.isHidden('.ai-msg.err')); assert.ok(await p.evaluate(() => __pedidos.at(-1).completa)); await p.clock.runFor(extra); }
+      if (extra) { await p.clock.runFor(11000); assert.ok(await p.evaluate(() => !__pedidos.at(-1).completa)); await p.clock.runFor(1500); await p.waitForTimeout(50);
+        assert.ok(await p.evaluate(() => __pedidos.at(-1).completa)); await p.clock.runFor(44000); assert.ok(await p.isHidden('.ai-msg.err')); await p.clock.runFor(1500); }
+      else { await p.clock.runFor(29000); assert.ok(await p.isHidden('.ai-msg.err')); await p.clock.runFor(1500); }
       await p.waitForSelector('.ai-msg.err'); assert.match(await ultimo(p), /tardando demasiado/); await p.click('.ai-new');
     }
     await p.evaluate(() => { __ia = () => ({ trozos: ['ok'] }); }); await pregunta(p, 'x'); await libre(p); assert.equal(await ultimo(p), 'ok');
