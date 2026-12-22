@@ -302,6 +302,15 @@ a.rrow[href]:hover{background:var(--sea2)}
 .lesson h2{font-weight:400;font-size:clamp(28px,3vw,38px);line-height:1.1;margin:4px 0 18px;letter-spacing:-.01em}
 .lesson p{margin:0 0 16px}
 .lead{font-size:20px;color:var(--ink);line-height:1.5}
+.cpw{position:relative}
+.cpw>pre{margin-bottom:20px;padding-right:52px}
+.cpb{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:8px;border:1px solid var(--line);background:var(--sea2);color:var(--mut);cursor:pointer;padding:0;transition:color .15s,background .15s}
+.cpw>.cpb{position:absolute;top:8px;right:8px;opacity:.75;--sea2:#2b1d42;--line:#4c386b;--mut:#cdc1e2}
+.cpw:hover>.cpb,.cpb:focus-visible{opacity:1}
+.cpb:hover{color:var(--acct)}.cpb.done{color:var(--ok)}
+.cpb:focus-visible{outline:2px solid var(--acct);outline-offset:1px}
+.cpb.inl{width:26px;height:26px;margin-left:6px;vertical-align:middle;border-radius:7px}
+@media print{.cpb{display:none!important}}
 .lesson pre,.qcard pre{background:var(--code);border-radius:var(--r);padding:16px 18px;margin:0 0 20px;line-height:1.6;font-size:15px;box-shadow:0 0 0 1px var(--line)}
 .lesson pre code,.qcard pre code{font-size:14.5px;overflow-wrap:normal;white-space:pre}
 .lesson :not(pre)>code,.qcard :not(pre)>code,.task code,.fb code{background:var(--sea2);padding:2px 6px;border-radius:5px;color:var(--codei)}

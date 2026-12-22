@@ -216,6 +216,34 @@ function hlG(src) {
   }).join('\n');
 }
 function highlightAll(root) { $$('pre > code', root).forEach(c => { if (!c.dataset.hl) { c.innerHTML = c.classList.contains('gherkin') ? hlG(c.textContent) : hl(c.textContent); c.dataset.hl = 1; } }); }
+/* botón de copiar en los bloques de código y en los comandos (npx …, npm …) de lecciones, clase y hoja de referencia */
+const COPY_ICO = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>';
+const OK_ICO = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>';
+function copyBtn(get, label) {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'cpb'; b.innerHTML = COPY_ICO; b.title = label; b.setAttribute('aria-label', label);
+  b.onclick = async e => {
+    e.preventDefault(); e.stopPropagation();
+    const t = get();
+    try { await navigator.clipboard.writeText(t); }
+    catch { const x = document.createElement('textarea'); x.value = t; x.style.position = 'fixed'; x.style.opacity = '0'; document.body.appendChild(x); x.select(); document.execCommand('copy'); x.remove(); }
+    b.innerHTML = OK_ICO; b.classList.add('done'); toast('Copiado.');
+    clearTimeout(b.t); b.t = setTimeout(() => { b.innerHTML = COPY_ICO; b.classList.remove('done'); }, 1600);
+  };
+  return b;
+}
+function addCopy(root) {
+  $$('pre', root).forEach(pre => {
+    if (pre.dataset.cp || pre.closest('.ed-wrap,.bug,.order,.blanks,.cpw')) return;
+    pre.dataset.cp = 1;
+    const w = document.createElement('div'); w.className = 'cpw'; pre.before(w); w.appendChild(pre);
+    w.appendChild(copyBtn(() => pre.textContent.replace(/\n$/, ''), pre.classList.contains('tree') ? 'Copiar estructura' : 'Copiar código'));
+  });
+  $$('code', root).forEach(c => {
+    if (c.dataset.cp || c.closest('pre') || !/^\s*(npx|npm|node|git)\s/.test(c.textContent)) return;
+    c.dataset.cp = 1; c.after(copyBtn(() => c.textContent.trim(), 'Copiar comando'));
+    c.nextSibling.classList.add('inl');
+  });
+}
 const escH = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /* ---------- utilidades ---------- */
@@ -390,7 +418,7 @@ function showClase(id) {
     <div id="clLab"></div></section>`;
   drawLiveCtl(id);
   $$('.cl-ex pre code.gk').forEach(cd => { cd.innerHTML = hlG(cd.textContent); cd.closest('pre').dataset.hl = 1; });
-  highlightAll(main);
+  highlightAll(main); addCopy(main);
   $$('[data-lab]').forEach(b => b.onclick = () => {
     const e = c.ejercicios[+b.dataset.lab], slot = $('#clLab');
     $$('[data-lab]').forEach(x => x.textContent = 'Abrir en el laboratorio');
@@ -500,6 +528,7 @@ function showRef() {
       ['this es undefined', 'Usaste => en un step: cámbialo por function'],
       ['waitForTimeout(3000)', 'Evítalo: usa aserciones web-first que esperan solas']])}
     </div><p class="cert-by">© 2026 Creado por Sebastián Orrego y Claude :)</p></section>`;
+  addCopy(main);
   $('#refPdf').onclick = () => { const t = document.title; document.title = 'Hoja de referencia Playwright y Cucumber'; print(); document.title = t; };
 }
 
@@ -688,7 +717,7 @@ function showStudy(id) {
         </div>
       </article>
     </div>`;
-    highlightAll(main);
+    highlightAll(main); addCopy(main);
     renderTop();
   };
   main.onclick = e => {
