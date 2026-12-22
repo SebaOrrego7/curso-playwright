@@ -659,7 +659,7 @@ dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8p
 </div></header>
 <div id="liveBar" class="livebar" role="status" hidden></div>
 <main id="main"></main>
-<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.22-c9da4</span></p></footer>
+<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.22-235e4</span></p></footer>
 <dialog id="adm" aria-labelledby="admT">
   <div id="admIn">
     <h2 id="admT">Acceso administrador</h2>
@@ -6989,6 +6989,10 @@ const FIREBASE_CONFIG = {
   appId: '1:821843276360:web:1174d1dce9e08308149e7d'
 };
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
+/* En Firebase Hosting (curso-playwright.web.app) el inicio de sesión va por redirección en el mismo sitio:
+   no usa ventana emergente, así que funciona aunque una extensión de seguridad corte la comunicación entre ventanas. */
+const HOSTED = /^curso-playwright\.(web\.app|firebaseapp\.com)$/.test(location.hostname);
+if (HOSTED) FIREBASE_CONFIG.authDomain = location.hostname;
 // Asistente IA (Gemini gratis con Firebase AI Logic). La clave del sitio de reCAPTCHA es pública: protege la IA con App Check.
 const RECAPTCHA_SITE_KEY = '';
 const AI_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
@@ -7047,6 +7051,7 @@ async function start() {
   }
   setupChat(app);
   const auth = A.getAuth(app);
+  if (HOSTED) A.getRedirectResult(auth).catch(e => { if (!/cancel|closed/.test(e.code || '')) C.toast('No se pudo iniciar sesión: ' + (e.code || e.message), 8000); });
   const db = F.getFirestore(app);
   let user = null, timer = null, since = 0, urgent = false, saved = null, fresh = false, fails = 0, queue = Promise.resolve(), roleKnown = false, readAt = 0;
 
@@ -7183,6 +7188,7 @@ async function start() {
   C.signIn = async () => {
     // Algunas extensiones de seguridad de empresa cortan el aviso que la ventana de Google le manda a la página:
     // la persona elige su cuenta, la ventana se cierra y la página no se entera. Se detecta y se explica qué hacer.
+    if (HOSTED) { await A.signInWithRedirect(auth, new A.GoogleAuthProvider()); return true; }   // la página se va a Google y vuelve con la sesión
     const t0 = Date.now(); C.blocked = false;
     const blocked = code => {
       const msg = 'Elegiste tu cuenta, pero el navegador no dejó que la página recibiera el inicio de sesión. Suele pasar en computadores de empresa con extensiones de seguridad. Prueba en una ventana de incógnito (Ctrl+Shift+N) o en otro navegador.' + (code ? ` (${code})` : '');
