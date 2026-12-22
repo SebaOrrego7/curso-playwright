@@ -25,6 +25,7 @@ const SINTAXIS = [
   ['falta } de un for: no se sabe dónde', { 4: "  for (const r of ['/login']) {\n    await page.goto(r);" }, 0, /falta cerrar una llave/],
   ['falta coma', { 3: "test('login' async ({ page }) => {" }, 3, /falta una coma entre «'login'» y «async»/],
   ['falta coma en el import', { 1: "import { test expect } from '@playwright/test';" }, 1, /falta una coma/],
+  ['dos puntos en vez de coma', { 7: "  await page.getByRole('button': { name: 'Ingresar' }).click();" }, 7, /va una coma, no dos puntos/],
   ['import sin cerrar', { 1: "import { test, expect from '@playwright/test';" }, 1, /falta cerrar una llave/],
   ['falta punto', { 4: "  await page goto('/login');" }, 4, /falta un punto/],
   ['falta =>', { 3: "test('login', async ({ page }) {" }, 3, /flecha «=>»/],

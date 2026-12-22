@@ -384,7 +384,11 @@ const TIEMPOS = [
   const PO = 'Crea un Page Object', B = `{ await this.page.getByRole('listitem').filter({ hasText: nombre as string }).getByRole('button', { name: 'Agregar al carro' }).click(); }`;
   const po = m => `import { test, expect, type Page, type Locator } from '@playwright/test';\nclass InventarioPage {\n  readonly page: Page;\n  readonly contador: Locator;\n  constructor(page: Page) { this.page = page; this.contador = page.getByTestId('cart-count'); }\n  ${m}\n}\ntest('x', async ({ page }) => {\n  const inv = new InventarioPage(page as Page);\n  await page.goto('/inventario');\n  await inv.agregar('Mochila urbana'); await inv.agregar('Gorro de lana');\n  await expect(inv.contador).toHaveText('2');\n});`;
   for (const m of ['async agregar(nombre: string): Promise<void>', 'public async agregar(nombre?: string): Promise<void>', 'async agregar(nombre: (string | RegExp)): Promise<void>', "async agregar(nombre: string = ''): Promise<void>", 'agregar = async (nombre: string): Promise<void> =>']) bien(4, PO, m, po(m + ' ' + B));
+  bien(4, PO, 'agregar con parámetro resto', po('async agregar(...[nombre]: string[]) ' + B)); // R4-04
+  bien(4, PO, 'agregar con valor por defecto calculado', po("async agregar(nombre: string = String('')) " + B));
   mal(4, PO, 'agregar sin parámetro', po("async agregar(): Promise<void> " + B.replace('nombre as string', "['Mochila urbana', 'Gorro de lana'][(this as any).n = ((this as any).n ?? -1) + 1]")));
+  // R4-03: el fin de la clase se busca por sus llaves, no por la sangría
+  bien(4, 'Una suite con tres', 'una clase en una sola línea', null, { rep: [['test.describe(', 'class ExtraPage { constructor(page) { this.page = page; } }\ntest.describe(']] });
   mal(4, 'Una suite con tres', 'expect dentro de una page que hereda', null, { rep: [['class CarroPage {', 'class Base {}\nclass CarroPage extends Base {'], ['  async finalizar() {', '  async finalizar() {\n    await expect(this.page).toHaveURL(/carro/);']] });
 }
 

@@ -432,7 +432,7 @@ const Engine = (() => {
     switch (name) {
       case 'toBeVisible': return { pass: !!vis === (args[0]?.visible ?? true), el, why: el ? 'el elemento existe pero no es visible' : `no se encontró ${subject.desc}` };
       case 'toBeHidden': return { pass: !vis, el, why: 'el elemento sigue visible' };
-      case 'toBeAttached': return { pass: !!el, el, why: 'el elemento no existe' };
+      case 'toBeAttached': { const want = args[0]?.attached ?? true; return { pass: !!el === want, el, why: want ? 'el elemento no existe' : 'el elemento existe' }; }
       case 'toHaveText': case 'toContainText': {
         const ic = args[1]?.ignoreCase;
         const ok = (x, t) => { if (x instanceof RegExp) return sinCaso(x, ic).test(t); x = sinCaso(norm(x), ic); t = sinCaso(t, ic); return name === 'toHaveText' ? t === x : t.includes(x); };
@@ -443,9 +443,9 @@ const Engine = (() => {
       }
       case 'toHaveValue': return { pass: exp instanceof RegExp ? exp.test(c.value) : c.value === exp, el: c, received: c.value, why: `Valor recibido: '${c.value ?? ''}'` };
       case 'toBeChecked': { const want = args[0]?.checked ?? true; return { pass: c.checked === want, el: c, why: `checked = ${c.checked}` }; }
-      case 'toBeEnabled': return { pass: !c.disabled, el: c, why: 'el elemento está deshabilitado' };
+      case 'toBeEnabled': { const want = args[0]?.enabled ?? true; return { pass: !c.disabled === want, el: c, why: c.disabled ? 'el elemento está deshabilitado' : 'el elemento está habilitado' }; }
       case 'toBeDisabled': return { pass: !!c.disabled, el: c, why: 'el elemento está habilitado' };
-      case 'toBeEditable': return { pass: !c.disabled && !c.readOnly, el: c, why: 'no es editable' };
+      case 'toBeEditable': { const si = !c.disabled && !c.readOnly; return { pass: si === (args[0]?.editable ?? true), el: c, why: si ? 'es editable' : 'no es editable' }; }
       case 'toBeFocused': return { pass: el === run.foco, el, why: 'no tiene el foco' };
       case 'toBeEmpty': return { pass: !!el && !(el.value ?? el.textContent).trim(), el, why: 'no está vacío' };
       case 'toHaveAttribute': { const v = el?.getAttribute(exp), want = args[1], ic = args[2]?.ignoreCase; return { pass: !!el && v !== null && (want === undefined || (want instanceof RegExp ? sinCaso(want, ic).test(v) : sinCaso(v, ic) === sinCaso(want, ic))), el, why: `atributo ${exp} = ${v}` }; }
@@ -597,6 +597,7 @@ const Engine = (() => {
     // tsstrip borra los nombres de import { test expect }, sin coma, en vez de avisar. Playwright real no lo acepta
     for (const [, n] of code.matchAll(/^[ \t]*import\s+(?:type\s+)?(?:[\w$]+\s*,\s*)?\{([^}'"]*)\}/mg))
       if (n.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '').split(',').some(x => x.trim() && !/^(?:type\s+)?[\w$]+(?:\s+as\s+[\w$]+)?$/.test(x.trim()))) throw new SyntaxError('falta una coma en el import');
+    dosPuntos(code);
     return window.__tsStrip(code);
   }
   function prepare(code) {
@@ -638,6 +639,22 @@ const Engine = (() => {
     }
     return out;
   }
+  // tsstrip toma getByRole('button': { … }) como si fuera un tipo y lo borra. Playwright real no lo acepta: falta la coma
+  function dosPuntos(code) {
+    const pila = [{}]; let ln = 1, ant = null;
+    for (const k of piezas(code)) {
+      if (k.t === 'P') pila.push({}); else if (k.t === 's' && k.v[0] === '}') pila.pop();
+      else if (k.t === 'p') {
+        const x = pila.at(-1) || {};
+        if ('([{'.includes(k.v)) pila.push({ v: k.v }); else if (')]}'.includes(k.v)) pila.pop();
+        else if (k.v === '?') x.si = (x.si || 0) + 1;
+        else if (k.v === ':' && x.si) x.si--;
+        else if (k.v === ':' && x.v === '(' && ant?.t === 's') throw Object.assign(new SyntaxError('dos puntos en vez de coma'), { diag: { ln, txt: `después de ${ant.v.length > 40 ? 'ese texto' : ant.v} va una coma, no dos puntos.` } });
+      }
+      if (k.t !== 'e' && k.t !== 'c') ant = k;
+      ln += k.v.split('\n').length - 1;
+    }
+  }
   const sinComentarios = src => piezas(String(src || '')).map(k => k.t === 'c' ? ' ' : k.v).join('');
   // agrega __vuelta() a la condición de cada while, do-while y for; así un bucle sin fin se corta en vez de congelar la página
   function vigilarBucles(src) {
@@ -670,6 +687,7 @@ const Engine = (() => {
      Devuelve { ln, txt }. vale(c) dice si c compila: se prueban correcciones de un solo signo y la línea
      se informa solo cuando todas las que sirven caen en la misma. Si no hay certeza, ln queda sin valor. */
   function diagnostico(code, error, quita, vale) {
+    if (error?.diag) return error.diag;
     const partes = src => { let i = 0, ln = 1; const T = []; for (const k of piezas(src)) { if (k.t !== 'e' && k.t !== 'c') T.push({ ...k, i, ln, fin: i + k.v.length }); else if (k.t === 'c' && /^\/\*/.test(k.v) && !/^\/\*[\s\S]*\*\/$/.test(k.v)) T.roto = ln; i += k.v.length; ln += k.v.split('\n').length - 1; } return T; };
     const T = partes(code), es = (k, v) => k?.t === 'p' && k.v === v;
     /* 1. comillas y comentarios: un texto con ' o " siempre se cierra en su línea */
@@ -1211,6 +1229,17 @@ const Engine = (() => {
     // el código del alumno sin comentarios ni tipos de TypeScript: los requisitos se revisan sobre esto. archivo: uno solo, en los de Cucumber
     limpio: (r, archivo) => sinComentarios(archivo ? r.js?.[archivo] ?? r.files?.[archivo] : typeof r.js === 'string' ? r.js : r.js ? Object.values(r.js).join('\n\n') : r.code),
     code: (r, re) => re.test(H.limpio(r)),
+    // el código de cada clase, desde «class» hasta la llave que la cierra
+    clases: r => {
+      const ks = piezas(H.limpio(r)), out = [];
+      ks.forEach((k, i) => {
+        if (k.t !== 'w' || k.v !== 'class' || k.prop) return;
+        let z = i, prof = 0, txt = '';
+        for (; z < ks.length; z++) { const x = ks[z]; txt += x.v; if (x.t === 'p' && x.v === '{') prof++; else if (x.t === 'p' && x.v === '}' && --prof === 0) break; }
+        out.push(txt);
+      });
+      return out;
+    },
     /* --- qué verificó de verdad el alumno: se repite su aserción sobre una copia de la página con un cambio.
            Si igual pasa, la aserción no estaba verificando eso. rt es el resultado completo o un solo test --- */
     verifs: (rt, tras) => (rt.tests || [rt]).flatMap(t => {

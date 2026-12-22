@@ -247,7 +247,7 @@ push(4,
     app: 'tienda',
     start: START + `class InventarioPage {\n  constructor(page) {\n    this.page = page;\n  }\n}\n\ntest('agregar con Page Object', async ({ page }) => {\n\n});`,
     reqs: [
-      { t: 'La clase tiene un método agregar(nombre)', f: (r, H) => H.code(r, /class\s+InventarioPage[\s\S]*(?<![.\w])(this\.)?agregar\s*(\(\s*\w[^()]*\)\s*\{|=\s*(async\b|\(\s*\w|\w+\s*=>))/) },
+      { t: 'La clase tiene un método agregar(nombre)', f: (r, H) => H.code(r, /class\s+InventarioPage[\s\S]*(?<![.\w])(this\.)?agregar\s*(\(\s*(?:\.\.\.|[\w{[])(?:[^()]|\([^()]*\))*\)\s*\{|=\s*(async\b|\(\s*\w|\w+\s*=>))/) },
       { t: 'La clase tiene la propiedad contador', f: (r, H) => H.code(r, /this\.contador\s*=|\bget\s+contador\s*\(/) },
       { t: 'El test usa new InventarioPage(page) y agrega los productos con agregar(), una llamada por producto o en un bucle', f: (r, H) => {
         const usos = (H.limpio(r).match(/\.agregar\s*\(/g) || []).length;
@@ -328,7 +328,7 @@ for (const caso of casos) {
     reqs: [
       { t: 'Define las tres clases', f: (r, H) => ['LoginPage', 'InventarioPage', 'CarroPage'].every(c => H.code(r, new RegExp('class\\s+' + c + '\\b'))) },
       { t: 'beforeEach inicia sesión con new LoginPage(page) en cada test', f: (r, H) => H.code(r, /beforeEach\s*\([\s\S]*new\s+LoginPage\s*\(/) && r.tests.length >= 2 && r.tests.every(t => t.entries.some(e => e.fase === 'before' && e.el?.id === 'p' && e.status === 'ok')) },
-      { t: 'Las clases no contienen expect()', f: (r, H) => !H.code(r, /class\s+\w+Page\b[^{]*\{(?:(?!\n\}).)*expect\s*\(/s) },
+      { t: 'Las clases no contienen expect()', f: (r, H) => !H.clases(r).some(c => /^class\s+\w+Page\b/.test(c) && /\bexpect\s*[(.]/.test(c)) },
       { t: 'Test 1: verifica el total $74.980, finaliza la compra y verifica «¡Gracias por tu compra!»', f: (r, H) => r.tests.some(t => t.state.thanks && H.dice(t, '[data-testid=total]', '74.980') && H.dice(t, '.a-ok', 'Gracias por tu compra')) },
       { t: 'Test 2: elimina el gorro y verifica que queda 1 producto en total y $12.990', f: (r, H) => r.tests.some(t => t.state.cart.join() === 'botella' && t.entries.some(e => e.name === 'click' && e.el?.dataset.act === 'del' && e.el.dataset.id === 'gorro') && quedaUno(t, H) && H.dice(t, '[data-testid=total]', '12.990')) }
     ],
