@@ -82,6 +82,7 @@ const espera = async (f, que) => { for (let i = 0; i < 80; i++) { if (await f())
 const poner = (p, o) => p.evaluate(o => { for (const k in o) Object.assign(Curso.S[k], o[k]); Curso.setAdmin(Curso.S.admin); }, o);
 const listo = { studied: { 1: true }, seen: { 1: 4 } };
 const enCodigo = async (p, id = 1) => { await ir(p, '#evaluacion-' + id); if (await p.$('#qstart')) await p.click('#qstart'); await p.click('.qdots button.cd'); };
+const L = (p, l) => p.click(`.langsw [data-lang=${l}]`);
 const guardada = (m, f) => espera(() => { const s = nube(m); return s && f(s); }, 'guardado en la nube');
 
 /* ---------- chat: la IA contesta lo que diga window.__ia(modelo, pregunta) ---------- */
@@ -402,6 +403,58 @@ Object.assign(casos, {
       return out;
     });
     assert.deepEqual(r, { teclado: 'ok', localizador: 'ok', enter: 'ok' });
+  },
+  async borradorOtroLenguaje() { // B-04: si solo hay código en el otro lenguaje se avisa y se puede abrir, sin perder nada
+    const p = await entrar('gabi@x.cl'); await poner(p, listo); await enCodigo(p); const aviso = p.locator('#otherdraft');
+    assert.equal(await aviso.isVisible(), false);
+    await L(p, 'js'); await p.fill('.ed-ta', '// mi código JS'); assert.equal(await aviso.isVisible(), false);
+    await L(p, 'ts'); assert.ok(/código guardado en JavaScript/.test(await aviso.innerText())); assert.ok(!(await p.inputValue('.ed-ta')).includes('mi código'));
+    await aviso.locator('button').click();
+    assert.equal(await p.inputValue('.ed-ta'), '// mi código JS'); assert.equal(await p.evaluate(() => Lang.get() + document.activeElement.className), 'jsed-ta'); assert.equal(await aviso.isVisible(), false);
+    await L(p, 'ts'); await p.fill('.ed-ta', '// TS mío'); await L(p, 'js'); assert.equal(await aviso.isVisible(), false); await L(p, 'ts'); assert.equal(await aviso.isVisible(), false); assert.equal(await p.inputValue('.ed-ta'), '// TS mío');
+    await p.click('#reset'); await p.click('#reset'); await L(p, 'js'); await L(p, 'ts'); assert.equal(await aviso.isVisible(), true);   // en TypeScript quedó el código inicial
+    // en los ejercicios de varios archivos también, y un .feature sin tocar no cuenta
+    await p.evaluate(() => Curso.setAdmin(true)); await enCodigo(p, 6); assert.equal(await aviso.isVisible(), false);
+    await L(p, 'js'); await p.fill('.ed-ta', 'Feature: mío'); await L(p, 'ts'); assert.equal(await aviso.isVisible(), true);
+  },
+  async cambioLenguaje() { // B-08, B-10, B-11: foco, posición y respuestas sin comprobar
+    const p = await entrar(SUPER);
+    await ir(p, '#seccion-4'); await p.click('[data-l="1"]'); await p.evaluate(() => scrollTo(0, 260)); await p.locator('.langsw [data-lang=js]').evaluate(b => b.focus({ preventScroll: true })); await p.keyboard.press('Enter');
+    assert.deepEqual(await p.evaluate(() => [document.activeElement.dataset.lang, scrollY, Lang.get()]), ['js', 260, 'js']); await L(p, 'ts');
+    const pregunta = async (s, tipo, mas = () => true) => { await ir(p, '#evaluacion-' + s); if (await p.$('#qstart')) await p.click('#qstart'); const k = await p.evaluate(([s, t, m]) => Curso.S.att['a' + s].qs.findIndex(i => { const q = Lang.view(SECTIONS[s - 1]).quiz[i]; return q.type === t && (0, eval)(m)(q); }), [s, tipo, mas.toString()]); assert.ok(k >= 0, tipo); await p.click(`[data-q="${k}"]`); return k; };
+    for (const t of ['mc', 'multi']) { await pregunta(3, t); await p.click('.opt >> nth=1'); const x = await p.getAttribute('.opt.sel', 'data-k'); await L(p, 'js'); assert.equal(await p.getAttribute('.opt.sel', 'data-k'), x); await p.reload(); assert.equal(await p.getAttribute('.opt.sel', 'data-k'), x); assert.ok(await p.isEnabled('#chk')); await L(p, 'ts'); }
+    const k = await pregunta(5, 'bug', q => q._map && q._map.filter(x => x < 0).length > 1 && q.h.split(':')[1] > 1), marcadas = async () => (await p.waitForSelector('.bline'), p.$$eval('.bline.sel', e => e.map(x => +x.dataset.i)));
+    const nuevas = await p.evaluate(k => { const q = Lang.view(SECTIONS[4]).quiz[Curso.S.att.a5.qs[k]]; return q._map.flatMap((x, i) => x < 0 ? [i] : []).slice(0, 2); }, k);
+    for (const i of [...nuevas, 0]) await p.click(`.bline[data-i="${i}"]`);
+    const antes = (await marcadas()).join(); assert.equal(antes.split(',').length, 3); await p.reload(); assert.equal((await marcadas()).join(), antes);
+    await p.click('#chk'); assert.ok(/^Incorrecto/.test(await p.innerText('.fb'))); await p.reload(); assert.equal((await marcadas()).join(), antes);
+  },
+  async lenguajeRemoto() { // B-09: el lenguaje elegido en otra pestaña o equipo se ve al leer y no interrumpe a quien responde
+    const c = await navegador('hugo@x.cl'), A = await abrir(c); await A.click('#gIn'); await dentro(A); await poner(A, listo);
+    const B = await abrir(c), ve = p => p.getAttribute('.langsw [aria-pressed=true]', 'data-lang'); await dentro(B);
+    await ir(A, '#seccion-1'); await L(B, 'js'); await espera(async () => await ve(A) === 'js', 'la lección cambia'); await L(B, 'ts'); await espera(async () => await ve(A) === 'ts', 'y vuelve');
+    await enCodigo(A); await A.click('.ed-ta'); await A.keyboard.type('// hola '); const texto = await A.inputValue('.ed-ta');
+    await L(B, 'js'); await A.waitForTimeout(250);
+    assert.deepEqual([await ve(A), await A.inputValue('.ed-ta'), await A.evaluate(() => document.activeElement.className)], ['ts', texto, 'ed-ta']); assert.ok(/elegiste JavaScript/.test(await A.innerText('#toast')));
+    await A.keyboard.type('x'); await A.waitForTimeout(100); assert.equal(await ve(A), 'ts');
+    await L(A, 'ts'); assert.equal((await S(A)).lang, 'ts');   // pulsar el que ya se ve lo confirma
+    await espera(async () => await ve(B) === 'ts', 'el otro lo recibe'); await L(B, 'js'); await A.waitForTimeout(100); await ir(A, '#seccion-1'); assert.equal(await ve(A), 'js');
+    // otro equipo, a través de la nube
+    await A.evaluate(() => save(true)); await guardada('hugo@x.cl', s => s.lang === 'js'); const D = await entrar('hugo@x.cl', '#seccion-1'); assert.equal(await ve(D), 'js');
+    await L(A, 'ts'); await A.evaluate(() => save(true)); await guardada('hugo@x.cl', s => s.lang === 'ts'); await D.evaluate(() => { Curso.S.certName = 'Hugo'; Curso.S.certT = Date.now(); save(true); }); await espera(async () => await ve(D) === 'ts', 'el otro equipo lo muestra');
+  },
+  async textosLenguaje() { // B-01, B-05, B-06, B-07, B-14: cada modo muestra solo lo suyo
+    const p = await entrar(SUPER); const main = () => p.innerText('#main');
+    const lee = async () => { const o = {}; await ir(p, '#referencia'); o.ref = await main(); for (const [s, l] of [[4, 1], [6, 1], [6, 2], [6, 5]]) { await ir(p, '#seccion-' + s); await p.click(`[data-l="${l}"]`); o[s + '-' + l] = await main(); }
+      await enCodigo(p); o.pestana = await p.innerText('.ed-bar'); await enCodigo(p, 6); o.notas = [];
+      for (const b of await p.$$eval('.qdots button.cd', e => e.map(x => x.dataset.q))) { await p.click(`[data-q="${b}"]`); o.notas.push(await p.locator('.task .tsnote').count()); } return o; };
+    const ts = await lee(); await L(p, 'js'); const js = await lee();
+    assert.ok(/login\.spec\.ts/.test(ts.ref) && /constructor\(page: Page\)/.test(ts.ref) && /this: CustomWorld, p: string/.test(ts.ref));
+    assert.ok(/login\.spec\.js/.test(js.ref) && /constructor\(page\)/.test(js.ref) && !/\.ts\b|CustomWorld,|: Page/.test(js.ref));
+    assert.ok(/tsx\/cjs/.test(ts['6-1']) && /npm i -D .*tsx/.test(ts['6-1']) && !/ts-node/.test(ts['6-1'])); assert.ok(/npm i -D/.test(js['6-1']) && !/tsx|TypeScript/.test(js['6-1']));
+    assert.ok(/Qué son los tipos/.test(ts['4-1']) && /Los tipos en el World/.test(ts['6-2'])); assert.ok(!/tipos/.test(js['4-1']) && !/tipos en el World/.test(js['6-2']));
+    assert.ok(/\.spec\.ts/.test(ts['6-5']) && !/\.spec\.ts/.test(js['6-5']) && /\.spec\.js/.test(js['6-5']));
+    assert.deepEqual([ts.pestana, js.pestana, ts.notas, js.notas], ['prueba.spec.ts', 'prueba.spec.js', [0, 0, 1], [0, 0, 0]]);
   }
 });
 

@@ -46,6 +46,7 @@
     await this.ingresar.click();
   }
 }</code></pre>
+<!--ts--><div class="tsnote"><p><b>Qué son los tipos.</b> Lo que va después de los dos puntos dice qué clase de dato es: <code>usuario: string</code> es un texto y <code>page: Page</code>, una página de Playwright. <code>readonly</code> marca un campo que no cambia.</p><p>No cambian lo que hace el test: sirven para que el editor te sugiera y te avise si te equivocas.</p></div><!--/ts-->
 <p>Y el test se lee como un caso de prueba:</p>
 <pre><code>const login = new LoginPage(page);
 await login.abrir();

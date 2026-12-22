@@ -35,9 +35,9 @@ const Lang = (() => {
     }
     while (!safe && L.length && !L[L.length - 1].t.trim()) L.pop();
     if (exported.size) L.forEach(x => { x.t = x.t.replace(/^(\s*)(class|const|function|async function) (\w+)\b/, (m, i, k, n) => exported.has(n) ? `${i}export ${k} ${n}` : m); });
-    // cucumber.js con TypeScript: los steps son .ts y se cargan con ts-node
+    // cucumber.js con TypeScript: los steps son .ts y se cargan con tsx, que no necesita tsconfig
     const req = L.findIndex(x => /^\s*require:\s*\[.*\*\*\/\*\.js/.test(x.t));
-    if (req >= 0 && !safe) L.splice(req, 0, { t: L[req].t.match(/^\s*/)[0] + "requireModule: ['ts-node/register'],", o: -1 });
+    if (req >= 0 && !safe) L.splice(req, 0, { t: L[req].t.match(/^\s*/)[0] + "requireModule: ['tsx/cjs'],", o: -1 });
     // World
     const wi = L.findIndex(x => /^\s*(export\s+)?class \w+ extends World\s*\{/.test(x.t));
     const W = wi >= 0 ? L[wi].t.match(/class (\w+)/)[1] : 'CustomWorld';
@@ -60,6 +60,9 @@ const Lang = (() => {
       const decl = Object.entries(types).map(([k, v]) => ({ t: `  ${k}!: ${v};`, o: -1 }));
       if (!safe && decl.length) L.splice(wi + 1, 0, ...decl, { t: '', o: -1 });
     }
+    // funciones auxiliares guardadas en una const: su parámetro lleva tipo
+    let auxPage = false;
+    L.forEach(x => { x.t = x.t.replace(/^(\s*const \w+ = (?:async )?)(\w+) =>/, (m, a, p) => { if (p === 'async') return m; if (p === 'page') auxPage = true; return `${a}(${p}: ${p === 'page' ? 'Page' : NUM_PARAM.test(p) ? 'number' : 'string'}) =>`; }); });
     // Hooks y steps reciben el World como this
     let steps = false;
     L.forEach(x => {
@@ -76,7 +79,7 @@ const Lang = (() => {
       L.splice(last + 1, 0, { t: `import { ${W} } from '../support/world';`, o: -1 });
     }
     // Page Objects: tipos en el constructor, campos declarados y parámetros de métodos
-    const used = new Set();
+    const used = new Set(auxPage ? ['Page'] : []);
     for (let ci = 0; ci < L.length; ci++) {
       const cm = L[ci].t.match(/^(\s*)(export\s+)?class (\w+)\s*\{\s*$/); if (!cm) continue;
       let depth = 0, end = ci;
@@ -109,6 +112,7 @@ const Lang = (() => {
       const pi = L.findIndex(x => /^\s*import\s*\{[^}]*\}\s*from ['"]@playwright\/test['"]/.test(x.t));
       if (pi >= 0) L[pi].t = addNames(L[pi].t, names);
       else if (!safe && !bare && !hasCuke) {
+        for (const n of ['expect', 'test']) if (L.some(x => new RegExp(`(^|[^\\w.])${n}[.(]`).test(x.t))) names.unshift(n);   // si el fragmento también tiene un test
         const at = L.findIndex(x => x.t.trim() && !/^\s*\/\//.test(x.t));
         L.splice(Math.max(at, 0), 0, { t: `import { ${names.join(', ')} } from '@playwright/test';`, o: -1 }, { t: '', o: -1 });
       } else if (!safe && hasCuke && !L.some(x => /from ['"]@playwright\/test['"]/.test(x.t))) {
@@ -125,10 +129,11 @@ const Lang = (() => {
   const dec = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
   const enc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const proseTS = s => fileRename(s).replace(/(\s|>)\.js\b/g, '$1.ts').replace(/\ben JavaScript\b/g, 'en TypeScript');
-  const proseJS = s => s.replace(/\b([\w-]+)\.spec\.ts\b/g, '$1.spec.js').replace(/\*\.spec\.ts\b/g, '*.spec.js')
+  const proseJS = s => s.replace(/\.spec\.ts\b/g, '.spec.js')
     .replace(/playwright\.config\.ts\b/g, 'playwright.config.js').replace(/\ben TypeScript\b/g, 'en JavaScript');
   function prose(s) {
     if (typeof s !== 'string') return s;
+    s = s.replace(isTS() ? /<!--js-->[\s\S]*?<!--\/js-->|<!--\/?ts-->/g : /<!--ts-->[\s\S]*?<!--\/ts-->|<!--\/?js-->/g, '');   // partes escritas solo para un lenguaje
     if (!isTS()) return proseJS(s);
     // los bloques <pre><code> se convierten como código; el resto como texto
     return s.split(/(<pre><code(?: class="[^"]*")?>[\s\S]*?<\/code><\/pre>)/).map((part, i) => {
@@ -147,11 +152,11 @@ const Lang = (() => {
     if (!o || typeof o !== 'object') return o;
     if (Array.isArray(o)) return o.map(x => view(x, k === 'opts' || k === 'reqs' ? '' : k));
     const c = cache[cur]; if (c.has(o)) return c.get(o);
-    const out = {}; c.set(o, out);
+    const out = { _raw: o }; c.set(o, out);
     for (const [key, v] of Object.entries(o)) {
       if (key === 'q') out.q = o.type === 'code' ? o.q : prose(v);
       else if (key === 'lines' || key === 'items') {
-        if (!isTS() || o.lang === 'gherkin') { out[key] = v.slice(); continue; }
+        if (!isTS() || o.lang === 'gherkin') { out[key] = v.map(x => isTS() ? x : proseJS(x)); continue; }
         const L = convert(v.map((t, i) => ({ t, o: i })), key === 'items', true);
         out[key] = L.map(x => x.t);
         if (L.length !== v.length || L.some((x, i) => x.o !== i)) out._map = L.map(x => x.o);
@@ -165,9 +170,11 @@ const Lang = (() => {
     if (out._map && typeof out.why === 'string') out.why = out.why.replace(/([Ll]íneas?) ([\d, y]+)/g, (m, w, ns) => w + ' ' + ns.replace(/\d+/g, n => out._map.indexOf(+n - 1) + 1));
     return out;
   }
+  // código inicial de un ejercicio en el otro lenguaje; f: posición del archivo, si tiene varios
+  const otherStart = (q, f) => { const x = f === undefined ? q._raw.start : q._raw.files[f].start; return isTS() || f !== undefined && q._raw.files[f].name.endsWith('.feature') ? x : code(x); };
   const label = n => isTS() ? n.replace(/\.js$/, '.ts') : n;
 
   function set(l) { cur = l === 'js' ? 'js' : 'ts'; document.documentElement.dataset.lang = cur; }
   const name = () => isTS() ? 'TypeScript' : 'JavaScript';
-  return { get: () => cur, set, isTS, name, code, prose, view, label, convert };
+  return { get: () => cur, set, isTS, name, code, prose, view, label, otherStart, convert };
 })();

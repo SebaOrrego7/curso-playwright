@@ -22,9 +22,12 @@ El contenido está en `src/` y `index.html` se genera a partir de esos archivos:
 | `content1.js` … `content6.js` | Lecciones y preguntas de cada sección |
 | `extra.js`, `more.js` | Preguntas y ejercicios adicionales |
 | `ctx.js` | Párrafo de contexto de cada ejercicio de código |
+| `lang.js`, `tsstrip.js` | Muestra el código en TypeScript o JavaScript; quita los tipos antes de ejecutar |
 | `app.js` | Interfaz: navegación, evaluaciones, editor y navegador |
 | `palettes.js` | Colores, modo claro/oscuro y animaciones |
 | `cloud.js` | Login con Google y progreso en Firebase |
+
+El contenido se escribe una vez, en JavaScript, y `lang.js` lo muestra en TypeScript. Un párrafo solo para un modo va entre `<!--ts-->` y `<!--/ts-->`, o `<!--js-->` y `<!--/js-->`. El proyecto Cucumber en TypeScript usa `tsx` (`requireModule: ['tsx/cjs']`).
 
 Después de editar, vuelve a generar el HTML:
 
@@ -37,6 +40,7 @@ Para revisar que todas las soluciones de los ejercicios sigan pasando:
 ```bash
 npm i -D playwright && npx playwright install chromium
 node tests/soluciones.js
+node tests/lenguaje.js    # TypeScript y JavaScript, tipos y mensajes de error de sintaxis
 node tests/variantes.js   # soluciones alternativas y equivocadas
 node tests/regresion.js   # progreso, roles, chat, tiempo y menú (Firebase simulado)
 ```

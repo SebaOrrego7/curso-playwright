@@ -13,9 +13,18 @@ const blank = () => ({ seen: {}, studied: {}, best: {}, passed: {}, att: {}, dra
 let S = blank(), lastRaw = null, lab = null;
 const sec = id => { const s = SECTIONS.find(s => s.id === id); return s && Lang.view(s); };
 /* lenguaje del código: TypeScript por defecto; se guarda con el avance */
-function setLang(l) { S.lang = l === 'js' ? 'js' : 'ts'; S.langT = Date.now(); Lang.set(S.lang); save(); route(); toast(`Código en ${Lang.name()}.`); }
+function setLang(l) {
+  S.lang = l === 'js' ? 'js' : 'ts'; S.langT = stamp(S.langT); Lang.set(S.lang); save(); redrawLang(); toast(`Código en ${Lang.name()}.`);
+}
+/* vuelve a dibujar la página sin mover el scroll ni perder el foco del selector */
+function redrawLang() {
+  const y = scrollY, foco = main.contains(document.activeElement) && document.activeElement.closest('[data-lang]');
+  route(); scrollTo({ top: y, behavior: 'instant' });
+  if (foco) $(`[data-lang="${Lang.get()}"]`, main)?.focus({ preventScroll: true });
+}
+const chosen = s => s.lang === 'js' ? 'js' : 'ts';
 const langSwitch = () => `<div class="langsw" role="group" aria-label="Lenguaje del código">${['ts', 'js'].map(l => `<button type="button" data-lang="${l}" aria-pressed="${Lang.get() === l}" title="Ver el código en ${l === 'ts' ? 'TypeScript' : 'JavaScript'}">${l === 'ts' ? 'TS' : 'JS'}</button>`).join('')}</div>`;
-document.addEventListener('click', e => { const b = e.target.closest('[data-lang]'); if (b && b.dataset.lang !== Lang.get()) setLang(b.dataset.lang); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-lang]'); if (b && (b.dataset.lang !== Lang.get() || b.dataset.lang !== chosen(S))) setLang(b.dataset.lang); });
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const num = (v, max = Number.MAX_SAFE_INTEGER) => typeof v === 'number' && v > 0 ? Math.min(v, max) : 0;
 const pairs = v => isObj(v) ? Object.entries(v).filter(([k]) => k !== '__proto__') : [];
@@ -136,9 +145,16 @@ function adopt(next) {
     const cur = h === 'evaluacion-' + String(k).replace('a', '') && m.cur >= 0 ? m.cur : x.cur;   // no cambia de pregunta a quien está respondiendo
     next.att[k] = Object.assign(m, { done: x.done, n: x.n, u: x.u, cur });
   }
+  const other = chosen(next) !== chosen(S);
   S = next; if (reset) lessonIdx = {};
   const redraw = reset || viewKey() !== before;
-  setTimeout(() => { if (redraw) return route(); renderTop(); drawTabs(); if ($('.qcount')) refreshDots(+h.slice(-1)); lab?.refresh(); });
+  setTimeout(() => { if (redraw) return route();
+    if (chosen(S) !== Lang.get()) { // se eligió otro lenguaje en otra pestaña o equipo: a quien está respondiendo o escribiendo código no se le cambia la pantalla
+      if (lab || /^evaluacion-/.test(h) && $('#qcard')) { if (other) toast(`En otra pestaña o equipo elegiste ${chosen(S) === 'ts' ? 'TypeScript' : 'JavaScript'}. Aquí se aplicará cuando salgas de esta página.`); }
+      else if (/^(certificado|equipo)$/.test(h)) Lang.set(S.lang);   // no muestran código
+      else return redrawLang();
+    }
+    renderTop(); drawTabs(); if ($('.qcount')) refreshDots(+h.slice(-1)); lab?.refresh(); });
   return reset;
 }
 /* otra pestaña del mismo navegador pudo guardar algo desde la última vez */
@@ -378,7 +394,7 @@ function showClase(id) {
     $$('[data-lab]').forEach(x => x.textContent = 'Abrir en el laboratorio');
     b.textContent = 'Abierto abajo';
     slot.innerHTML = `<div class="quiz wide"><div class="qcard" id="clCard"></div></div>`;
-    const q = { type: 'code', q: 'Laboratorio de la clase: ' + e.t, task: e.task, app: e.app, start: e.start, sol: e.sol, reqs: [{ t: 'El test pasa y verifica un resultado con expect', f: (r, H) => H.code(r, /\bexpect\(/) }], hint: S.admin ? 'La propuesta completa está en «Ver solución».' : 'Pregúntale al instructor o resuélvanlo en conjunto.' };
+    const q = { type: 'code', q: 'Laboratorio de la clase: ' + e.t, task: e.task, app: e.app, start: e.start, sol: e.sol, _raw: e._raw, reqs: [{ t: 'El test pasa y verifica un resultado con expect', f: (r, H) => H.code(r, /\bexpect\(/) }], hint: S.admin ? 'La propuesta completa está en «Ver solución».' : 'Pregúntale al instructor o resuélvanlo en conjunto.' };
     rCode($('#clCard'), q, {}, {}, () => {});
     highlightAll(slot);
     slot.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -412,6 +428,7 @@ function showCert() {
 /* ---------- hoja de referencia ---------- */
 function showRef() {
   renderTop();
+  const ts = Lang.isTS(), self = ts ? 'this: CustomWorld' : '';
   const box = (t, rows) => `<section class="ref-box"><h2>${t}</h2><dl>${rows.map(([c, d]) => `<dt><code>${escH(c)}</code></dt><dd>${d}</dd>`).join('')}</dl></section>`;
   main.innerHTML = `<section class="page ref"><p class="crumb noprint"><a href="#inicio">‹ Inicio</a></p>
     <div class="ref-head"><h1>Hoja de referencia</h1><button class="btn noprint" id="refPdf">Descargar PDF</button></div>
@@ -420,7 +437,7 @@ function showRef() {
     ${box('Comandos', [
       ['npm init playwright@latest', 'Crea un proyecto con Playwright Test'],
       ['npx playwright test', 'Ejecuta todos los tests'],
-      ['npx playwright test login.spec.ts --ui', 'Un archivo, en modo UI paso a paso'],
+      [`npx playwright test ${Lang.label('login.spec.js')} --ui`, 'Un archivo, en modo UI paso a paso'],
       ['npx playwright test --headed', 'Muestra el navegador mientras corre'],
       ['npx playwright codegen URL', 'Graba acciones y sugiere localizadores'],
       ['npx playwright show-report', 'Abre el reporte HTML'],
@@ -458,7 +475,7 @@ function showRef() {
       ["test.describe('grupo', () => { … })", 'Agrupa tests'],
       ['test.beforeEach(async ({ page }) => { … })', 'Corre antes de cada test'],
       ["await test.step('paso', async () => { … })", 'Nombra un paso en el reporte'],
-      ['class LoginPage { constructor(page) { … } }', 'Page Object: localizadores + acciones, sin expect']])}
+      [`class LoginPage { constructor(page${ts ? ': Page' : ''}) { … } }`, 'Page Object: localizadores + acciones, sin expect']])}
     ${box('Gherkin (.feature)', [
       ['Feature: Carro de compras', 'El archivo describe una funcionalidad'],
       ['Background:', 'Pasos que se repiten antes de cada escenario'],
@@ -467,11 +484,11 @@ function showRef() {
       ['Scenario Outline: … "<usuario>"', 'Escenario con datos variables'],
       ['Examples: | usuario | clave |', 'Tabla con los datos del esquema']])}
     ${box('Steps y World (Cucumber.js)', [
-      ["When('agrego {string} al carro', async function (p) { … })", 'Step: function, nunca =>'],
+      [`When('agrego {string} al carro', async function (${ts ? 'this: CustomWorld, p: string' : 'p'}) { … })`, 'Step: function, nunca =>'],
       ['{string} {int} {float} {word}', 'Parámetros de Cucumber'],
       ['this.page / this.login', 'El World: un objeto nuevo por escenario'],
-      ['Before(async function () { … })', 'Abre navegador, página y pages'],
-      ['After(async function () { … })', 'Cierra el navegador'],
+      [`Before(async function (${self}) { … })`, 'Abre navegador, página y pages'],
+      [`After(async function (${self}) { … })`, 'Cierra el navegador'],
       ['setWorldConstructor(CustomWorld)', 'Registra tu World']])}
     ${box('Errores frecuentes', [
       ['strict mode violation', 'El localizador encontró varios: usa filter, exact o un rol más preciso'],
@@ -780,7 +797,7 @@ function rMC(card, q, ans, a, changed) {
       (done ? feedback(ans.ok, q.why) : `<button class="btn" id="chk" ${sel.size ? '' : 'disabled'}>Comprobar</button>`);
     highlightAll(card);
     $$('.opt', card).forEach((b, i, all) => {
-      b.onclick = () => { const k = +b.dataset.k; if (multi) sel.has(k) ? sel.delete(k) : sel.add(k); else { sel.clear(); sel.add(k); } draw(); $(`.opt[data-k="${k}"]`, card)?.focus({ preventScroll: true }); };
+      b.onclick = () => { const k = +b.dataset.k; if (multi) sel.has(k) ? sel.delete(k) : sel.add(k); else { sel.clear(); sel.add(k); } ans.sel = [...sel]; touch(a, ans); save(); draw(); $(`.opt[data-k="${k}"]`, card)?.focus({ preventScroll: true }); };
       if (!multi) b.onkeydown = e => { // flechas entre alternativas, como en cualquier grupo de opciones
         const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
         if (d) { e.preventDefault(); all[(i + d + all.length) % all.length].click(); }
@@ -901,7 +918,8 @@ function rOrder(card, q, ans, a, changed) {
 function rBug(card, q, ans, a, changed) {
   const multi = q.multi || ansCount(q) > 1;
   // en TypeScript pueden aparecer líneas nuevas (tipos): las respuestas se guardan con la numeración original
-  const M = q._map, toOld = i => M ? M[i] : i, toNew = i => M ? M.indexOf(i) : i, nOrig = M ? M.filter(x => x >= 0).length : q.lines.length;
+  // y una línea nueva, como -(posición + 2)
+  const M = q._map, toOld = i => !M ? i : M[i] >= 0 ? M[i] : -i - 2, toNew = i => !M ? i : i < -1 ? (M[-i - 2] === -1 ? -i - 2 : -1) : M.indexOf(i), nOrig = M ? M.filter(x => x >= 0).length : q.lines.length;
   const sel = new Set((ans.sel || []).map(toNew).filter(i => i >= 0));
   const draw = () => {
     const done = ans.done, right = done && reveal(ans.ok) ? new Set([...rightSet(q, nOrig)].map(toNew)) : new Set();
@@ -910,9 +928,9 @@ function rBug(card, q, ans, a, changed) {
         const st = done ? (reveal(ans.ok) ? (right.has(i) ? 'right' : sel.has(i) ? 'wrong' : '') : sel.has(i) ? 'wrong' : '') : '';
         return `<button class="bline ${sel.has(i) ? 'sel' : ''} ${st}" data-i="${i}" aria-pressed="${sel.has(i)}" ${done ? 'disabled' : ''}><span class="ln">${i + 1}</span><code>${q.lang === 'gherkin' ? hlG(l) : hl(l)}</code></button>`; }).join('')}</div>` +
       (done ? feedback(ans.ok, q.why) : `<button class="btn" id="chk" ${sel.size ? '' : 'disabled'}>Comprobar</button>`);
-    $$('.bline', card).forEach(b => b.onclick = () => { const i = +b.dataset.i; if (multi) sel.has(i) ? sel.delete(i) : sel.add(i); else { sel.clear(); sel.add(i); } draw(); $(`.bline[data-i="${i}"]`, card)?.focus({ preventScroll: true }); });
+    $$('.bline', card).forEach(b => b.onclick = () => { const i = +b.dataset.i; if (multi) sel.has(i) ? sel.delete(i) : sel.add(i); else { sel.clear(); sel.add(i); } ans.sel = [...sel].map(toOld); touch(a, ans); save(); draw(); $(`.bline[data-i="${i}"]`, card)?.focus({ preventScroll: true }); });
     const c = $('#chk', card);
-    if (c) c.onclick = () => { ans.sel = [...sel].map(toOld); ans.done = true; ans.ok = !ans.sel.includes(-1) && isRight(q, ans.sel); changed(); draw(); showFb(card); };
+    if (c) c.onclick = () => { ans.sel = [...sel].map(toOld); ans.done = true; ans.ok = ans.sel.every(x => x >= 0) && isRight(q, ans.sel); changed(); draw(); showFb(card); };
   };
   draw();
 }
@@ -921,7 +939,7 @@ function rBug(card, q, ans, a, changed) {
 const closeLab = () => lab?.close();
 function rCode(card, q, ans, a, changed) {
   closeLab();
-  const sid = location.hash.match(/\d/)[0], key = sid + '-' + q.q + (Lang.isTS() ? '@ts' : '');
+  const sid = location.hash.match(/\d/)[0], base = sid + '-' + q.q, key = base + (Lang.isTS() ? '@ts' : '');
   const multi = !!q.files;
   const fkey = n => key + '::' + n;
   // en modo administrador se edita una copia propia: el borrador de la vista de alumno queda igual
@@ -931,15 +949,22 @@ function rCode(card, q, ans, a, changed) {
     const d = adm ? 'a|' + k : k; S.drafts[d] = v; (S.dt ||= {})[d] = stamp(S.dt[d]); save();
   };
   const files = multi ? q.files.map(f => ({ name: f.name, start: f.start, code: draft(fkey(f.name), f.start) })) : null;
+  // código escrito en el otro lenguaje, cuando en este todavía no hay nada propio
+  const otherName = Lang.isTS() ? 'JavaScript' : 'TypeScript', otherKey = base + (Lang.isTS() ? '' : '@ts');
+  const changed1 = (k, start) => Engine.norm(draft(k, start)) !== Engine.norm(start);
+  const onlyOther = () => multi ? !q.files.some(f => changed1(fkey(f.name), f.start)) && q.files.some((f, i) => changed1(otherKey + '::' + f.name, Lang.otherStart(q, i)))
+    : !changed1(key, q.start) && changed1(otherKey, Lang.otherStart(q));
+  const drawOther = () => { $('#otherdraft', card).hidden = !onlyOther(); };
   let fi = 0;
   const code0 = multi ? files[0].code : draft(key, q.start);
   card.innerHTML = qhead(q) + `
   <div class="lab">
     <div class="lab-l">
       ${q.ctx ? `<div class="ctx"><b>Contexto</b><p>${q.ctx}</p></div>` : ''}
-      <div class="task">${q.task}${multi && Lang.isTS() && q.files.some(f => f.name === 'world.js') ? '<p class="small tsnote">En TypeScript, cada page que guardes en <code>this</code> se declara también como campo de <code>CustomWorld</code>, por ejemplo <code>login!: LoginPage;</code>. El simulador no revisa los tipos, pero tu proyecto sí.</p>' : ''}</div>
+      <div class="task">${q.task}${multi && q.final && Lang.isTS() ? '<p class="small tsnote">En TypeScript, cada page que guardes en <code>this</code> se declara también como campo de <code>CustomWorld</code>, por ejemplo <code>login!: LoginPage;</code>. El simulador no revisa los tipos, pero tu proyecto sí.</p>' : ''}</div>
+      <div class="otherdraft" id="otherdraft" hidden><span>Tienes código guardado en ${otherName} para este ejercicio.</span><button type="button" class="btn ghost sm">Ver mi código en ${otherName}</button></div>
       <div class="editor">
-        <div class="ed-bar">${multi ? `<div class="ed-tabs" role="tablist" aria-label="Archivos del proyecto">${q.files.map((f, i) => `<button role="tab" class="ed-tab ${i ? '' : 'on'}" aria-selected="${!i}" data-f="${i}" title="${f.dir ? f.dir + '/' : ''}${f.label || f.name}">${f.label || f.name}</button>`).join('')}</div>` : '<span>prueba.spec.js</span>'}</div>
+        <div class="ed-bar">${multi ? `<div class="ed-tabs" role="tablist" aria-label="Archivos del proyecto">${q.files.map((f, i) => `<button role="tab" class="ed-tab ${i ? '' : 'on'}" aria-selected="${!i}" data-f="${i}" title="${f.dir ? f.dir + '/' : ''}${f.label || f.name}">${f.label || f.name}</button>`).join('')}</div>` : `<span>${Lang.label('prueba.spec.js')}</span>`}</div>
         <div class="ed-body"><div class="gutter" aria-hidden="true"></div><div class="ed-wrap"><pre class="ed-hl" aria-hidden="true"><code></code></pre><textarea class="ed-ta" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Editor de código del test" aria-describedby="edTip"></textarea></div></div>
       </div>
       <p class="ed-tip" id="edTip">Ctrl + Enter ejecuta. Para salir del editor con el teclado: Esc y luego Tab.</p>
@@ -977,7 +1002,8 @@ function rCode(card, q, ans, a, changed) {
     $$('.ed-tab', card).forEach((b, k) => { b.classList.toggle('on', k === i); b.setAttribute('aria-selected', k === i); });
     ta.setAttribute('aria-label', 'Editor del archivo ' + (q.files[i].label || files[i].name));
   };
-  ta.value = code0; paint();
+  ta.value = code0; paint(); drawOther();
+  $('#otherdraft button', card).onclick = () => { setLang(Lang.isTS() ? 'js' : 'ts'); $('.ed-ta', main)?.focus({ preventScroll: true }); };
   ta.oninput = sync;
   let freeTab = false;   // Esc suelta el siguiente Tab para poder salir del editor
   ta.onblur = () => { freeTab = false; };
@@ -1073,6 +1099,7 @@ function rCode(card, q, ans, a, changed) {
     get busy() { return !!job; },
     close() { life.abort(); job?.abort(); if (big) setBig(false); if (lab === me) lab = null; },
     refresh() { // llegó un borrador más nuevo desde otra pestaña o equipo
+      drawOther();
       if (multi) files.forEach(f => { f.code = draft(fkey(f.name), f.start); });
       const v = multi ? files[fi].code : draft(key, q.start); if (v === ta.value) return;
       const at = ta.selectionStart; ta.value = v; ta.selectionStart = ta.selectionEnd = Math.min(at, v.length); paint();

@@ -275,6 +275,9 @@ a.rrow[href]:hover{background:var(--sea2)}
 .langline{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:18px;color:var(--mut);font-size:14.5px}
 .langline b{color:var(--ink);font-weight:600}
 .tsnote{margin-top:10px;padding:8px 10px;border-left:3px solid var(--line);color:var(--mut)}
+.tsnote p{margin:0}.tsnote p+p{margin-top:6px}
+.otherdraft{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:15px}
+.otherdraft[hidden]{display:none}
 .tabs a{padding:10px 18px;color:var(--mut);text-decoration:none;border-bottom:3px solid transparent;font-weight:500;min-height:44px}
 .tabs a.on{color:var(--ink);border-color:var(--acct)}
 .tabs a:hover{color:var(--ink)}
@@ -652,7 +655,7 @@ dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8p
 </div></header>
 <div id="liveBar" class="livebar" role="status" hidden></div>
 <main id="main"></main>
-<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.22-36963</span></p></footer>
+<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.22-c34b1</span></p></footer>
 <dialog id="adm" aria-labelledby="admT">
   <div id="admIn">
     <h2 id="admT">Acceso administrador</h2>
@@ -1418,11 +1421,10 @@ const Engine = (() => {
   // TypeScript: se quitan los tipos antes de ejecutar (tsstrip.js); el código JavaScript pasa igual
   function stripTypes(code) {
     if (typeof window === 'undefined' || !window.__tsStrip) return code;
-    try { return window.__tsStrip(code); }
-    catch (e) {
-      const m = String(e.message).match(/^(.*?)\s*\((\d+):(\d+)\)\s*$/);
-      throw new SyntaxError(m ? `línea ${m[2]}: ${m[1]}` : e.message);
-    }
+    // tsstrip borra los nombres de import { test expect }, sin coma, en vez de avisar. Playwright real no lo acepta
+    for (const [, n] of code.matchAll(/^[ \t]*import\s+(?:type\s+)?(?:[\w$]+\s*,\s*)?\{([^}'"]*)\}/mg))
+      if (n.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '').split(',').some(x => x.trim() && !/^(?:type\s+)?[\w$]+(?:\s+as\s+[\w$]+)?$/.test(x.trim()))) throw new SyntaxError('falta una coma en el import');
+    return window.__tsStrip(code);
   }
   function prepare(code) {
     return code
@@ -1491,6 +1493,129 @@ const Engine = (() => {
     const original = new F(...nombres, code);
     try { return new F(...nombres, '__vuelta', vigilarBucles(code)); } catch { return original; }
   }
+  /* ---------- errores de sintaxis en español ----------
+     Devuelve { ln, txt }. vale(c) dice si c compila: se prueban correcciones de un solo signo y la línea
+     se informa solo cuando todas las que sirven caen en la misma. Si no hay certeza, ln queda sin valor. */
+  function diagnostico(code, error, quita, vale) {
+    const partes = src => { let i = 0, ln = 1; const T = []; for (const k of piezas(src)) { if (k.t !== 'e' && k.t !== 'c') T.push({ ...k, i, ln, fin: i + k.v.length }); else if (k.t === 'c' && /^\/\*/.test(k.v) && !/^\/\*[\s\S]*\*\/$/.test(k.v)) T.roto = ln; i += k.v.length; ln += k.v.split('\n').length - 1; } return T; };
+    const T = partes(code), es = (k, v) => k?.t === 'p' && k.v === v;
+    /* 1. comillas y comentarios: un texto con ' o " siempre se cierra en su línea */
+    if (T.roto) return { ln: T.roto, txt: 'falta cerrar el comentario que empieza con «/*». Se cierra con «*/».' };
+    const abierto = k => !/^(?:(['"])(?:\\[\s\S]|(?!\1)[^\\])*\1|[`}](?:\\[\s\S]|[^\\`])*`)$/.test(k.v);
+    const invertida = T.some(k => k.t === 's' && /^[`}]/.test(k.v) && abierto(k)), nInv = T.filter(k => k.v[0] === '`').length;
+    for (const k of T) {
+      if (invertida && k.v[0] === '`') return { ln: nInv === 1 ? k.ln : 0, txt: 'falta cerrar un texto que empieza con comilla invertida (`).' };
+      if (k.t === 's' && /^['"]/.test(k.v) && abierto(k)) return { ln: k.ln, txt: `hay una comilla ${k.v[0]} sin su pareja. Cada texto empieza y termina con la misma comilla, en la misma línea.` };
+      if (/^[wp]$/.test(k.t) && /[‘’“”„´]/.test(k.v)) return { ln: k.ln, txt: 'hay comillas tipográficas (‘ ’ “ ”), que suelen aparecer al copiar desde un documento o un chat. Cámbialas por comillas simples: \'texto\'.' };
+    }
+    const m = String(error.message), regex = m.match(/Unterminated regular expression.*\((\d+):/i);
+    if (regex) return { ln: +regex[1], txt: 'falta cerrar una expresión regular. Empieza y termina con «/», por ejemplo /inventario/.' };
+    let cupo = 600;   // tope de pruebas para no demorar el mensaje
+    const sirve = c => cupo-- > 0 && vale(c);
+    const con = (k, t) => code.slice(0, k) + t + code.slice(k), sin = k => code.slice(0, k.i) + code.slice(k.fin);
+    const unica = l => cupo >= 0 && new Set(l.map(x => x.ln)).size === 1 ? l[0].ln : 0;
+
+    /* 2. paréntesis, llaves y corchetes */
+    const PAR = { ')': '(', '}': '{', ']': '[' }, CIERRA = { '(': ')', '{': '}', '[': ']' }, NOM = { ')': 'un paréntesis', '}': 'una llave', ']': 'un corchete' };
+    const revisa = L => { // primer lugar donde los cierres no calzan
+      const pila = [];
+      for (let n = 0; n < L.length; n++) {
+        const k = L[n], tope = pila.at(-1);
+        if ((k.t === 's' || k.t === 'P') && k.v[0] === '}') { if (tope?.v !== '`') return { k, tope }; pila.pop(); }
+        if (k.t === 'P') pila.push({ v: '`', ln: k.ln });
+        if (k.t !== 'p') continue;
+        if (CIERRA[k.v]) pila.push({ v: k.v, ln: k.ln, bucle: L[n - 1]?.v === 'for' || L[n - 2]?.v === 'for' });
+        else if (PAR[k.v]) { if (tope?.v !== PAR[k.v]) return { k, tope }; pila.pop(); }
+        else if (k.v === ';' && tope && (tope.v === '[' || (tope.v === '(' && !tope.bucle))) return { k, tope };
+      }
+      return pila.length ? { pila } : null;
+    };
+    const falla = revisa(T);
+    if (falla) {
+      const arreglos = [];
+      T.forEach((k, n) => { if (k.t === 'p' && PAR[k.v] && !revisa(T.filter(x => x !== k)) && sirve(sin(k))) arreglos.push({ ln: k.ln, tipo: 'sobra' + k.v, txt: `sobra «${k.v}».` }); });
+      for (const c of Object.keys(PAR)) for (let n = 0; n < T.length; n++) {
+        const sig = T[n + 1]; if (c === ')' && es(sig, ',')) continue;
+        if (!revisa([...T.slice(0, n + 1), { t: 'p', v: c, ln: 0 }, ...T.slice(n + 1)]) && sirve(con(T[n].fin, c))) arreglos.push({ ln: c === '}' && sig?.t === 'p' && PAR[sig.v] ? sig.ln : T[n].ln, tipo: 'cierra' + c, txt: `falta cerrar ${NOM[c]} con «${c}»${sig && sig.ln !== T[n].ln && !(c === '}' && PAR[sig.v]) ? ' al final de esta línea o justo después' : ''}.` });
+      }
+      T.forEach((k, n) => { // o falta el signo que abre
+        for (const a of ['(', '{', '[']) if (!es(T[n + 1], a) && (a === '(' ? k.t === 'w' && k.v !== 'await' : k.t === 'w' || /^[)>=(,[:]$/.test(k.v)) && !revisa([...T.slice(0, n + 1), { t: 'p', v: a, ln: 0 }, ...T.slice(n + 1)]) && sirve(con(k.fin, a))) arreglos.push({ ln: k.ln, tipo: 'abre' + a, txt: `falta abrir ${NOM[CIERRA[a]]} con «${a}» después de «${k.v}».` });
+      });
+      const ln = arreglos.length && unica(arreglos);
+      if (arreglos.length) return { ln, txt: new Set(arreglos.map(x => x.tipo)).size === 1 ? arreglos.map(x => x.txt).sort((a, b) => (arreglos[0].tipo === 'cierra}' ? -1 : 1) * (a.length - b.length))[0] : 'falta o sobra un paréntesis, una llave o un corchete.' };
+      if (falla.pila) { const c = falla.pila.map(x => CIERRA[x.v]).reverse().join(''); if (!/undefined/.test(c) && sirve(code + '\n' + c)) return { txt: `el código termina antes de cerrar todo lo que abriste. Falta «${c}».` }; }
+      const cerca = falla.k && falla.tope && falla.k.ln === falla.tope.ln && CIERRA[falla.tope.v];
+      return { ln: cerca ? falla.k.ln : 0, txt: cerca ? `falta cerrar ${NOM[cerca]} con «${cerca}» antes de «${falla.k.v}».` : 'hay paréntesis, llaves o corchetes sin su pareja. Revisa que cada «(», «{» y «[» tenga su cierre.' };
+    }
+
+    /* 3. el archivo se lee bien, pero algo no está permitido: se busca en el código sin tipos */
+    let js = null; try { js = quita(code); } catch {}
+    const J = js === null ? [] : partes(js), fija = js !== null && js.split('\n').length === code.split('\n').length;   // si las líneas no coinciden, no se informan
+    const pareja = n => { let d = 0; for (; n >= 0; n--) { if (J[n].t !== 'p') continue; if (PAR[J[n].v]) d++; else if (CIERRA[J[n].v] && --d === 0) break; } return n; };
+    if (/\bawait\b/.test(m) || /reserved word/.test(m) || J.some(k => k.v === 'await' && !k.prop)) {
+      const pila = [], faltan = new Map();
+      const suelta = () => { while (pila.at(-1)?.corta) pila.pop(); };
+      J.forEach((k, n) => {
+        if (k.v === 'await' && k.t === 'w' && !k.prop) { const f = pila.findLast(x => x.f)?.f; if (f && !f.async && !faltan.has(f.k)) faltan.set(f.k, k.ln); }
+        if (k.t !== 'p') { if (k.t === 'P') { if (k.v[0] === '}') { suelta(); pila.pop(); } pila.push({}); } else if (k.t === 's' && k.v[0] === '}') { suelta(); pila.pop(); } return; }
+        const flecha = es(k, '>') && es(J[n - 1], '=') && J[n - 1].fin === k.i;
+        if (flecha && !es(J[n + 1], '{')) { const a = es(J[n - 2], ')') ? pareja(n - 2) : n - 2; pila.push({ corta: true, f: { k: J[a], async: J[a - 1]?.v === 'async' } }); return; }
+        if (CIERRA[k.v]) {
+          let f = null;
+          if (k.v === '{') {
+            if (es(J[n - 1], '>') && es(J[n - 2], '=')) { const a = es(J[n - 3], ')') ? pareja(n - 3) : n - 3; f = { k: J[a], async: J[a - 1]?.v === 'async' }; }
+            else if (es(J[n - 1], ')')) { let a = pareja(n - 1) - 1; if (J[a]?.t === 'w' && !/^(if|for|while|switch|catch|with)$/.test(J[a].v)) { if (J[a - 1]?.v === 'function') a--; f = { k: J[a], async: J[a - 1]?.v === 'async' }; } }
+          }
+          pila.push({ f });
+        } else if (PAR[k.v]) { suelta(); pila.pop(); }
+        else if (k.v === ',' || k.v === ';') suelta();
+      });
+      if (faltan.size) {
+        const c = [...faltan.keys()].sort((a, b) => b.i - a.i).reduce((t, k) => t.slice(0, k.i) + 'async ' + t.slice(k.i), js), [k, usa] = [...faltan][0], seguro = fija && sirve(c);
+        return { ln: seguro ? k.ln : 0, txt: seguro ? `usas await${usa === k.ln ? '' : ` (línea ${usa})`} dentro de una función que no es async. Escribe async antes de «${k.v}».` : 'usas await dentro de una función que no es async. Escribe async al comienzo de esa función.' };
+      }
+    }
+    const doble = m.match(/Identifier '(.+?)' has already been declared/)?.[1];
+    if (doble) {
+      const bloques = [[]], todos = [bloques[0]], nombra = (n, fin) => { for (; J[n] && !fin(J[n]); n++) if (J[n].v === doble && J[n].t === 'w' && !es(J[n + 1], ':') && J[n + 1]?.v !== 'as') bloques.at(-1).push(J[n]); };
+      J.forEach((k, n) => {
+        if (k.t === 'P' && k.v[0] === '`' || es(k, '{')) { const b = []; bloques.push(b); todos.push(b); }
+        else if (es(k, '}') || k.t === 's' && k.v[0] === '}') bloques.pop();
+        else if (k.t === 'w' && !k.prop && /^(const|let|var|class|function|import)$/.test(k.v)) {
+          if (k.v === 'import') nombra(n + 1, x => x.v === 'from' || x.t === 's');
+          else if (es(J[n + 1], '{') || es(J[n + 1], '[')) nombra(n + 2, x => es(x, '}') || es(x, ']'));
+          else if (J[n + 1]?.v === doble) bloques.at(-1).push(J[n + 1]);
+        }
+      });
+      const rep = todos.filter(b => b.length > 1), seguro = fija && rep.length === 1;
+      return { ln: seguro ? rep[0][1].ln : 0, txt: `«${doble}» ya está declarada${seguro && rep[0][0].ln !== rep[0][1].ln ? ` en la línea ${rep[0][0].ln}` : ''}. Cada const, let o class se declara una sola vez: usa otro nombre o borra la repetida.` };
+    }
+    if (/Missing initializer/.test(m)) {
+      const k = J.find((k, n) => { if (k.v !== 'const' || k.prop || k.t !== 'w') return false; let j = n + 1; if (es(J[j], '{') || es(J[j], '[')) { let d = 0; do { if (CIERRA[J[j]?.v]) d++; else if (PAR[J[j]?.v]) d--; j++; } while (d && J[j]); } else j++; return !es(J[j], '=') && !/^(of|in)$/.test(J[j]?.v); });
+      return { ln: fija && k ? k.ln : 0, txt: 'una const necesita un valor al crearla, por ejemplo: const usuario = \'standard_user\';' };
+    }
+
+    /* 4. falta o sobra un signo suelto */
+    const arreglos = [], pila = [], valor = k => k && (k.t === 'w' || k.t === 's'), pon = (ln, txt) => arreglos.push({ ln, txt });
+    T.forEach((k, n) => {
+      const sig = T[n + 1], ant = T[n - 1];
+      if (k.t === 'p' && CIERRA[k.v]) pila.push(k.v === '{' && !/^([(,[:=]|return|import|export|const|let|type)$/.test(ant?.v) ? 'bloque' : 'lista');
+      else if (k.t === 'p' && PAR[k.v]) pila.pop();
+      if (es(k, ')') && es(sig, '{') && sirve(con(k.fin, ' =>'))) pon(k.ln, 'falta la flecha «=>» entre «)» y «{».');
+      if (sig && (valor(k) || es(k, ')') || es(k, '}') || es(k, ']')) && (valor(sig) || es(sig, '{') || es(sig, '['))) {
+        const coma = pila.at(-1) === 'lista' && sirve(con(k.fin, ',')), punto = sig.t === 'w' && (k.t === 'w' || es(k, ')')) && sirve(con(k.fin, '.'));
+        const corto = x => x.v.length > 24 ? x.v.slice(0, 24) + '…' : x.v;
+        if (coma || punto) pon(k.ln, `falta ${coma && punto ? 'una coma o un punto' : coma ? 'una coma' : 'un punto'} entre «${corto(k)}» y «${corto(sig)}».`);
+      }
+      if (k.t === 's' && T[n - 1]?.v !== 'from' && T.slice(0, n).findLast(x => x.v === 'import' || es(x, ';'))?.v === 'import' && sirve(con(k.i, ' from '))) pon(k.ln, 'al import le falta la palabra from antes del nombre del paquete.');
+      if (k.t === 'p' && !CIERRA[k.v] && !PAR[k.v] && sirve(sin(k))) pon(k.ln, `sobra «${k.v}».`);
+    });
+    if (arreglos.length) { const ln = unica(arreglos); return { ln, txt: ln || new Set(arreglos.map(x => x.txt)).size === 1 ? arreglos[0].txt : 'falta o sobra un signo, como una coma o un punto.' }; }
+    /* 5. si el código compila al quitar una sola línea, y ninguna otra, el problema está ahí */
+    const L = code.split('\n'), malas = L.length > 400 ? [] : L.flatMap((x, n) => x.trim() && sirve(L.map((y, j) => j === n ? '' : y).join('\n')) ? [{ ln: n + 1 }] : []);
+    const ln = malas.length ? unica(malas) : 0;
+    return { ln, txt: ln ? 'esta línea no está bien escrita. Compárala con los ejemplos de la lección.' : 'hay algo mal escrito. Revisa comas, paréntesis, llaves y comillas.' };
+  }
   const DETENIDO = 'Detuviste la ejecución antes de que terminara.';
   function guardia(alCortar) {
     const g = { t: 0, fin: null, parar: false };
@@ -1551,8 +1676,11 @@ const Engine = (() => {
     let cur = null;
     const expect = makeExpect(() => cur), g = guardia(e => cur?.cancelar(e));
     let fn;
-    try { fn = compilar(['test', 'expect'], prepare(stripTypes(code))); }
-    catch (e) { result.error = 'Error de sintaxis: ' + e.message + '\nRevisa paréntesis, llaves y comillas.'; return result; }
+    try { result.js = stripTypes(code); fn = compilar(['test', 'expect'], prepare(result.js)); }
+    catch (e) {
+      const d = diagnostico(code, e, stripTypes, c => { try { new AsyncFunction('test', 'expect', prepare(stripTypes(c))); return true; } catch { return false; } });
+      result.error = `Error de sintaxis${d.ln ? ` en la línea ${d.ln}` : ''}: ${d.txt}`; return result;
+    }
     try { await conTope(fn(test, expect, g.vuelta), signal); if (g.fin) throw g.fin; }
     catch (e) { g.parar = true; result.error = (e.name === 'ReferenceError' ? 'ReferenceError: ' : '') + e.message; return result; }
     if (!tests.length) { result.error = 'No se encontró ningún test. Escribe tu código dentro de test(\'nombre\', async ({ page }) => { ... });'; return result; }
@@ -1651,7 +1779,7 @@ const Engine = (() => {
       const c = src[i];
       if (c === '\\' && i + 1 < src.length) { out += reEsc(src[i + 1]); i += 2; continue; }
       if (c === '{') { const j = src.indexOf('}', i), name = src.slice(i + 1, j); if (!PARAM[name]) throw new PWError(`Tipo de parámetro desconocido {${name}}. Usa {string}, {int}, {float} o {word}.`); out += PARAM[name][0]; types.push(name); i = j + 1; continue; }
-      if (c === '(') { const j = src.indexOf(')', i); out += '(?:' + reEsc(src.slice(i + 1, j)) + ')?'; i = j + 1; continue; }
+      if (c === '(') { const j = src.indexOf(')', i); if (j < 0) throw new PWError('hay un «(» que no se cierra. En el texto de un step, los paréntesis marcan una parte opcional: producto(s).'); out += '(?:' + reEsc(src.slice(i + 1, j)) + ')?'; i = j + 1; continue; }
       out += reEsc(c); i++;
     }
     return { re: new RegExp('^' + out + '$'), types };
@@ -1666,10 +1794,11 @@ const Engine = (() => {
     }
     return args;
   }
-  function snippet(kw, text) {
+  function snippet(kw, text, ts) {
     const map = { Dado: 'Given', Dada: 'Given', Dados: 'Given', Dadas: 'Given', Cuando: 'When', Entonces: 'Then', Y: 'Given', E: 'Given', Pero: 'Given', And: 'Given', But: 'Given', '*': 'Given' };
     let n = 0; const params = [];
-    const expr = text.replace(/"[^"]*"/g, () => { params.push('texto' + (++n > 1 ? n : '')); return '{string}'; }).replace(/\b\d+\b/g, () => { params.push('numero' + (params.length + 1)); return '{int}'; });
+    const expr = text.replace(/"[^"]*"/g, () => { params.push('texto' + (++n > 1 ? n : '') + (ts ? ': string' : '')); return '{string}'; }).replace(/\b\d+\b/g, () => { params.push('numero' + (params.length + 1) + (ts ? ': number' : '')); return '{int}'; });
+    if (ts) params.unshift('this: CustomWorld');
     return `${map[kw] || kw}('${expr.replace(/'/g, "\\'")}', async function (${params.join(', ')}) {\n  // escribe aquí el paso\n});`;
   }
   /* Cada archivo .js es un módulo con su propio ámbito, como en Node. import y export se pasan a require y exports. */
@@ -1691,7 +1820,7 @@ const Engine = (() => {
     const featureFiles = files.filter(f => f.name.endsWith('.feature'));
     const jsFiles = files.filter(f => f.name.endsWith('.js'));
     const code = jsFiles.map(f => `// ${f.name}\n${f.code}`).join('\n\n');
-    const result = { code, files: Object.fromEntries(files.map(f => [f.name, f.code])), tests: [], error: null, feature: null };
+    const result = { code, files: Object.fromEntries(files.map(f => [f.name, f.code])), js: {}, tests: [], error: null, feature: null };
     const defs = [], before = [], after = [], beforeAll = [], afterAll = [];
     let World = function () {}; let cur = null, tope = 5000; // cada step y cada hook tiene 5 s, como en Cucumber
     const g = guardia(e => cur?.cancelar(e)), dueno = new Map(); let archivo = '';   // dueno: en qué archivo está cada step y cada hook
@@ -1716,11 +1845,12 @@ const Engine = (() => {
     for (const f of jsFiles) {
       const nom = label(f.name);
       try {
-        const js = aModulo(stripTypes(f.code)) + `\n//# sourceURL=${nom}`;
+        const limpio = result.js[f.name] = stripTypes(f.code), js = aModulo(limpio) + `\n//# sourceURL=${nom}`;
         let fn; try { fn = compilar(names, js, Function); } catch { fn = compilar(names, js); }   // asíncrono solo si usa await fuera de una función
         mods.set(sinJs(f.name), { fn, name: nom, code: f.code, module: { exports: {} }, listo: null });
       } catch (e) {
-        result.error = `Error de sintaxis en ${nom}: ${e.message}\n` + (/already been declared/.test(e.message) ? 'Dentro de un mismo archivo, cada const, let o class se declara una sola vez.' : 'Revisa paréntesis, llaves y comillas.'); return result;
+        const d = diagnostico(f.code, e, stripTypes, c => { try { new AsyncFunction(...names, aModulo(stripTypes(c))); return true; } catch { return false; } });
+        result.error = `Error de sintaxis en ${nom}${d.ln ? `, línea ${d.ln}` : ''}: ${d.txt}`; return result;
       }
     }
     const CUKE = ['Given', 'When', 'Then', 'defineStep', 'Before', 'After', 'BeforeAll', 'AfterAll', 'setWorldConstructor', 'setDefaultTimeout', 'World'];
@@ -1741,7 +1871,7 @@ const Engine = (() => {
       if (ruta === '@cucumber/cucumber') return cuke;
       if (/^(@playwright\/test|playwright|playwright-core)$/.test(ruta)) return pw;
       const m = /^\.{0,2}\//.test(ruta) && mods.get(sinJs(ruta));
-      if (!m) throw new PWError(/^\.{0,2}\//.test(ruta) ? `No existe el archivo '${ruta}' que pide el require. Archivos disponibles: ${[...mods.values()].map(x => x.name).join(', ')}.` : `El paquete '${ruta}' no está soportado en el laboratorio.`);
+      if (!m) throw new PWError(/^\.{0,2}\//.test(ruta) ? `No existe el archivo '${ruta}' que pide el ${ts ? 'import' : 'require'}. Archivos disponibles: ${[...mods.values()].map(x => x.name).join(', ')}.` : `El paquete '${ruta}' no está soportado en el laboratorio.`);
       return carga(m);
     };
     // agrega al error en qué archivo ocurrió y qué falta importar o exportar
@@ -1780,7 +1910,7 @@ const Engine = (() => {
           const ge = cur.log({ desc: `${st.kw} ${st.text}`, type: 'gstep', status: 'running', awaited: true, ln: st.ln });
           tr.steps.push(ge);
           const hits = defs.map(d => ({ d, args: matchStep(d, st.text) })).filter(x => x.args);
-          if (!hits.length) { ge.status = 'fail'; ge.error = 'Paso sin definir. Puedes definirlo así:\n' + snippet(st.kw, st.text); ui?.update(ge); throw new PWError(`Paso sin definir: «${st.text}»`); }
+          if (!hits.length) { ge.status = 'fail'; ge.error = 'Paso sin definir. Puedes definirlo así:\n' + snippet(st.kw, st.text, ts); ui?.update(ge); throw new PWError(`Paso sin definir: «${st.text}»`); }
           if (hits.length > 1) { ge.status = 'fail'; ge.error = 'Paso ambiguo: coincide con\n' + hits.map(h => '  • ' + h.d.pattern).join('\n'); ui?.update(ge); throw new PWError(`Paso ambiguo: «${st.text}»`); }
           const { d, args } = hits[0];
           const extra = st.table ? [{ raw: () => st.table, rows: () => st.table.slice(1), hashes: () => st.table.slice(1).map(r => Object.fromEntries(st.table[0].map((h, i) => [h, r[i]]))) }] : [];
@@ -1798,7 +1928,7 @@ const Engine = (() => {
             ge.status = 'fail';
             let msg = explica(e, dueno.get(d.fn));
             if (e instanceof TypeError && /undefined/.test(msg)) msg = (/^(async\s*)?(\([^)]*\)|[\w$]+)\s*=>/.test(String(d.fn)) ? '¿Usaste una función flecha (=>)? En Cucumber los steps se escriben con async function () { ... } para poder usar this.\n'
-              : 'El step usa algo que no existe. Si es una page de this (por ejemplo this.carro), revisa que el hook Before de world.js la cree con ese nombre.\n') + e.message;
+              : 'El step usa algo que no existe. Si es una page de this (por ejemplo this.carro), revisa que el hook Before de ' + label('world.js') + ' la cree con ese nombre.\n') + e.message;
             ge.error = msg; ui?.update(ge); throw new PWError(msg);
           }
         }
@@ -1894,7 +2024,7 @@ const Engine = (() => {
     entries: r => r.tests.flatMap(t => t.entries),
     allOk: r => !r.error && r.tests.length > 0 && r.tests.every(t => t.ok),
     kinds: r => uniq(H.entries(r).flatMap(e => e.loc ? e.loc.kinds : [])),
-    noCss: r => !H.kinds(r).includes('locator') && !/page\.(click|fill|check|selectOption|press)\(\s*['"`]/.test(r.code),
+    noCss: r => !H.kinds(r).includes('locator') && !H.code(r, /page\.(click|fill|check|selectOption|press)\(\s*['"`]/),
     usedAny: (r, ks) => H.kinds(r).some(k => ks.includes(k)),
     find: (r, pred) => H.entries(r).filter(e => e.status === 'ok' && pred(e)),
     has: (r, pred) => H.find(r, pred).length > 0,
@@ -1905,8 +2035,9 @@ const Engine = (() => {
       return (!elPred || (e.el && elPred(e.el))) && (val === undefined || (val instanceof RegExp ? val.test(v) : v === val));
     }),
     assert: (r, matcher, pred) => H.has(r, e => e.type === 'assert' && !e.neg && (Array.isArray(matcher) ? matcher.includes(e.matcher) : e.matcher === matcher) && (!pred || pred(e))),
-    code: (r, re) => re.test(sinComentarios(r.code)),
-    sinComentarios,
+    // el código del alumno sin comentarios ni tipos de TypeScript: los requisitos se revisan sobre esto. archivo: uno solo, en los de Cucumber
+    limpio: (r, archivo) => sinComentarios(archivo ? r.js?.[archivo] ?? r.files?.[archivo] : typeof r.js === 'string' ? r.js : r.js ? Object.values(r.js).join('\n\n') : r.code),
+    code: (r, re) => re.test(H.limpio(r)),
     /* --- qué verificó de verdad el alumno: se repite su aserción sobre una copia de la página con un cambio.
            Si igual pasa, la aserción no estaba verificando eso. rt es el resultado completo o un solo test --- */
     verifs: (rt, tras) => (rt.tests || [rt]).flatMap(t => {
@@ -2877,6 +3008,7 @@ test('buscar teclados', async ({ page }) => {
     await this.ingresar.click();
   }
 }</code></pre>
+<!--ts--><div class="tsnote"><p><b>Qué son los tipos.</b> Lo que va después de los dos puntos dice qué clase de dato es: <code>usuario: string</code> es un texto y <code>page: Page</code>, una página de Playwright. <code>readonly</code> marca un campo que no cambia.</p><p>No cambian lo que hace el test: sirven para que el editor te sugiera y te avise si te equivocas.</p></div><!--/ts-->
 <p>Y el test se lee como un caso de prueba:</p>
 <pre><code>const login = new LoginPage(page);
 await login.abrir();
@@ -2939,7 +3071,7 @@ await login.iniciarSesion('standard_user', 'secret123');</code></pre>
       type: 'mc',
       q: 'La configuración tiene <code>baseURL: \'https://qa.tienda.cl/app\'</code> (sin barra final). ¿A qué URL va <code>page.goto(\'/carro\')</code>?',
       opts: ['https://qa.tienda.cl/carro', 'https://qa.tienda.cl/app/carro', 'https://qa.tienda.cl/app//carro', 'Da error: con baseURL no se pueden usar rutas que empiezan con /'],
-      h: '2fwis9:1:qvtur15mv8',
+      h: '9q5pd1:1:25e85809gz6',
       why: 'Playwright combina las URLs como lo hace el navegador: una ruta que empieza con <code>/</code> reemplaza todo el path. Para quedarte dentro de <code>/app</code>, usa baseURL con barra final (<code>.../app/</code>) y rutas sin barra inicial (<code>\'carro\'</code>).'
     },
     {
@@ -2972,7 +3104,7 @@ test('agregar mochila', async ({ page }) => {
       type: 'mc',
       q: 'Con <code>retries: 2</code> en CI, un test falla en el primer intento y pasa en el segundo. ¿Qué muestra el reporte?',
       opts: ['Lo marca como «flaky»: pasó, pero no de forma consistente.', 'Lo marca como aprobado, sin diferencia con los demás.', 'Lo marca como fallido, porque falló una vez.', 'Lo marca como omitido.'],
-      h: '24ws2h:1:1olk9ooqfiz',
+      h: '1axjv9:1:1fb4djyy4r9',
       why: 'Los reintentos no esconden el problema: Playwright reporta el test como flaky para que lo investigues. Con <code>trace: \'on-first-retry\'</code> tendrás la traza del intento.'
     },
     {
@@ -2985,7 +3117,7 @@ test('agregar mochila', async ({ page }) => {
         'Forzar que los tests corran siempre en el mismo orden con workers: 1 para que no se pisen.',
         'Limpiar en afterEach los datos que el test creó.'
       ],
-      h: '9lp3ht:3:28dlt1tw9cf',
+      h: 'tla4zb:3:n9sqxgftlo',
       why: 'Depender del test anterior o forzar un orden fijo oculta dependencias: el día que un test falle o corra solo, el resto cae en cadena.'
     },
     {
@@ -3011,7 +3143,7 @@ test('agregar mochila', async ({ page }) => {
       type: 'mc',
       q: 'Un test pasa en tu computador pero falla en CI con «Timeout 5000ms exceeded». ¿Cuál es el mejor primer paso?',
       opts: ['Abrir la traza del intento fallido en el Trace Viewer para ver qué mostraba la página en ese paso.', 'Subir el timeout global a 60 segundos.', 'Agregar waitForTimeout(3000) antes del paso que falla.', 'Marcarlo con test.skip hasta que se arregle solo.'],
-      h: 'wk7tot:1:b2sq1ma06h',
+      h: '129482:1:103zazee0f7',
       why: 'La traza muestra capturas, DOM, red y consola de ese momento exacto. Subir tiempos o agregar pausas tapa el síntoma sin saber la causa.'
     },
     {
@@ -4000,7 +4132,7 @@ push(4,
       { t: 'La clase tiene un método agregar(nombre)', f: (r, H) => H.code(r, /class\s+InventarioPage[\s\S]*(?<![.\w])(this\.)?agregar\s*(\(\s*\w[^()]*\)\s*\{|=\s*(async\b|\(\s*\w|\w+\s*=>))/) },
       { t: 'La clase tiene la propiedad contador', f: (r, H) => H.code(r, /this\.contador\s*=|\bget\s+contador\s*\(/) },
       { t: 'El test usa new InventarioPage(page) y agrega los productos con agregar(), una llamada por producto o en un bucle', f: (r, H) => {
-        const usos = (H.sinComentarios(r.code).match(/\.agregar\s*\(/g) || []).length;
+        const usos = (H.limpio(r).match(/\.agregar\s*\(/g) || []).length;
         return H.code(r, /new\s+InventarioPage\s*\(\s*page\s*\)/) && (usos >= 2 || (usos === 1 && H.code(r, /\b(for|while)\s*\(|\.(forEach|map)\s*\(/)));
       } },
       { t: 'Quedan en el carro solo la mochila y el gorro', f: r => r.tests.some(t => [...t.state.cart].sort().join() === 'gorro,mochila') },
@@ -4078,7 +4210,7 @@ for (const caso of casos) {
     reqs: [
       { t: 'Define las tres clases', f: (r, H) => ['LoginPage', 'InventarioPage', 'CarroPage'].every(c => H.code(r, new RegExp('class\\s+' + c + '\\b'))) },
       { t: 'beforeEach inicia sesión con new LoginPage(page) en cada test', f: (r, H) => H.code(r, /beforeEach\s*\([\s\S]*new\s+LoginPage\s*\(/) && r.tests.length >= 2 && r.tests.every(t => t.entries.some(e => e.fase === 'before' && e.el?.id === 'p' && e.status === 'ok')) },
-      { t: 'Las clases no contienen expect()', f: (r, H) => !/class\s+\w+Page\s*\{(?:(?!\n\}).)*expect\s*\(/s.test(H.sinComentarios(r.code)) },
+      { t: 'Las clases no contienen expect()', f: (r, H) => !H.code(r, /class\s+\w+Page\b[^{]*\{(?:(?!\n\}).)*expect\s*\(/s) },
       { t: 'Test 1: verifica el total $74.980, finaliza la compra y verifica «¡Gracias por tu compra!»', f: (r, H) => r.tests.some(t => t.state.thanks && H.dice(t, '[data-testid=total]', '74.980') && H.dice(t, '.a-ok', 'Gracias por tu compra')) },
       { t: 'Test 2: elimina el gorro y verifica que queda 1 producto en total y $12.990', f: (r, H) => r.tests.some(t => t.state.cart.join() === 'botella' && t.entries.some(e => e.name === 'click' && e.el?.dataset.act === 'del' && e.el.dataset.id === 'gorro') && quedaUno(t, H) && H.dice(t, '[data-testid=total]', '12.990')) }
     ],
@@ -4314,7 +4446,7 @@ Esperado:
 
 /* ===== Sección 6: Proyecto final con Cucumber.js + Playwright (estructura del equipo) ===== */
 {
-const F = (r, name) => Engine.H.sinComentarios(r.files?.[name]);
+const F = (r, name) => Engine.H.limpio(r, name);
 const total = (r, H, n) => H.dice(r, '[data-testid=total]', n);
 const sameFile = (r, q, name) => Engine.norm(r.files?.[name]) === Engine.norm(q.files.find(f => f.name === name).start);
 
@@ -4483,6 +4615,8 @@ module.exports = {
     format: ['progress', 'html:reports/cucumber.html']
   }
 };</code></pre>
+<!--ts--><p>En un proyecto nuevo, instala lo necesario con <code>npm i -D @cucumber/cucumber @playwright/test playwright tsx</code> y el navegador con <code>npx playwright install chromium</code>. Cucumber no lee TypeScript por sí solo: <code>tsx</code>, que se carga en <code>requireModule</code>, lo hace posible.</p><!--/ts-->
+<!--js--><p>En un proyecto nuevo, instala lo necesario con <code>npm i -D @cucumber/cucumber @playwright/test playwright</code> y el navegador con <code>npx playwright install chromium</code>.</p><!--/js-->
 <p>Se ejecuta con <code>npx cucumber-js</code>. Para correr solo algunos escenarios, filtra por nombre: <code>npx cucumber-js --name "Compra"</code>. Pasar la ruta de un archivo no sirve aquí: se suma a los <code>paths</code> de la configuración y corren todos los features.</p>
 <p class="tip">Ojo: aquí no se usa <code>npx playwright test</code>. Quien ejecuta es Cucumber; Playwright solo maneja el navegador.</p>`
     },
@@ -4510,6 +4644,7 @@ Before(async function () {
 After(async function () {
   await this.browser.close();
 });</code></pre>
+<!--ts--><div class="tsnote"><p><b>Los tipos en el World.</b> <code>login!: LoginPage;</code> declara el campo; el <code>!</code> avisa que su valor llega después, en el <code>Before</code>.</p><p><code>this: CustomWorld</code> le dice al editor qué hay en <code>this</code>. No es un parámetro que tengas que pasar. <code>IWorldOptions</code> viene de Cucumber: se copia tal cual.</p></div><!--/ts-->
 <div class="map">
   <div><h4>Before</h4><p>Corre antes de cada escenario. Crea el navegador, la página y las pages, y los guarda en <code>this</code>.</p></div>
   <div><h4>After</h4><p>Corre después de cada escenario, aunque haya fallado. Cierra el navegador para que el siguiente parta limpio.</p></div>
@@ -4598,7 +4733,7 @@ When('agrego {string} al carro', async ({ page }, producto) => {
         'Porque Cucumber solo acepta funciones con nombre.',
         'Es solo una convención de estilo; las dos funcionan igual.'
       ],
-      h: 'p2vn9b:1:16mvjli6v6a',
+      h: '4d5bpl:1:184fql8t9t0',
       why: 'Cucumber llama a cada step con el World como <code>this</code>. Una función flecha ignora ese <code>this</code>, y el primer <code>this.page</code> o <code>this.login</code> falla con «Cannot read properties of undefined».'
     },
     {
@@ -4610,7 +4745,7 @@ When('agrego {string} al carro', async ({ page }, producto) => {
         'Al World le falta la propiedad <code>page</code>.',
         'La aserción del paso devolvió <code>undefined</code>.'
       ],
-      h: 'k01w1d:1:23jxur5h1lk',
+      h: 'p0xklr:1:1cf15zpfeae',
       why: 'Undefined es un problema de texto, no de la página: la frase del feature no coincide con ninguna expresión registrada. Basta una palabra distinta, como «carrito» en vez de «carro», o quitar las comillas a un <code>{string}</code>.'
     },
     {
@@ -4653,7 +4788,7 @@ When('agrego {string} al carro', async ({ page }, producto) => {
         '<code>When agrego "Mochila urbana" al carrito</code>',
         '<code>Given agrego "Botella térmica" al carro</code>'
       ],
-      h: 'v0l053:3:rvm6slpmta',
+      h: '1efniv:3:1pazdme8ti9',
       why: 'La palabra clave (Given, When, And) no importa para la coincidencia: solo el texto. <code>{string}</code> exige comillas, y «carrito» no es «carro».'
     },
     {
@@ -4672,7 +4807,7 @@ When('agrego {string} al carro', async ({ page }, producto) => {
         "  expect(this.carro.total).toHaveText(texto);",
         "});"
       ],
-      h: '1albqq:2:18eqf2kw50v',
+      h: '2cjc9r:2:re81g6nz9g',
       why: 'La línea 4 usa una función flecha, así que <code>this</code> no es el World. La línea 9 no tiene <code>await</code>: el step termina antes de que la aserción se cumpla y el error aparece en otro lado o nunca.'
     },
     {
@@ -4685,7 +4820,7 @@ When('agrego {string} al carro', async ({ page }, producto) => {
         '<code>chromium.launch()</code> va dentro de cada step que necesita el navegador.',
         '<code>expect(this.total).toHaveText(\'Total: $74.980\')</code> va dentro de <code>CarroPage</code>.'
       ],
-      h: '1xq8dj:3:vq7ymsxki1',
+      h: '1dppb7:3:75y4zq7ybp',
       why: 'El feature describe, el step ejecuta y verifica, la page sabe localizar y actuar. El navegador se abre una vez por escenario en el hook <code>Before</code>, y las pages no tienen <code>expect</code>.'
     },
     {
@@ -4697,7 +4832,7 @@ When('agrego {string} al carro', async ({ page }, producto) => {
         'Background corre una vez por archivo; Before una vez por escenario.',
         'Before solo corre si el escenario tiene la etiqueta @before.'
       ],
-      h: '1u9bn6:1:tbp9jhgcxh',
+      h: '4a5t3h:1:1830kiv73bx',
       why: 'Los dos corren antes de cada escenario. La diferencia es para quién: «Given que inicié sesión…» le importa a quien lee el caso; abrir Chromium y crear la página no.'
     },
     {
@@ -4709,7 +4844,7 @@ When('agrego {string} al carro', async ({ page }, producto) => {
         'En la page, que no recibe <code>page</code> en el constructor.',
         'En <code>cucumber.js</code>, que no apunta a la carpeta pages.'
       ],
-      h: 'kiltr6:1:6xt99ira6x',
+      h: '1fdimm:1:hv26fiqojt',
       why: 'La página se crea en <code>Before</code> con <code>this.page = await this.browser.newPage()</code>. Si falta esa línea, o se guarda en una variable local, ningún step tiene página.'
     },
     {
@@ -4721,7 +4856,7 @@ When('agrego {string} al carro', async ({ page }, producto) => {
         'Playwright Test con Page Objects, sin features.',
         'Un error: los steps nunca pueden recibir <code>{ page }</code>.'
       ],
-      h: 'v0qlhp:1:lzz50ehk4y',
+      h: '1y99m2:1:5l6begaqhx',
       why: 'En playwright-bdd los steps reciben fixtures como <code>{ page }</code>, por eso ahí sí sirven las funciones flecha. En nuestra estructura la página llega por <code>this</code> desde el World.'
     },
     {
@@ -4733,7 +4868,7 @@ When('agrego {string} al carro', async ({ page }, producto) => {
         '«When ejecuto page.getByRole(\'button\').nth(1).click() / Then el test pasa»',
         '«When pruebo el carro / Then funciona»'
       ],
-      h: 'xdu7ml:1:jdxsb3j8t6',
+      h: '27mcqk:1:1yihrpnuj22',
       why: 'Un buen escenario describe la regla de negocio con datos concretos y un resultado verificable, sin detalles de la pantalla ni del código. El último es tan vago que no se puede verificar.'
     },
 
@@ -5142,9 +5277,9 @@ const Lang = (() => {
     }
     while (!safe && L.length && !L[L.length - 1].t.trim()) L.pop();
     if (exported.size) L.forEach(x => { x.t = x.t.replace(/^(\s*)(class|const|function|async function) (\w+)\b/, (m, i, k, n) => exported.has(n) ? `${i}export ${k} ${n}` : m); });
-    // cucumber.js con TypeScript: los steps son .ts y se cargan con ts-node
+    // cucumber.js con TypeScript: los steps son .ts y se cargan con tsx, que no necesita tsconfig
     const req = L.findIndex(x => /^\s*require:\s*\[.*\*\*\/\*\.js/.test(x.t));
-    if (req >= 0 && !safe) L.splice(req, 0, { t: L[req].t.match(/^\s*/)[0] + "requireModule: ['ts-node/register'],", o: -1 });
+    if (req >= 0 && !safe) L.splice(req, 0, { t: L[req].t.match(/^\s*/)[0] + "requireModule: ['tsx/cjs'],", o: -1 });
     // World
     const wi = L.findIndex(x => /^\s*(export\s+)?class \w+ extends World\s*\{/.test(x.t));
     const W = wi >= 0 ? L[wi].t.match(/class (\w+)/)[1] : 'CustomWorld';
@@ -5167,6 +5302,9 @@ const Lang = (() => {
       const decl = Object.entries(types).map(([k, v]) => ({ t: `  ${k}!: ${v};`, o: -1 }));
       if (!safe && decl.length) L.splice(wi + 1, 0, ...decl, { t: '', o: -1 });
     }
+    // funciones auxiliares guardadas en una const: su parámetro lleva tipo
+    let auxPage = false;
+    L.forEach(x => { x.t = x.t.replace(/^(\s*const \w+ = (?:async )?)(\w+) =>/, (m, a, p) => { if (p === 'async') return m; if (p === 'page') auxPage = true; return `${a}(${p}: ${p === 'page' ? 'Page' : NUM_PARAM.test(p) ? 'number' : 'string'}) =>`; }); });
     // Hooks y steps reciben el World como this
     let steps = false;
     L.forEach(x => {
@@ -5183,7 +5321,7 @@ const Lang = (() => {
       L.splice(last + 1, 0, { t: `import { ${W} } from '../support/world';`, o: -1 });
     }
     // Page Objects: tipos en el constructor, campos declarados y parámetros de métodos
-    const used = new Set();
+    const used = new Set(auxPage ? ['Page'] : []);
     for (let ci = 0; ci < L.length; ci++) {
       const cm = L[ci].t.match(/^(\s*)(export\s+)?class (\w+)\s*\{\s*$/); if (!cm) continue;
       let depth = 0, end = ci;
@@ -5216,6 +5354,7 @@ const Lang = (() => {
       const pi = L.findIndex(x => /^\s*import\s*\{[^}]*\}\s*from ['"]@playwright\/test['"]/.test(x.t));
       if (pi >= 0) L[pi].t = addNames(L[pi].t, names);
       else if (!safe && !bare && !hasCuke) {
+        for (const n of ['expect', 'test']) if (L.some(x => new RegExp(`(^|[^\\w.])${n}[.(]`).test(x.t))) names.unshift(n);   // si el fragmento también tiene un test
         const at = L.findIndex(x => x.t.trim() && !/^\s*\/\//.test(x.t));
         L.splice(Math.max(at, 0), 0, { t: `import { ${names.join(', ')} } from '@playwright/test';`, o: -1 }, { t: '', o: -1 });
       } else if (!safe && hasCuke && !L.some(x => /from ['"]@playwright\/test['"]/.test(x.t))) {
@@ -5232,10 +5371,11 @@ const Lang = (() => {
   const dec = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
   const enc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const proseTS = s => fileRename(s).replace(/(\s|>)\.js\b/g, '$1.ts').replace(/\ben JavaScript\b/g, 'en TypeScript');
-  const proseJS = s => s.replace(/\b([\w-]+)\.spec\.ts\b/g, '$1.spec.js').replace(/\*\.spec\.ts\b/g, '*.spec.js')
+  const proseJS = s => s.replace(/\.spec\.ts\b/g, '.spec.js')
     .replace(/playwright\.config\.ts\b/g, 'playwright.config.js').replace(/\ben TypeScript\b/g, 'en JavaScript');
   function prose(s) {
     if (typeof s !== 'string') return s;
+    s = s.replace(isTS() ? /<!--js-->[\s\S]*?<!--\/js-->|<!--\/?ts-->/g : /<!--ts-->[\s\S]*?<!--\/ts-->|<!--\/?js-->/g, '');   // partes escritas solo para un lenguaje
     if (!isTS()) return proseJS(s);
     // los bloques <pre><code> se convierten como código; el resto como texto
     return s.split(/(<pre><code(?: class="[^"]*")?>[\s\S]*?<\/code><\/pre>)/).map((part, i) => {
@@ -5254,11 +5394,11 @@ const Lang = (() => {
     if (!o || typeof o !== 'object') return o;
     if (Array.isArray(o)) return o.map(x => view(x, k === 'opts' || k === 'reqs' ? '' : k));
     const c = cache[cur]; if (c.has(o)) return c.get(o);
-    const out = {}; c.set(o, out);
+    const out = { _raw: o }; c.set(o, out);
     for (const [key, v] of Object.entries(o)) {
       if (key === 'q') out.q = o.type === 'code' ? o.q : prose(v);
       else if (key === 'lines' || key === 'items') {
-        if (!isTS() || o.lang === 'gherkin') { out[key] = v.slice(); continue; }
+        if (!isTS() || o.lang === 'gherkin') { out[key] = v.map(x => isTS() ? x : proseJS(x)); continue; }
         const L = convert(v.map((t, i) => ({ t, o: i })), key === 'items', true);
         out[key] = L.map(x => x.t);
         if (L.length !== v.length || L.some((x, i) => x.o !== i)) out._map = L.map(x => x.o);
@@ -5272,11 +5412,13 @@ const Lang = (() => {
     if (out._map && typeof out.why === 'string') out.why = out.why.replace(/([Ll]íneas?) ([\d, y]+)/g, (m, w, ns) => w + ' ' + ns.replace(/\d+/g, n => out._map.indexOf(+n - 1) + 1));
     return out;
   }
+  // código inicial de un ejercicio en el otro lenguaje; f: posición del archivo, si tiene varios
+  const otherStart = (q, f) => { const x = f === undefined ? q._raw.start : q._raw.files[f].start; return isTS() || f !== undefined && q._raw.files[f].name.endsWith('.feature') ? x : code(x); };
   const label = n => isTS() ? n.replace(/\.js$/, '.ts') : n;
 
   function set(l) { cur = l === 'js' ? 'js' : 'ts'; document.documentElement.dataset.lang = cur; }
   const name = () => isTS() ? 'TypeScript' : 'JavaScript';
-  return { get: () => cur, set, isTS, name, code, prose, view, label, convert };
+  return { get: () => cur, set, isTS, name, code, prose, view, label, otherStart, convert };
 })();
 
 /* ===== Interfaz del curso ===== */
@@ -5294,9 +5436,18 @@ const blank = () => ({ seen: {}, studied: {}, best: {}, passed: {}, att: {}, dra
 let S = blank(), lastRaw = null, lab = null;
 const sec = id => { const s = SECTIONS.find(s => s.id === id); return s && Lang.view(s); };
 /* lenguaje del código: TypeScript por defecto; se guarda con el avance */
-function setLang(l) { S.lang = l === 'js' ? 'js' : 'ts'; S.langT = Date.now(); Lang.set(S.lang); save(); route(); toast(`Código en ${Lang.name()}.`); }
+function setLang(l) {
+  S.lang = l === 'js' ? 'js' : 'ts'; S.langT = stamp(S.langT); Lang.set(S.lang); save(); redrawLang(); toast(`Código en ${Lang.name()}.`);
+}
+/* vuelve a dibujar la página sin mover el scroll ni perder el foco del selector */
+function redrawLang() {
+  const y = scrollY, foco = main.contains(document.activeElement) && document.activeElement.closest('[data-lang]');
+  route(); scrollTo({ top: y, behavior: 'instant' });
+  if (foco) $(`[data-lang="${Lang.get()}"]`, main)?.focus({ preventScroll: true });
+}
+const chosen = s => s.lang === 'js' ? 'js' : 'ts';
 const langSwitch = () => `<div class="langsw" role="group" aria-label="Lenguaje del código">${['ts', 'js'].map(l => `<button type="button" data-lang="${l}" aria-pressed="${Lang.get() === l}" title="Ver el código en ${l === 'ts' ? 'TypeScript' : 'JavaScript'}">${l === 'ts' ? 'TS' : 'JS'}</button>`).join('')}</div>`;
-document.addEventListener('click', e => { const b = e.target.closest('[data-lang]'); if (b && b.dataset.lang !== Lang.get()) setLang(b.dataset.lang); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-lang]'); if (b && (b.dataset.lang !== Lang.get() || b.dataset.lang !== chosen(S))) setLang(b.dataset.lang); });
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const num = (v, max = Number.MAX_SAFE_INTEGER) => typeof v === 'number' && v > 0 ? Math.min(v, max) : 0;
 const pairs = v => isObj(v) ? Object.entries(v).filter(([k]) => k !== '__proto__') : [];
@@ -5417,9 +5568,16 @@ function adopt(next) {
     const cur = h === 'evaluacion-' + String(k).replace('a', '') && m.cur >= 0 ? m.cur : x.cur;   // no cambia de pregunta a quien está respondiendo
     next.att[k] = Object.assign(m, { done: x.done, n: x.n, u: x.u, cur });
   }
+  const other = chosen(next) !== chosen(S);
   S = next; if (reset) lessonIdx = {};
   const redraw = reset || viewKey() !== before;
-  setTimeout(() => { if (redraw) return route(); renderTop(); drawTabs(); if ($('.qcount')) refreshDots(+h.slice(-1)); lab?.refresh(); });
+  setTimeout(() => { if (redraw) return route();
+    if (chosen(S) !== Lang.get()) { // se eligió otro lenguaje en otra pestaña o equipo: a quien está respondiendo o escribiendo código no se le cambia la pantalla
+      if (lab || /^evaluacion-/.test(h) && $('#qcard')) { if (other) toast(`En otra pestaña o equipo elegiste ${chosen(S) === 'ts' ? 'TypeScript' : 'JavaScript'}. Aquí se aplicará cuando salgas de esta página.`); }
+      else if (/^(certificado|equipo)$/.test(h)) Lang.set(S.lang);   // no muestran código
+      else return redrawLang();
+    }
+    renderTop(); drawTabs(); if ($('.qcount')) refreshDots(+h.slice(-1)); lab?.refresh(); });
   return reset;
 }
 /* otra pestaña del mismo navegador pudo guardar algo desde la última vez */
@@ -5659,7 +5817,7 @@ function showClase(id) {
     $$('[data-lab]').forEach(x => x.textContent = 'Abrir en el laboratorio');
     b.textContent = 'Abierto abajo';
     slot.innerHTML = `<div class="quiz wide"><div class="qcard" id="clCard"></div></div>`;
-    const q = { type: 'code', q: 'Laboratorio de la clase: ' + e.t, task: e.task, app: e.app, start: e.start, sol: e.sol, reqs: [{ t: 'El test pasa y verifica un resultado con expect', f: (r, H) => H.code(r, /\bexpect\(/) }], hint: S.admin ? 'La propuesta completa está en «Ver solución».' : 'Pregúntale al instructor o resuélvanlo en conjunto.' };
+    const q = { type: 'code', q: 'Laboratorio de la clase: ' + e.t, task: e.task, app: e.app, start: e.start, sol: e.sol, _raw: e._raw, reqs: [{ t: 'El test pasa y verifica un resultado con expect', f: (r, H) => H.code(r, /\bexpect\(/) }], hint: S.admin ? 'La propuesta completa está en «Ver solución».' : 'Pregúntale al instructor o resuélvanlo en conjunto.' };
     rCode($('#clCard'), q, {}, {}, () => {});
     highlightAll(slot);
     slot.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -5693,6 +5851,7 @@ function showCert() {
 /* ---------- hoja de referencia ---------- */
 function showRef() {
   renderTop();
+  const ts = Lang.isTS(), self = ts ? 'this: CustomWorld' : '';
   const box = (t, rows) => `<section class="ref-box"><h2>${t}</h2><dl>${rows.map(([c, d]) => `<dt><code>${escH(c)}</code></dt><dd>${d}</dd>`).join('')}</dl></section>`;
   main.innerHTML = `<section class="page ref"><p class="crumb noprint"><a href="#inicio">‹ Inicio</a></p>
     <div class="ref-head"><h1>Hoja de referencia</h1><button class="btn noprint" id="refPdf">Descargar PDF</button></div>
@@ -5701,7 +5860,7 @@ function showRef() {
     ${box('Comandos', [
       ['npm init playwright@latest', 'Crea un proyecto con Playwright Test'],
       ['npx playwright test', 'Ejecuta todos los tests'],
-      ['npx playwright test login.spec.ts --ui', 'Un archivo, en modo UI paso a paso'],
+      [`npx playwright test ${Lang.label('login.spec.js')} --ui`, 'Un archivo, en modo UI paso a paso'],
       ['npx playwright test --headed', 'Muestra el navegador mientras corre'],
       ['npx playwright codegen URL', 'Graba acciones y sugiere localizadores'],
       ['npx playwright show-report', 'Abre el reporte HTML'],
@@ -5739,7 +5898,7 @@ function showRef() {
       ["test.describe('grupo', () => { … })", 'Agrupa tests'],
       ['test.beforeEach(async ({ page }) => { … })', 'Corre antes de cada test'],
       ["await test.step('paso', async () => { … })", 'Nombra un paso en el reporte'],
-      ['class LoginPage { constructor(page) { … } }', 'Page Object: localizadores + acciones, sin expect']])}
+      [`class LoginPage { constructor(page${ts ? ': Page' : ''}) { … } }`, 'Page Object: localizadores + acciones, sin expect']])}
     ${box('Gherkin (.feature)', [
       ['Feature: Carro de compras', 'El archivo describe una funcionalidad'],
       ['Background:', 'Pasos que se repiten antes de cada escenario'],
@@ -5748,11 +5907,11 @@ function showRef() {
       ['Scenario Outline: … "<usuario>"', 'Escenario con datos variables'],
       ['Examples: | usuario | clave |', 'Tabla con los datos del esquema']])}
     ${box('Steps y World (Cucumber.js)', [
-      ["When('agrego {string} al carro', async function (p) { … })", 'Step: function, nunca =>'],
+      [`When('agrego {string} al carro', async function (${ts ? 'this: CustomWorld, p: string' : 'p'}) { … })`, 'Step: function, nunca =>'],
       ['{string} {int} {float} {word}', 'Parámetros de Cucumber'],
       ['this.page / this.login', 'El World: un objeto nuevo por escenario'],
-      ['Before(async function () { … })', 'Abre navegador, página y pages'],
-      ['After(async function () { … })', 'Cierra el navegador'],
+      [`Before(async function (${self}) { … })`, 'Abre navegador, página y pages'],
+      [`After(async function (${self}) { … })`, 'Cierra el navegador'],
       ['setWorldConstructor(CustomWorld)', 'Registra tu World']])}
     ${box('Errores frecuentes', [
       ['strict mode violation', 'El localizador encontró varios: usa filter, exact o un rol más preciso'],
@@ -6061,7 +6220,7 @@ function rMC(card, q, ans, a, changed) {
       (done ? feedback(ans.ok, q.why) : `<button class="btn" id="chk" ${sel.size ? '' : 'disabled'}>Comprobar</button>`);
     highlightAll(card);
     $$('.opt', card).forEach((b, i, all) => {
-      b.onclick = () => { const k = +b.dataset.k; if (multi) sel.has(k) ? sel.delete(k) : sel.add(k); else { sel.clear(); sel.add(k); } draw(); $(`.opt[data-k="${k}"]`, card)?.focus({ preventScroll: true }); };
+      b.onclick = () => { const k = +b.dataset.k; if (multi) sel.has(k) ? sel.delete(k) : sel.add(k); else { sel.clear(); sel.add(k); } ans.sel = [...sel]; touch(a, ans); save(); draw(); $(`.opt[data-k="${k}"]`, card)?.focus({ preventScroll: true }); };
       if (!multi) b.onkeydown = e => { // flechas entre alternativas, como en cualquier grupo de opciones
         const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
         if (d) { e.preventDefault(); all[(i + d + all.length) % all.length].click(); }
@@ -6182,7 +6341,8 @@ function rOrder(card, q, ans, a, changed) {
 function rBug(card, q, ans, a, changed) {
   const multi = q.multi || ansCount(q) > 1;
   // en TypeScript pueden aparecer líneas nuevas (tipos): las respuestas se guardan con la numeración original
-  const M = q._map, toOld = i => M ? M[i] : i, toNew = i => M ? M.indexOf(i) : i, nOrig = M ? M.filter(x => x >= 0).length : q.lines.length;
+  // y una línea nueva, como -(posición + 2)
+  const M = q._map, toOld = i => !M ? i : M[i] >= 0 ? M[i] : -i - 2, toNew = i => !M ? i : i < -1 ? (M[-i - 2] === -1 ? -i - 2 : -1) : M.indexOf(i), nOrig = M ? M.filter(x => x >= 0).length : q.lines.length;
   const sel = new Set((ans.sel || []).map(toNew).filter(i => i >= 0));
   const draw = () => {
     const done = ans.done, right = done && reveal(ans.ok) ? new Set([...rightSet(q, nOrig)].map(toNew)) : new Set();
@@ -6191,9 +6351,9 @@ function rBug(card, q, ans, a, changed) {
         const st = done ? (reveal(ans.ok) ? (right.has(i) ? 'right' : sel.has(i) ? 'wrong' : '') : sel.has(i) ? 'wrong' : '') : '';
         return `<button class="bline ${sel.has(i) ? 'sel' : ''} ${st}" data-i="${i}" aria-pressed="${sel.has(i)}" ${done ? 'disabled' : ''}><span class="ln">${i + 1}</span><code>${q.lang === 'gherkin' ? hlG(l) : hl(l)}</code></button>`; }).join('')}</div>` +
       (done ? feedback(ans.ok, q.why) : `<button class="btn" id="chk" ${sel.size ? '' : 'disabled'}>Comprobar</button>`);
-    $$('.bline', card).forEach(b => b.onclick = () => { const i = +b.dataset.i; if (multi) sel.has(i) ? sel.delete(i) : sel.add(i); else { sel.clear(); sel.add(i); } draw(); $(`.bline[data-i="${i}"]`, card)?.focus({ preventScroll: true }); });
+    $$('.bline', card).forEach(b => b.onclick = () => { const i = +b.dataset.i; if (multi) sel.has(i) ? sel.delete(i) : sel.add(i); else { sel.clear(); sel.add(i); } ans.sel = [...sel].map(toOld); touch(a, ans); save(); draw(); $(`.bline[data-i="${i}"]`, card)?.focus({ preventScroll: true }); });
     const c = $('#chk', card);
-    if (c) c.onclick = () => { ans.sel = [...sel].map(toOld); ans.done = true; ans.ok = !ans.sel.includes(-1) && isRight(q, ans.sel); changed(); draw(); showFb(card); };
+    if (c) c.onclick = () => { ans.sel = [...sel].map(toOld); ans.done = true; ans.ok = ans.sel.every(x => x >= 0) && isRight(q, ans.sel); changed(); draw(); showFb(card); };
   };
   draw();
 }
@@ -6202,7 +6362,7 @@ function rBug(card, q, ans, a, changed) {
 const closeLab = () => lab?.close();
 function rCode(card, q, ans, a, changed) {
   closeLab();
-  const sid = location.hash.match(/\d/)[0], key = sid + '-' + q.q + (Lang.isTS() ? '@ts' : '');
+  const sid = location.hash.match(/\d/)[0], base = sid + '-' + q.q, key = base + (Lang.isTS() ? '@ts' : '');
   const multi = !!q.files;
   const fkey = n => key + '::' + n;
   // en modo administrador se edita una copia propia: el borrador de la vista de alumno queda igual
@@ -6212,15 +6372,22 @@ function rCode(card, q, ans, a, changed) {
     const d = adm ? 'a|' + k : k; S.drafts[d] = v; (S.dt ||= {})[d] = stamp(S.dt[d]); save();
   };
   const files = multi ? q.files.map(f => ({ name: f.name, start: f.start, code: draft(fkey(f.name), f.start) })) : null;
+  // código escrito en el otro lenguaje, cuando en este todavía no hay nada propio
+  const otherName = Lang.isTS() ? 'JavaScript' : 'TypeScript', otherKey = base + (Lang.isTS() ? '' : '@ts');
+  const changed1 = (k, start) => Engine.norm(draft(k, start)) !== Engine.norm(start);
+  const onlyOther = () => multi ? !q.files.some(f => changed1(fkey(f.name), f.start)) && q.files.some((f, i) => changed1(otherKey + '::' + f.name, Lang.otherStart(q, i)))
+    : !changed1(key, q.start) && changed1(otherKey, Lang.otherStart(q));
+  const drawOther = () => { $('#otherdraft', card).hidden = !onlyOther(); };
   let fi = 0;
   const code0 = multi ? files[0].code : draft(key, q.start);
   card.innerHTML = qhead(q) + `
   <div class="lab">
     <div class="lab-l">
       ${q.ctx ? `<div class="ctx"><b>Contexto</b><p>${q.ctx}</p></div>` : ''}
-      <div class="task">${q.task}${multi && Lang.isTS() && q.files.some(f => f.name === 'world.js') ? '<p class="small tsnote">En TypeScript, cada page que guardes en <code>this</code> se declara también como campo de <code>CustomWorld</code>, por ejemplo <code>login!: LoginPage;</code>. El simulador no revisa los tipos, pero tu proyecto sí.</p>' : ''}</div>
+      <div class="task">${q.task}${multi && q.final && Lang.isTS() ? '<p class="small tsnote">En TypeScript, cada page que guardes en <code>this</code> se declara también como campo de <code>CustomWorld</code>, por ejemplo <code>login!: LoginPage;</code>. El simulador no revisa los tipos, pero tu proyecto sí.</p>' : ''}</div>
+      <div class="otherdraft" id="otherdraft" hidden><span>Tienes código guardado en ${otherName} para este ejercicio.</span><button type="button" class="btn ghost sm">Ver mi código en ${otherName}</button></div>
       <div class="editor">
-        <div class="ed-bar">${multi ? `<div class="ed-tabs" role="tablist" aria-label="Archivos del proyecto">${q.files.map((f, i) => `<button role="tab" class="ed-tab ${i ? '' : 'on'}" aria-selected="${!i}" data-f="${i}" title="${f.dir ? f.dir + '/' : ''}${f.label || f.name}">${f.label || f.name}</button>`).join('')}</div>` : '<span>prueba.spec.js</span>'}</div>
+        <div class="ed-bar">${multi ? `<div class="ed-tabs" role="tablist" aria-label="Archivos del proyecto">${q.files.map((f, i) => `<button role="tab" class="ed-tab ${i ? '' : 'on'}" aria-selected="${!i}" data-f="${i}" title="${f.dir ? f.dir + '/' : ''}${f.label || f.name}">${f.label || f.name}</button>`).join('')}</div>` : `<span>${Lang.label('prueba.spec.js')}</span>`}</div>
         <div class="ed-body"><div class="gutter" aria-hidden="true"></div><div class="ed-wrap"><pre class="ed-hl" aria-hidden="true"><code></code></pre><textarea class="ed-ta" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Editor de código del test" aria-describedby="edTip"></textarea></div></div>
       </div>
       <p class="ed-tip" id="edTip">Ctrl + Enter ejecuta. Para salir del editor con el teclado: Esc y luego Tab.</p>
@@ -6258,7 +6425,8 @@ function rCode(card, q, ans, a, changed) {
     $$('.ed-tab', card).forEach((b, k) => { b.classList.toggle('on', k === i); b.setAttribute('aria-selected', k === i); });
     ta.setAttribute('aria-label', 'Editor del archivo ' + (q.files[i].label || files[i].name));
   };
-  ta.value = code0; paint();
+  ta.value = code0; paint(); drawOther();
+  $('#otherdraft button', card).onclick = () => { setLang(Lang.isTS() ? 'js' : 'ts'); $('.ed-ta', main)?.focus({ preventScroll: true }); };
   ta.oninput = sync;
   let freeTab = false;   // Esc suelta el siguiente Tab para poder salir del editor
   ta.onblur = () => { freeTab = false; };
@@ -6354,6 +6522,7 @@ function rCode(card, q, ans, a, changed) {
     get busy() { return !!job; },
     close() { life.abort(); job?.abort(); if (big) setBig(false); if (lab === me) lab = null; },
     refresh() { // llegó un borrador más nuevo desde otra pestaña o equipo
+      drawOther();
       if (multi) files.forEach(f => { f.code = draft(fkey(f.name), f.start); });
       const v = multi ? files[fi].code : draft(key, q.start); if (v === ta.value) return;
       const at = ta.selectionStart; ta.value = v; ta.selectionStart = ta.selectionEnd = Math.min(at, v.length); paint();
@@ -7072,7 +7241,7 @@ function setupChat(app) {
     .replace(/(<br>)+(?=<ul)/g, '').replace(/(<\/ul>)(<br>)+/g, '$1')
     .replace(/\0(\d+)\0/g, (_, n) => `<code>${esc(code[n])}</code>`);
   const where = () => { const m = location.hash.match(/(\d)/), s = m && SECTIONS.find(x => x.id === +m[1]); const l = typeof Lang !== 'undefined' ? ` Escribe el código de los ejemplos en ${Lang.name()}, que es el lenguaje que eligió.` : ''; return (s ? `El alumno está en la sección ${s.id}: «${s.title}».` : 'El alumno está en la portada del curso.') + l; };
-  const SYS = `Eres el asistente de PlayLabQA, un curso en español para QA funcionales que aprenden a automatizar con Playwright y Cucumber.js (estructura con World, features, steps y pages).
+  const SYS = `Eres el asistente de PlayLabQA, un curso en español para QA funcionales que aprenden a automatizar con Playwright y Cucumber.js (estructura con World, features, steps y pages). En TypeScript, Cucumber.js carga los .ts con tsx (requireModule: ['tsx/cjs']), no con ts-node.
 Responde en español de Chile neutro, claro y breve (máximo unas 150 palabras salvo que pidan más), con ejemplos de código cortos cuando ayuden (en TypeScript, salvo que el contexto diga JavaScript).
 Solo respondes dudas de QA, testing, automatización, Playwright, Cucumber, TypeScript, JavaScript, Git, CI y desarrollo de software en general. Si preguntan otra cosa, di con amabilidad que solo ayudas con QA y desarrollo, y sugiere una pregunta relacionada.
 No entregues soluciones completas de ejercicios de evaluación: guía con pistas y explica el concepto. No inventes APIs: si no estás seguro, dilo.`;

@@ -594,11 +594,10 @@ const Engine = (() => {
   // TypeScript: se quitan los tipos antes de ejecutar (tsstrip.js); el código JavaScript pasa igual
   function stripTypes(code) {
     if (typeof window === 'undefined' || !window.__tsStrip) return code;
-    try { return window.__tsStrip(code); }
-    catch (e) {
-      const m = String(e.message).match(/^(.*?)\s*\((\d+):(\d+)\)\s*$/);
-      throw new SyntaxError(m ? `línea ${m[2]}: ${m[1]}` : e.message);
-    }
+    // tsstrip borra los nombres de import { test expect }, sin coma, en vez de avisar. Playwright real no lo acepta
+    for (const [, n] of code.matchAll(/^[ \t]*import\s+(?:type\s+)?(?:[\w$]+\s*,\s*)?\{([^}'"]*)\}/mg))
+      if (n.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '').split(',').some(x => x.trim() && !/^(?:type\s+)?[\w$]+(?:\s+as\s+[\w$]+)?$/.test(x.trim()))) throw new SyntaxError('falta una coma en el import');
+    return window.__tsStrip(code);
   }
   function prepare(code) {
     return code
@@ -667,6 +666,129 @@ const Engine = (() => {
     const original = new F(...nombres, code);
     try { return new F(...nombres, '__vuelta', vigilarBucles(code)); } catch { return original; }
   }
+  /* ---------- errores de sintaxis en español ----------
+     Devuelve { ln, txt }. vale(c) dice si c compila: se prueban correcciones de un solo signo y la línea
+     se informa solo cuando todas las que sirven caen en la misma. Si no hay certeza, ln queda sin valor. */
+  function diagnostico(code, error, quita, vale) {
+    const partes = src => { let i = 0, ln = 1; const T = []; for (const k of piezas(src)) { if (k.t !== 'e' && k.t !== 'c') T.push({ ...k, i, ln, fin: i + k.v.length }); else if (k.t === 'c' && /^\/\*/.test(k.v) && !/^\/\*[\s\S]*\*\/$/.test(k.v)) T.roto = ln; i += k.v.length; ln += k.v.split('\n').length - 1; } return T; };
+    const T = partes(code), es = (k, v) => k?.t === 'p' && k.v === v;
+    /* 1. comillas y comentarios: un texto con ' o " siempre se cierra en su línea */
+    if (T.roto) return { ln: T.roto, txt: 'falta cerrar el comentario que empieza con «/*». Se cierra con «*/».' };
+    const abierto = k => !/^(?:(['"])(?:\\[\s\S]|(?!\1)[^\\])*\1|[`}](?:\\[\s\S]|[^\\`])*`)$/.test(k.v);
+    const invertida = T.some(k => k.t === 's' && /^[`}]/.test(k.v) && abierto(k)), nInv = T.filter(k => k.v[0] === '`').length;
+    for (const k of T) {
+      if (invertida && k.v[0] === '`') return { ln: nInv === 1 ? k.ln : 0, txt: 'falta cerrar un texto que empieza con comilla invertida (`).' };
+      if (k.t === 's' && /^['"]/.test(k.v) && abierto(k)) return { ln: k.ln, txt: `hay una comilla ${k.v[0]} sin su pareja. Cada texto empieza y termina con la misma comilla, en la misma línea.` };
+      if (/^[wp]$/.test(k.t) && /[‘’“”„´]/.test(k.v)) return { ln: k.ln, txt: 'hay comillas tipográficas (‘ ’ “ ”), que suelen aparecer al copiar desde un documento o un chat. Cámbialas por comillas simples: \'texto\'.' };
+    }
+    const m = String(error.message), regex = m.match(/Unterminated regular expression.*\((\d+):/i);
+    if (regex) return { ln: +regex[1], txt: 'falta cerrar una expresión regular. Empieza y termina con «/», por ejemplo /inventario/.' };
+    let cupo = 600;   // tope de pruebas para no demorar el mensaje
+    const sirve = c => cupo-- > 0 && vale(c);
+    const con = (k, t) => code.slice(0, k) + t + code.slice(k), sin = k => code.slice(0, k.i) + code.slice(k.fin);
+    const unica = l => cupo >= 0 && new Set(l.map(x => x.ln)).size === 1 ? l[0].ln : 0;
+
+    /* 2. paréntesis, llaves y corchetes */
+    const PAR = { ')': '(', '}': '{', ']': '[' }, CIERRA = { '(': ')', '{': '}', '[': ']' }, NOM = { ')': 'un paréntesis', '}': 'una llave', ']': 'un corchete' };
+    const revisa = L => { // primer lugar donde los cierres no calzan
+      const pila = [];
+      for (let n = 0; n < L.length; n++) {
+        const k = L[n], tope = pila.at(-1);
+        if ((k.t === 's' || k.t === 'P') && k.v[0] === '}') { if (tope?.v !== '`') return { k, tope }; pila.pop(); }
+        if (k.t === 'P') pila.push({ v: '`', ln: k.ln });
+        if (k.t !== 'p') continue;
+        if (CIERRA[k.v]) pila.push({ v: k.v, ln: k.ln, bucle: L[n - 1]?.v === 'for' || L[n - 2]?.v === 'for' });
+        else if (PAR[k.v]) { if (tope?.v !== PAR[k.v]) return { k, tope }; pila.pop(); }
+        else if (k.v === ';' && tope && (tope.v === '[' || (tope.v === '(' && !tope.bucle))) return { k, tope };
+      }
+      return pila.length ? { pila } : null;
+    };
+    const falla = revisa(T);
+    if (falla) {
+      const arreglos = [];
+      T.forEach((k, n) => { if (k.t === 'p' && PAR[k.v] && !revisa(T.filter(x => x !== k)) && sirve(sin(k))) arreglos.push({ ln: k.ln, tipo: 'sobra' + k.v, txt: `sobra «${k.v}».` }); });
+      for (const c of Object.keys(PAR)) for (let n = 0; n < T.length; n++) {
+        const sig = T[n + 1]; if (c === ')' && es(sig, ',')) continue;
+        if (!revisa([...T.slice(0, n + 1), { t: 'p', v: c, ln: 0 }, ...T.slice(n + 1)]) && sirve(con(T[n].fin, c))) arreglos.push({ ln: c === '}' && sig?.t === 'p' && PAR[sig.v] ? sig.ln : T[n].ln, tipo: 'cierra' + c, txt: `falta cerrar ${NOM[c]} con «${c}»${sig && sig.ln !== T[n].ln && !(c === '}' && PAR[sig.v]) ? ' al final de esta línea o justo después' : ''}.` });
+      }
+      T.forEach((k, n) => { // o falta el signo que abre
+        for (const a of ['(', '{', '[']) if (!es(T[n + 1], a) && (a === '(' ? k.t === 'w' && k.v !== 'await' : k.t === 'w' || /^[)>=(,[:]$/.test(k.v)) && !revisa([...T.slice(0, n + 1), { t: 'p', v: a, ln: 0 }, ...T.slice(n + 1)]) && sirve(con(k.fin, a))) arreglos.push({ ln: k.ln, tipo: 'abre' + a, txt: `falta abrir ${NOM[CIERRA[a]]} con «${a}» después de «${k.v}».` });
+      });
+      const ln = arreglos.length && unica(arreglos);
+      if (arreglos.length) return { ln, txt: new Set(arreglos.map(x => x.tipo)).size === 1 ? arreglos.map(x => x.txt).sort((a, b) => (arreglos[0].tipo === 'cierra}' ? -1 : 1) * (a.length - b.length))[0] : 'falta o sobra un paréntesis, una llave o un corchete.' };
+      if (falla.pila) { const c = falla.pila.map(x => CIERRA[x.v]).reverse().join(''); if (!/undefined/.test(c) && sirve(code + '\n' + c)) return { txt: `el código termina antes de cerrar todo lo que abriste. Falta «${c}».` }; }
+      const cerca = falla.k && falla.tope && falla.k.ln === falla.tope.ln && CIERRA[falla.tope.v];
+      return { ln: cerca ? falla.k.ln : 0, txt: cerca ? `falta cerrar ${NOM[cerca]} con «${cerca}» antes de «${falla.k.v}».` : 'hay paréntesis, llaves o corchetes sin su pareja. Revisa que cada «(», «{» y «[» tenga su cierre.' };
+    }
+
+    /* 3. el archivo se lee bien, pero algo no está permitido: se busca en el código sin tipos */
+    let js = null; try { js = quita(code); } catch {}
+    const J = js === null ? [] : partes(js), fija = js !== null && js.split('\n').length === code.split('\n').length;   // si las líneas no coinciden, no se informan
+    const pareja = n => { let d = 0; for (; n >= 0; n--) { if (J[n].t !== 'p') continue; if (PAR[J[n].v]) d++; else if (CIERRA[J[n].v] && --d === 0) break; } return n; };
+    if (/\bawait\b/.test(m) || /reserved word/.test(m) || J.some(k => k.v === 'await' && !k.prop)) {
+      const pila = [], faltan = new Map();
+      const suelta = () => { while (pila.at(-1)?.corta) pila.pop(); };
+      J.forEach((k, n) => {
+        if (k.v === 'await' && k.t === 'w' && !k.prop) { const f = pila.findLast(x => x.f)?.f; if (f && !f.async && !faltan.has(f.k)) faltan.set(f.k, k.ln); }
+        if (k.t !== 'p') { if (k.t === 'P') { if (k.v[0] === '}') { suelta(); pila.pop(); } pila.push({}); } else if (k.t === 's' && k.v[0] === '}') { suelta(); pila.pop(); } return; }
+        const flecha = es(k, '>') && es(J[n - 1], '=') && J[n - 1].fin === k.i;
+        if (flecha && !es(J[n + 1], '{')) { const a = es(J[n - 2], ')') ? pareja(n - 2) : n - 2; pila.push({ corta: true, f: { k: J[a], async: J[a - 1]?.v === 'async' } }); return; }
+        if (CIERRA[k.v]) {
+          let f = null;
+          if (k.v === '{') {
+            if (es(J[n - 1], '>') && es(J[n - 2], '=')) { const a = es(J[n - 3], ')') ? pareja(n - 3) : n - 3; f = { k: J[a], async: J[a - 1]?.v === 'async' }; }
+            else if (es(J[n - 1], ')')) { let a = pareja(n - 1) - 1; if (J[a]?.t === 'w' && !/^(if|for|while|switch|catch|with)$/.test(J[a].v)) { if (J[a - 1]?.v === 'function') a--; f = { k: J[a], async: J[a - 1]?.v === 'async' }; } }
+          }
+          pila.push({ f });
+        } else if (PAR[k.v]) { suelta(); pila.pop(); }
+        else if (k.v === ',' || k.v === ';') suelta();
+      });
+      if (faltan.size) {
+        const c = [...faltan.keys()].sort((a, b) => b.i - a.i).reduce((t, k) => t.slice(0, k.i) + 'async ' + t.slice(k.i), js), [k, usa] = [...faltan][0], seguro = fija && sirve(c);
+        return { ln: seguro ? k.ln : 0, txt: seguro ? `usas await${usa === k.ln ? '' : ` (línea ${usa})`} dentro de una función que no es async. Escribe async antes de «${k.v}».` : 'usas await dentro de una función que no es async. Escribe async al comienzo de esa función.' };
+      }
+    }
+    const doble = m.match(/Identifier '(.+?)' has already been declared/)?.[1];
+    if (doble) {
+      const bloques = [[]], todos = [bloques[0]], nombra = (n, fin) => { for (; J[n] && !fin(J[n]); n++) if (J[n].v === doble && J[n].t === 'w' && !es(J[n + 1], ':') && J[n + 1]?.v !== 'as') bloques.at(-1).push(J[n]); };
+      J.forEach((k, n) => {
+        if (k.t === 'P' && k.v[0] === '`' || es(k, '{')) { const b = []; bloques.push(b); todos.push(b); }
+        else if (es(k, '}') || k.t === 's' && k.v[0] === '}') bloques.pop();
+        else if (k.t === 'w' && !k.prop && /^(const|let|var|class|function|import)$/.test(k.v)) {
+          if (k.v === 'import') nombra(n + 1, x => x.v === 'from' || x.t === 's');
+          else if (es(J[n + 1], '{') || es(J[n + 1], '[')) nombra(n + 2, x => es(x, '}') || es(x, ']'));
+          else if (J[n + 1]?.v === doble) bloques.at(-1).push(J[n + 1]);
+        }
+      });
+      const rep = todos.filter(b => b.length > 1), seguro = fija && rep.length === 1;
+      return { ln: seguro ? rep[0][1].ln : 0, txt: `«${doble}» ya está declarada${seguro && rep[0][0].ln !== rep[0][1].ln ? ` en la línea ${rep[0][0].ln}` : ''}. Cada const, let o class se declara una sola vez: usa otro nombre o borra la repetida.` };
+    }
+    if (/Missing initializer/.test(m)) {
+      const k = J.find((k, n) => { if (k.v !== 'const' || k.prop || k.t !== 'w') return false; let j = n + 1; if (es(J[j], '{') || es(J[j], '[')) { let d = 0; do { if (CIERRA[J[j]?.v]) d++; else if (PAR[J[j]?.v]) d--; j++; } while (d && J[j]); } else j++; return !es(J[j], '=') && !/^(of|in)$/.test(J[j]?.v); });
+      return { ln: fija && k ? k.ln : 0, txt: 'una const necesita un valor al crearla, por ejemplo: const usuario = \'standard_user\';' };
+    }
+
+    /* 4. falta o sobra un signo suelto */
+    const arreglos = [], pila = [], valor = k => k && (k.t === 'w' || k.t === 's'), pon = (ln, txt) => arreglos.push({ ln, txt });
+    T.forEach((k, n) => {
+      const sig = T[n + 1], ant = T[n - 1];
+      if (k.t === 'p' && CIERRA[k.v]) pila.push(k.v === '{' && !/^([(,[:=]|return|import|export|const|let|type)$/.test(ant?.v) ? 'bloque' : 'lista');
+      else if (k.t === 'p' && PAR[k.v]) pila.pop();
+      if (es(k, ')') && es(sig, '{') && sirve(con(k.fin, ' =>'))) pon(k.ln, 'falta la flecha «=>» entre «)» y «{».');
+      if (sig && (valor(k) || es(k, ')') || es(k, '}') || es(k, ']')) && (valor(sig) || es(sig, '{') || es(sig, '['))) {
+        const coma = pila.at(-1) === 'lista' && sirve(con(k.fin, ',')), punto = sig.t === 'w' && (k.t === 'w' || es(k, ')')) && sirve(con(k.fin, '.'));
+        const corto = x => x.v.length > 24 ? x.v.slice(0, 24) + '…' : x.v;
+        if (coma || punto) pon(k.ln, `falta ${coma && punto ? 'una coma o un punto' : coma ? 'una coma' : 'un punto'} entre «${corto(k)}» y «${corto(sig)}».`);
+      }
+      if (k.t === 's' && T[n - 1]?.v !== 'from' && T.slice(0, n).findLast(x => x.v === 'import' || es(x, ';'))?.v === 'import' && sirve(con(k.i, ' from '))) pon(k.ln, 'al import le falta la palabra from antes del nombre del paquete.');
+      if (k.t === 'p' && !CIERRA[k.v] && !PAR[k.v] && sirve(sin(k))) pon(k.ln, `sobra «${k.v}».`);
+    });
+    if (arreglos.length) { const ln = unica(arreglos); return { ln, txt: ln || new Set(arreglos.map(x => x.txt)).size === 1 ? arreglos[0].txt : 'falta o sobra un signo, como una coma o un punto.' }; }
+    /* 5. si el código compila al quitar una sola línea, y ninguna otra, el problema está ahí */
+    const L = code.split('\n'), malas = L.length > 400 ? [] : L.flatMap((x, n) => x.trim() && sirve(L.map((y, j) => j === n ? '' : y).join('\n')) ? [{ ln: n + 1 }] : []);
+    const ln = malas.length ? unica(malas) : 0;
+    return { ln, txt: ln ? 'esta línea no está bien escrita. Compárala con los ejemplos de la lección.' : 'hay algo mal escrito. Revisa comas, paréntesis, llaves y comillas.' };
+  }
   const DETENIDO = 'Detuviste la ejecución antes de que terminara.';
   function guardia(alCortar) {
     const g = { t: 0, fin: null, parar: false };
@@ -727,8 +849,11 @@ const Engine = (() => {
     let cur = null;
     const expect = makeExpect(() => cur), g = guardia(e => cur?.cancelar(e));
     let fn;
-    try { fn = compilar(['test', 'expect'], prepare(stripTypes(code))); }
-    catch (e) { result.error = 'Error de sintaxis: ' + e.message + '\nRevisa paréntesis, llaves y comillas.'; return result; }
+    try { result.js = stripTypes(code); fn = compilar(['test', 'expect'], prepare(result.js)); }
+    catch (e) {
+      const d = diagnostico(code, e, stripTypes, c => { try { new AsyncFunction('test', 'expect', prepare(stripTypes(c))); return true; } catch { return false; } });
+      result.error = `Error de sintaxis${d.ln ? ` en la línea ${d.ln}` : ''}: ${d.txt}`; return result;
+    }
     try { await conTope(fn(test, expect, g.vuelta), signal); if (g.fin) throw g.fin; }
     catch (e) { g.parar = true; result.error = (e.name === 'ReferenceError' ? 'ReferenceError: ' : '') + e.message; return result; }
     if (!tests.length) { result.error = 'No se encontró ningún test. Escribe tu código dentro de test(\'nombre\', async ({ page }) => { ... });'; return result; }
@@ -827,7 +952,7 @@ const Engine = (() => {
       const c = src[i];
       if (c === '\\' && i + 1 < src.length) { out += reEsc(src[i + 1]); i += 2; continue; }
       if (c === '{') { const j = src.indexOf('}', i), name = src.slice(i + 1, j); if (!PARAM[name]) throw new PWError(`Tipo de parámetro desconocido {${name}}. Usa {string}, {int}, {float} o {word}.`); out += PARAM[name][0]; types.push(name); i = j + 1; continue; }
-      if (c === '(') { const j = src.indexOf(')', i); out += '(?:' + reEsc(src.slice(i + 1, j)) + ')?'; i = j + 1; continue; }
+      if (c === '(') { const j = src.indexOf(')', i); if (j < 0) throw new PWError('hay un «(» que no se cierra. En el texto de un step, los paréntesis marcan una parte opcional: producto(s).'); out += '(?:' + reEsc(src.slice(i + 1, j)) + ')?'; i = j + 1; continue; }
       out += reEsc(c); i++;
     }
     return { re: new RegExp('^' + out + '$'), types };
@@ -842,10 +967,11 @@ const Engine = (() => {
     }
     return args;
   }
-  function snippet(kw, text) {
+  function snippet(kw, text, ts) {
     const map = { Dado: 'Given', Dada: 'Given', Dados: 'Given', Dadas: 'Given', Cuando: 'When', Entonces: 'Then', Y: 'Given', E: 'Given', Pero: 'Given', And: 'Given', But: 'Given', '*': 'Given' };
     let n = 0; const params = [];
-    const expr = text.replace(/"[^"]*"/g, () => { params.push('texto' + (++n > 1 ? n : '')); return '{string}'; }).replace(/\b\d+\b/g, () => { params.push('numero' + (params.length + 1)); return '{int}'; });
+    const expr = text.replace(/"[^"]*"/g, () => { params.push('texto' + (++n > 1 ? n : '') + (ts ? ': string' : '')); return '{string}'; }).replace(/\b\d+\b/g, () => { params.push('numero' + (params.length + 1) + (ts ? ': number' : '')); return '{int}'; });
+    if (ts) params.unshift('this: CustomWorld');
     return `${map[kw] || kw}('${expr.replace(/'/g, "\\'")}', async function (${params.join(', ')}) {\n  // escribe aquí el paso\n});`;
   }
   /* Cada archivo .js es un módulo con su propio ámbito, como en Node. import y export se pasan a require y exports. */
@@ -867,7 +993,7 @@ const Engine = (() => {
     const featureFiles = files.filter(f => f.name.endsWith('.feature'));
     const jsFiles = files.filter(f => f.name.endsWith('.js'));
     const code = jsFiles.map(f => `// ${f.name}\n${f.code}`).join('\n\n');
-    const result = { code, files: Object.fromEntries(files.map(f => [f.name, f.code])), tests: [], error: null, feature: null };
+    const result = { code, files: Object.fromEntries(files.map(f => [f.name, f.code])), js: {}, tests: [], error: null, feature: null };
     const defs = [], before = [], after = [], beforeAll = [], afterAll = [];
     let World = function () {}; let cur = null, tope = 5000; // cada step y cada hook tiene 5 s, como en Cucumber
     const g = guardia(e => cur?.cancelar(e)), dueno = new Map(); let archivo = '';   // dueno: en qué archivo está cada step y cada hook
@@ -892,11 +1018,12 @@ const Engine = (() => {
     for (const f of jsFiles) {
       const nom = label(f.name);
       try {
-        const js = aModulo(stripTypes(f.code)) + `\n//# sourceURL=${nom}`;
+        const limpio = result.js[f.name] = stripTypes(f.code), js = aModulo(limpio) + `\n//# sourceURL=${nom}`;
         let fn; try { fn = compilar(names, js, Function); } catch { fn = compilar(names, js); }   // asíncrono solo si usa await fuera de una función
         mods.set(sinJs(f.name), { fn, name: nom, code: f.code, module: { exports: {} }, listo: null });
       } catch (e) {
-        result.error = `Error de sintaxis en ${nom}: ${e.message}\n` + (/already been declared/.test(e.message) ? 'Dentro de un mismo archivo, cada const, let o class se declara una sola vez.' : 'Revisa paréntesis, llaves y comillas.'); return result;
+        const d = diagnostico(f.code, e, stripTypes, c => { try { new AsyncFunction(...names, aModulo(stripTypes(c))); return true; } catch { return false; } });
+        result.error = `Error de sintaxis en ${nom}${d.ln ? `, línea ${d.ln}` : ''}: ${d.txt}`; return result;
       }
     }
     const CUKE = ['Given', 'When', 'Then', 'defineStep', 'Before', 'After', 'BeforeAll', 'AfterAll', 'setWorldConstructor', 'setDefaultTimeout', 'World'];
@@ -917,7 +1044,7 @@ const Engine = (() => {
       if (ruta === '@cucumber/cucumber') return cuke;
       if (/^(@playwright\/test|playwright|playwright-core)$/.test(ruta)) return pw;
       const m = /^\.{0,2}\//.test(ruta) && mods.get(sinJs(ruta));
-      if (!m) throw new PWError(/^\.{0,2}\//.test(ruta) ? `No existe el archivo '${ruta}' que pide el require. Archivos disponibles: ${[...mods.values()].map(x => x.name).join(', ')}.` : `El paquete '${ruta}' no está soportado en el laboratorio.`);
+      if (!m) throw new PWError(/^\.{0,2}\//.test(ruta) ? `No existe el archivo '${ruta}' que pide el ${ts ? 'import' : 'require'}. Archivos disponibles: ${[...mods.values()].map(x => x.name).join(', ')}.` : `El paquete '${ruta}' no está soportado en el laboratorio.`);
       return carga(m);
     };
     // agrega al error en qué archivo ocurrió y qué falta importar o exportar
@@ -956,7 +1083,7 @@ const Engine = (() => {
           const ge = cur.log({ desc: `${st.kw} ${st.text}`, type: 'gstep', status: 'running', awaited: true, ln: st.ln });
           tr.steps.push(ge);
           const hits = defs.map(d => ({ d, args: matchStep(d, st.text) })).filter(x => x.args);
-          if (!hits.length) { ge.status = 'fail'; ge.error = 'Paso sin definir. Puedes definirlo así:\n' + snippet(st.kw, st.text); ui?.update(ge); throw new PWError(`Paso sin definir: «${st.text}»`); }
+          if (!hits.length) { ge.status = 'fail'; ge.error = 'Paso sin definir. Puedes definirlo así:\n' + snippet(st.kw, st.text, ts); ui?.update(ge); throw new PWError(`Paso sin definir: «${st.text}»`); }
           if (hits.length > 1) { ge.status = 'fail'; ge.error = 'Paso ambiguo: coincide con\n' + hits.map(h => '  • ' + h.d.pattern).join('\n'); ui?.update(ge); throw new PWError(`Paso ambiguo: «${st.text}»`); }
           const { d, args } = hits[0];
           const extra = st.table ? [{ raw: () => st.table, rows: () => st.table.slice(1), hashes: () => st.table.slice(1).map(r => Object.fromEntries(st.table[0].map((h, i) => [h, r[i]]))) }] : [];
@@ -974,7 +1101,7 @@ const Engine = (() => {
             ge.status = 'fail';
             let msg = explica(e, dueno.get(d.fn));
             if (e instanceof TypeError && /undefined/.test(msg)) msg = (/^(async\s*)?(\([^)]*\)|[\w$]+)\s*=>/.test(String(d.fn)) ? '¿Usaste una función flecha (=>)? En Cucumber los steps se escriben con async function () { ... } para poder usar this.\n'
-              : 'El step usa algo que no existe. Si es una page de this (por ejemplo this.carro), revisa que el hook Before de world.js la cree con ese nombre.\n') + e.message;
+              : 'El step usa algo que no existe. Si es una page de this (por ejemplo this.carro), revisa que el hook Before de ' + label('world.js') + ' la cree con ese nombre.\n') + e.message;
             ge.error = msg; ui?.update(ge); throw new PWError(msg);
           }
         }
@@ -1070,7 +1197,7 @@ const Engine = (() => {
     entries: r => r.tests.flatMap(t => t.entries),
     allOk: r => !r.error && r.tests.length > 0 && r.tests.every(t => t.ok),
     kinds: r => uniq(H.entries(r).flatMap(e => e.loc ? e.loc.kinds : [])),
-    noCss: r => !H.kinds(r).includes('locator') && !/page\.(click|fill|check|selectOption|press)\(\s*['"`]/.test(r.code),
+    noCss: r => !H.kinds(r).includes('locator') && !H.code(r, /page\.(click|fill|check|selectOption|press)\(\s*['"`]/),
     usedAny: (r, ks) => H.kinds(r).some(k => ks.includes(k)),
     find: (r, pred) => H.entries(r).filter(e => e.status === 'ok' && pred(e)),
     has: (r, pred) => H.find(r, pred).length > 0,
@@ -1081,8 +1208,9 @@ const Engine = (() => {
       return (!elPred || (e.el && elPred(e.el))) && (val === undefined || (val instanceof RegExp ? val.test(v) : v === val));
     }),
     assert: (r, matcher, pred) => H.has(r, e => e.type === 'assert' && !e.neg && (Array.isArray(matcher) ? matcher.includes(e.matcher) : e.matcher === matcher) && (!pred || pred(e))),
-    code: (r, re) => re.test(sinComentarios(r.code)),
-    sinComentarios,
+    // el código del alumno sin comentarios ni tipos de TypeScript: los requisitos se revisan sobre esto. archivo: uno solo, en los de Cucumber
+    limpio: (r, archivo) => sinComentarios(archivo ? r.js?.[archivo] ?? r.files?.[archivo] : typeof r.js === 'string' ? r.js : r.js ? Object.values(r.js).join('\n\n') : r.code),
+    code: (r, re) => re.test(H.limpio(r)),
     /* --- qué verificó de verdad el alumno: se repite su aserción sobre una copia de la página con un cambio.
            Si igual pasa, la aserción no estaba verificando eso. rt es el resultado completo o un solo test --- */
     verifs: (rt, tras) => (rt.tests || [rt]).flatMap(t => {

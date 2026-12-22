@@ -366,6 +366,7 @@ const TIEMPOS = [
   ['toPass sobre un localizador', V + "await expect(page.getByText('x')).toPass();" + cierra, {}, { ok: [false], msg: /toPass\(\) se usa con una función/, ms: 3000 }],
   ['aserción que no existe', V + "await expect(page.getByText('x')).toBeVisble();" + cierra, {}, { ok: [false], msg: /toBeVisble\(\) no existe o no está soportado/, ms: 3000 }],
   ['motor de selectores no soportado', V + "await page.goto('/login'); await page.locator('role=button').click();" + cierra, {}, { ok: [false], msg: /role=» no está soportado en el laboratorio/, ms: 3000 }],
+  ['step con un paréntesis sin cerrar', '', { bdd: [...FEATURE, { name: 's.js', code: "const { Given } = require('@cucumber/cucumber');\nGiven('hay producto(s', async function () {});" }] }, { ok: [], msg: /hay un «\(» que no se cierra/, ms: 3000 }],
   ['módulo: error de sintaxis con el archivo', '', { bdd: [...step(''), { name: 'Mala.js', code: 'class Mala {' }] }, { ok: [], msg: /sintaxis en Mala\.js/, ms: 3000 }],
   ['módulo: declarado dos veces en el mismo archivo', '', { bdd: [...step(''), { name: 'Mala.js', code: 'const A = 1;\nconst A = 2;' }] }, { ok: [], msg: /Mala\.js[\s\S]*una sola vez/, ms: 3000 }],
   ['módulo: archivo que no existe', '', { bdd: [...step(''), { name: 'Mala.js', code: "const { X } = require('./Otra');" }] }, { ok: [], msg: /Mala\.js: No existe el archivo '\.\/Otra'/, ms: 3000 }],
@@ -378,6 +379,14 @@ const TIEMPOS = [
   ['step que pasa los 5 s de Cucumber', '', { bdd: step('await this.page.waitForTimeout(6000);') }, { ok: [false], msg: /5 segundos/, ms: 3000 }],
   ['detener un step', '', { bdd: step('await new Promise(() => {});'), abort: 300 }, { ok: [false], msg: /Detuviste/, ms: 2000 }],
 ];
+
+{ // B-02: los requisitos se revisan sin tipos. El caso se escribe en TypeScript y también corre así en los dos modos
+  const PO = 'Crea un Page Object', B = `{ await this.page.getByRole('listitem').filter({ hasText: nombre as string }).getByRole('button', { name: 'Agregar al carro' }).click(); }`;
+  const po = m => `import { test, expect, type Page, type Locator } from '@playwright/test';\nclass InventarioPage {\n  readonly page: Page;\n  readonly contador: Locator;\n  constructor(page: Page) { this.page = page; this.contador = page.getByTestId('cart-count'); }\n  ${m}\n}\ntest('x', async ({ page }) => {\n  const inv = new InventarioPage(page as Page);\n  await page.goto('/inventario');\n  await inv.agregar('Mochila urbana'); await inv.agregar('Gorro de lana');\n  await expect(inv.contador).toHaveText('2');\n});`;
+  for (const m of ['async agregar(nombre: string): Promise<void>', 'public async agregar(nombre?: string): Promise<void>', 'async agregar(nombre: (string | RegExp)): Promise<void>', "async agregar(nombre: string = ''): Promise<void>", 'agregar = async (nombre: string): Promise<void> =>']) bien(4, PO, m, po(m + ' ' + B));
+  mal(4, PO, 'agregar sin parámetro', po("async agregar(): Promise<void> " + B.replace('nombre as string', "['Mochila urbana', 'Gorro de lana'][(this as any).n = ((this as any).n ?? -1) + 1]")));
+  mal(4, 'Una suite con tres', 'expect dentro de una page que hereda', null, { rep: [['class CarroPage {', 'class Base {}\nclass CarroPage extends Base {'], ['  async finalizar() {', '  async finalizar() {\n    await expect(this.page).toHaveURL(/carro/);']] });
+}
 
 /* ---------- ejecución ---------- */
 (async () => {

@@ -1,6 +1,6 @@
 /* ===== Sección 6: Proyecto final con Cucumber.js + Playwright (estructura del equipo) ===== */
 {
-const F = (r, name) => Engine.H.sinComentarios(r.files?.[name]);
+const F = (r, name) => Engine.H.limpio(r, name);
 const total = (r, H, n) => H.dice(r, '[data-testid=total]', n);
 const sameFile = (r, q, name) => Engine.norm(r.files?.[name]) === Engine.norm(q.files.find(f => f.name === name).start);
 
@@ -169,6 +169,8 @@ module.exports = {
     format: ['progress', 'html:reports/cucumber.html']
   }
 };</code></pre>
+<!--ts--><p>En un proyecto nuevo, instala lo necesario con <code>npm i -D @cucumber/cucumber @playwright/test playwright tsx</code> y el navegador con <code>npx playwright install chromium</code>. Cucumber no lee TypeScript por sí solo: <code>tsx</code>, que se carga en <code>requireModule</code>, lo hace posible.</p><!--/ts-->
+<!--js--><p>En un proyecto nuevo, instala lo necesario con <code>npm i -D @cucumber/cucumber @playwright/test playwright</code> y el navegador con <code>npx playwright install chromium</code>.</p><!--/js-->
 <p>Se ejecuta con <code>npx cucumber-js</code>. Para correr solo algunos escenarios, filtra por nombre: <code>npx cucumber-js --name "Compra"</code>. Pasar la ruta de un archivo no sirve aquí: se suma a los <code>paths</code> de la configuración y corren todos los features.</p>
 <p class="tip">Ojo: aquí no se usa <code>npx playwright test</code>. Quien ejecuta es Cucumber; Playwright solo maneja el navegador.</p>`
     },
@@ -196,6 +198,7 @@ Before(async function () {
 After(async function () {
   await this.browser.close();
 });</code></pre>
+<!--ts--><div class="tsnote"><p><b>Los tipos en el World.</b> <code>login!: LoginPage;</code> declara el campo; el <code>!</code> avisa que su valor llega después, en el <code>Before</code>.</p><p><code>this: CustomWorld</code> le dice al editor qué hay en <code>this</code>. No es un parámetro que tengas que pasar. <code>IWorldOptions</code> viene de Cucumber: se copia tal cual.</p></div><!--/ts-->
 <div class="map">
   <div><h4>Before</h4><p>Corre antes de cada escenario. Crea el navegador, la página y las pages, y los guarda en <code>this</code>.</p></div>
   <div><h4>After</h4><p>Corre después de cada escenario, aunque haya fallado. Cierra el navegador para que el siguiente parta limpio.</p></div>
