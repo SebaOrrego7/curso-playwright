@@ -170,7 +170,12 @@ expect((await respuesta).status()).toBe(200);</code></pre>`
 <tr><td><code>toHaveClass(/activo/)</code></td><td>Una clase CSS (por ejemplo, la pestaña seleccionada).</td></tr>
 <tr><td><code>toHaveTitle('Mi cuenta')</code></td><td>El título de la pestaña, sobre <code>page</code>.</td></tr>
 <tr><td><code>toHaveScreenshot()</code></td><td>Compara con una captura guardada: pruebas visuales.</td></tr>
-</table>`
+</table>
+<p>Para revisar varios datos de una pantalla sin que el primer error detenga todo, usa <code>expect.soft</code>. Y agrega un mensaje para que el reporte diga qué se estaba verificando:</p>
+<pre><code>await expect.soft(page.getByTestId('nombre'), 'nombre del perfil').toHaveText('Tony Stark');
+await expect.soft(page.getByTestId('pais'), 'país del perfil').toHaveText('EE.UU.');
+await expect(page.getByRole('button', { name: 'Editar' })).toBeEnabled();</code></pre>
+<p>Si una aserción soft falla, el test sigue hasta el final y queda marcado como fallido con todos los errores juntos.</p>`
     },
     'La trampa de isVisible()': {
       plus: `<p>Regla para recordarlo: si dentro del <code>expect( )</code> hay un <code>await</code>, probablemente estás en la trampa. La forma correcta lleva el <code>await</code> afuera: <code>await expect(localizador)…</code>.</p>`,

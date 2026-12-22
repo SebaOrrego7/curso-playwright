@@ -684,7 +684,7 @@ dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8p
 </div></header>
 <div id="liveBar" class="livebar" role="status" hidden></div>
 <main id="main"></main>
-<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.22-60b20</span></p></footer>
+<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.22-43943</span></p></footer>
 <dialog id="adm" aria-labelledby="admT">
   <div id="admIn">
     <h2 id="admT">Acceso administrador</h2>
@@ -5324,7 +5324,12 @@ expect((await respuesta).status()).toBe(200);</code></pre>`
 <tr><td><code>toHaveClass(/activo/)</code></td><td>Una clase CSS (por ejemplo, la pestaña seleccionada).</td></tr>
 <tr><td><code>toHaveTitle('Mi cuenta')</code></td><td>El título de la pestaña, sobre <code>page</code>.</td></tr>
 <tr><td><code>toHaveScreenshot()</code></td><td>Compara con una captura guardada: pruebas visuales.</td></tr>
-</table>`
+</table>
+<p>Para revisar varios datos de una pantalla sin que el primer error detenga todo, usa <code>expect.soft</code>. Y agrega un mensaje para que el reporte diga qué se estaba verificando:</p>
+<pre><code>await expect.soft(page.getByTestId('nombre'), 'nombre del perfil').toHaveText('Tony Stark');
+await expect.soft(page.getByTestId('pais'), 'país del perfil').toHaveText('EE.UU.');
+await expect(page.getByRole('button', { name: 'Editar' })).toBeEnabled();</code></pre>
+<p>Si una aserción soft falla, el test sigue hasta el final y queda marcado como fallido con todos los errores juntos.</p>`
     },
     'La trampa de isVisible()': {
       plus: `<p>Regla para recordarlo: si dentro del <code>expect( )</code> hay un <code>await</code>, probablemente estás en la trampa. La forma correcta lleva el <code>await</code> afuera: <code>await expect(localizador)…</code>.</p>`,
