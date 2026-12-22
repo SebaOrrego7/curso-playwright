@@ -325,6 +325,7 @@ function showGate(h) {
     b.disabled = true; b.innerHTML = '<span class="spin" aria-hidden="true"></span>Conectando…';
     const ok = await C.signIn?.();
     if (!ok) { toast('Necesitas iniciar sesión para entrar al curso y guardar tu progreso.'); go('inicio'); }
+    else if (C.user && !C.loading) route();   // ya entró: abre la sección aunque la conexión haya tardado
   };
 }
 function go(h) { if (location.hash === '#' + h) route(); else location.hash = h; }

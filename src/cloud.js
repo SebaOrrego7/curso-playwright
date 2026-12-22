@@ -267,7 +267,7 @@ async function start() {
     const ok = await Promise.race([Promise.all([read, checkRole(), live]).then(([x]) => x), wait(4000)]);
     if (user !== u) return;
     const wasLate = late; late = false;
-    if (C.loading) { C.loading = false; C.refresh(); }
+    if (C.loading || wasLate) { C.loading = false; C.refresh(); }   // si Firebase tardó, la página aún no sabe que entraste
     if (ok) C.toast(`Hola ${(u.displayName || '').split(' ')[0]}, ${wasLate ? 'ya estás en tu cuenta' : 'cargamos tu progreso'}.`);
     else if (!C.role && C.S.admin && !C.S.clave) setRole(null);
   });
