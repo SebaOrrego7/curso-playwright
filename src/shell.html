@@ -463,6 +463,10 @@ pre.tree{font:13.5px/1.6 var(--mono);white-space:pre;overflow-x:auto}
 .b-url{flex:1;background:#fff;border-radius:99px;padding:3px 12px;font:12.5px var(--mono);color:#3a4a5c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vp{height:300px;overflow:auto;pointer-events:none;user-select:none}
 .b-route{flex:1;min-width:0;background:#fff;border:0;border-radius:99px;padding:3px 10px;font:12.5px var(--mono);color:#3a4a5c}
+.b-ico{flex:none;display:inline-grid;place-items:center;width:28px;height:28px;padding:0;border-radius:50%;border:0;background:transparent;color:#3b4a5c;cursor:pointer}
+.b-ico:hover:not(:disabled){background:#e3e9f1}.b-ico:disabled{opacity:.35;cursor:default}
+.b-ico[aria-pressed=true]{background:#1d2733;color:#fff}.b-ico:focus-visible{outline:2px solid #5b7cfa;outline-offset:1px}
+.b-nav{display:inline-flex;gap:2px;flex:none}.b-ico[hidden]{display:none}
 .b-btn{flex:none;font:600 12.5px var(--sans,inherit);color:#2b3a4b;background:#fff;border:1px solid #c5d1de;border-radius:99px;padding:3px 11px;cursor:pointer}
 .b-btn:hover{border-color:#7a8ea4}
 .b-btn[aria-pressed=true]{background:#1d2733;color:#fff;border-color:#1d2733}

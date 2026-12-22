@@ -244,6 +244,7 @@ function addCopy(root) {
     c.nextSibling.classList.add('inl');
   });
 }
+const BICO = {back:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',fwd:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>',reload:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>',hand:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3l14 7-6 2-2 6z"/></svg>',close:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',pick:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>',expand:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>',shrink:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M10 14l-7 7M14 10l7-7"/></svg>',play:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg>',stop:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/></svg>'};
 const escH = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /* ---------- utilidades ---------- */
@@ -1010,7 +1011,7 @@ function rCode(card, q, ans, a, changed) {
       <div class="hintbox" id="hintbox" hidden>${q.hint}</div>
     </div>
     <div class="lab-r">
-      <div class="browser" id="brw"><div class="b-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="b-url" id="burl">about:blank</span><select class="b-route" id="broute" aria-label="Página de la app" hidden>${Object.keys(APPS[q.app].routes).map(r => `<option value="${r}">${Engine.BASE.replace('https://', '')}${r}</option>`).join('')}</select><button type="button" class="b-btn b-try" id="bexp" aria-pressed="false" title="Usa la app como un usuario: escribe, haz clic y navega">Probar la app</button><button type="button" class="b-btn" id="bpick" aria-pressed="false" hidden title="Haz clic en un elemento para ver su localizador">Ver localizador</button><button type="button" class="b-btn b-run" id="brun" hidden>Ejecutar</button><button type="button" class="b-btn" id="bbig" aria-pressed="false">Ampliar</button></div><div class="b-insp" id="binsp" hidden></div><div class="vp" id="vp"><div class="app-blank">El navegador se abrirá cuando ejecutes el test.<br><button type="button" class="b-btn b-try" data-try>Probar la app mientras tanto</button></div></div><div class="b-step" id="bstep" hidden></div></div>
+      <div class="browser" id="brw"><div class="b-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="b-nav"><button type="button" class="b-ico" id="bback" disabled>${BICO.back}</button><button type="button" class="b-ico" id="bfwd" disabled>${BICO.fwd}</button><button type="button" class="b-ico" id="brel" disabled>${BICO.reload}</button></span><span class="b-url" id="burl">about:blank</span><select class="b-route" id="broute" aria-label="Página de la app" hidden>${Object.keys(APPS[q.app].routes).map(r => `<option value="${r}">${Engine.BASE.replace('https://', '')}${r}</option>`).join('')}</select><button type="button" class="b-ico" id="bexp" aria-pressed="false">${BICO.hand}</button><button type="button" class="b-ico" id="bpick" aria-pressed="false" hidden>${BICO.pick}</button><button type="button" class="b-ico b-run" id="brun" hidden>${BICO.play}</button><button type="button" class="b-ico" id="bbig" aria-pressed="false">${BICO.expand}</button></div><div class="b-insp" id="binsp" hidden></div><div class="vp" id="vp"><div class="app-blank">El navegador se abrirá cuando ejecutes el test.<br><button type="button" class="b-btn b-try" data-try>Probar la app mientras tanto</button></div></div><div class="b-step" id="bstep" hidden></div></div>
       <div class="out">
         <div class="out-h"><b>Resultado</b><span id="ostat"></span></div>
         <ol class="steps-log" id="olog"><li class="muted">Ejecuta el test para ver cada paso aquí.</li></ol>
@@ -1103,6 +1104,8 @@ function rCode(card, q, ans, a, changed) {
     }
   };
   /* --- navegador: ampliar y explorar --- */
+  // botones con ícono: el texto va en la ayuda (title) y en aria-label para lectores de pantalla
+  const bIco = (b, icon, label) => { b.innerHTML = BICO[icon]; b.title = label; b.setAttribute('aria-label', label); };
   const brw = $('#brw', card), bbig = $('#bbig', card), bexp = $('#bexp', card), bpick = $('#bpick', card), broute = $('#broute', card), binsp = $('#binsp', card);
   let big = false, exploring = false, picking = false, host = null, hov = null, picked = null, ph = null, shade = null;
   const life = new AbortController();   // al salir de este laboratorio se corta la ejecución y se sueltan sus oyentes
@@ -1114,7 +1117,7 @@ function rCode(card, q, ans, a, changed) {
     big = on; if (on) { brw.setAttribute('role', 'dialog'); brw.setAttribute('aria-modal', 'true'); } else { brw.removeAttribute('role'); brw.removeAttribute('aria-modal'); }
     ['.top', '#liveBar', '#main', '.foot', '#aiFab', '#aiPane'].forEach(q => { $(q).inert = on; });   // el foco no sale de la vista ampliada
     brw.classList.toggle('big', on); document.body.classList.toggle('b-open', on);
-    bbig.textContent = on ? 'Reducir' : 'Ampliar'; bbig.setAttribute('aria-pressed', on);
+    bIco(bbig, on ? 'shrink' : 'expand', on ? 'Reducir' : 'Ampliar'); bbig.setAttribute('aria-pressed', on);
     $('#brun', brw).hidden = !on; $('#bstep', brw).hidden = !on || !$('#bstep', brw).textContent;
     // se mueve al body para que ningún contenedor animado limite la vista ampliada
     if (on) {
@@ -1157,23 +1160,33 @@ function rCode(card, q, ans, a, changed) {
   };
   const setExplore = on => {
     exploring = on; vp.classList.toggle('exploring', on); bexp.setAttribute('aria-pressed', on);
-    bexp.textContent = on ? 'Cerrar la app' : 'Probar la app';
+    bIco(bexp, on ? 'close' : 'hand', on ? 'Cerrar la app' : 'Probar la app: úsala como un usuario');
+    hist = []; hi = -1; navBtns();
     broute.hidden = !on; burl.hidden = on; binsp.hidden = true; clearMarks();
     bpick.hidden = !on; setPick(false);
     if (on) {
       const cur = (burl.textContent.match(/^https?:\/\/[^/]+(\/[^?#]*)/) || [])[1];
       const mine = stage();
-      host = Engine.explore(APPS[q.app], mine, u => { if (!mine.isConnected) return; burl.textContent = u; const p = u.replace(Engine.BASE, ''); if (broute.querySelector(`option[value="${p}"]`)) broute.value = p; }, cur);
+      host = Engine.explore(APPS[q.app], mine, u => { if (!mine.isConnected) return; burl.textContent = u; const p = u.replace(Engine.BASE, ''); if (broute.querySelector(`option[value="${p}"]`)) broute.value = p; if (!moving && hist[hi] !== p) { hist = hist.slice(0, hi + 1); hist.push(p); hi = hist.length - 1; } moving = false; navBtns(); }, cur);
     } else host = null;
   };
   // dos formas de explorar: usar la app como un usuario, o tocar un elemento para ver su localizador
   function setPick(on) {
     picking = on; vp.classList.toggle('picking', on); bpick.setAttribute('aria-pressed', on);
-    bpick.textContent = on ? 'Volver a usar la app' : 'Ver localizador';
+    bIco(bpick, on ? 'hand' : 'pick', on ? 'Volver a usar la app' : 'Ver localizador: haz clic en un elemento');
     if (!on) { binsp.hidden = true; clearMarks(); hov = null; }
   }
   bexp.onclick = () => { if (!job) setExplore(!exploring); };
   bpick.onclick = () => setPick(!picking);
+  // atrás, adelante y recargar mientras se usa la app
+  let hist = [], hi = -1, moving = false;
+  const bback = $('#bback', card), bfwd = $('#bfwd', card), brel = $('#brel', card);
+  function navBtns() { bback.disabled = !exploring || hi <= 0; bfwd.disabled = !exploring || hi >= hist.length - 1; brel.disabled = !exploring; }
+  const ir = d => { if (!host || !hist[hi + d]) return; hi += d; moving = true; host.go(hist[hi]); binsp.hidden = true; navBtns(); };
+  bback.onclick = () => ir(-1); bfwd.onclick = () => ir(1);
+  brel.onclick = () => { if (host && hist[hi]) { moving = true; host.go(hist[hi]); binsp.hidden = true; } };
+  bIco(bback, 'back', 'Atrás'); bIco(bfwd, 'fwd', 'Adelante'); bIco(brel, 'reload', 'Recargar');
+  bIco(bexp, 'hand', 'Probar la app: úsala como un usuario'); bIco(bpick, 'pick', 'Ver localizador: haz clic en un elemento'); bIco(bbig, 'expand', 'Ampliar'); bIco($('#brun', brw), 'play', 'Ejecutar el test');
   vp.addEventListener('click', e => { if (e.target.closest('[data-try]') && !job) setExplore(true); });
   broute.onchange = () => { host?.go(broute.value); binsp.hidden = true; };
   vp.addEventListener('mouseover', e => { if (!exploring || !picking || e.target === vp || e.target.parentNode === vp) return; const t = Engine.pickTarget(e.target, vp); if (hov !== t) { hov?.classList.remove('pw-hover'); hov = t; if (t !== picked) t.classList.add('pw-hover'); } });
@@ -1196,7 +1209,7 @@ function rCode(card, q, ans, a, changed) {
     const now = job = new AbortController(), { signal } = now;
     if (exploring) setExplore(false);
     const btn = $('#run', card), stop = $('#stop', card), brun = $('#brun', brw);
-    bexp.disabled = true; brun.textContent = 'Detener'; stop.hidden = false; if (document.activeElement === btn) stop.focus({ preventScroll: true });
+    bexp.disabled = true; bIco(brun, 'stop', 'Detener'); stop.hidden = false; if (document.activeElement === btn) stop.focus({ preventScroll: true });
     $('.reqs .rmsg', card)?.remove(); if (ans.done) $('.fb', card)?.remove();
     btn.disabled = true; btn.classList.add('busy'); btn.innerHTML = '<span class="spin" aria-hidden="true"></span>Ejecutando…';
     olog.innerHTML = ''; ostat.textContent = ''; ostat.className = '';
@@ -1210,7 +1223,7 @@ function rCode(card, q, ans, a, changed) {
     job = null;
     if (life.signal.aborted) return;   // se cambió de pregunta o de página: esta ejecución no cuenta
     const onStop = document.activeElement === stop;
-    stop.hidden = true; bexp.disabled = false; brun.textContent = 'Ejecutar';
+    stop.hidden = true; bexp.disabled = false; bIco(brun, 'play', 'Ejecutar el test');
     btn.disabled = false; btn.classList.remove('busy'); btn.textContent = multi ? 'Ejecutar cucumber-js' : 'Ejecutar test';
     if (onStop) btn.focus({ preventScroll: true });
     if (signal.aborted) { ostat.textContent = 'Detenido'; olog.insertAdjacentHTML('beforeend', '<li class="muted">Detuviste la ejecución. No cuenta como intento.</li>'); olog.scrollTop = olog.scrollHeight; return; }
