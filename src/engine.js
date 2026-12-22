@@ -589,6 +589,15 @@ const Engine = (() => {
 
   /* ---------- ejecutar el código del estudiante ---------- */
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+  // TypeScript: se quitan los tipos antes de ejecutar (tsstrip.js); el código JavaScript pasa igual
+  function stripTypes(code) {
+    if (typeof window === 'undefined' || !window.__tsStrip) return code;
+    try { return window.__tsStrip(code); }
+    catch (e) {
+      const m = String(e.message).match(/^(.*?)\s*\((\d+):(\d+)\)\s*$/);
+      throw new SyntaxError(m ? `línea ${m[2]}: ${m[1]}` : e.message);
+    }
+  }
   function prepare(code) {
     return code
       .replace(/^[ \t]*import\s+(?:[\w$*{}\s,]+?\s+from\s*|\{[^}]*\}\s*from\s*)?(["'])[^"'\n]*\1[ \t]*;?/mg, '')
@@ -716,7 +725,7 @@ const Engine = (() => {
     let cur = null;
     const expect = makeExpect(() => cur), g = guardia(e => cur?.cancelar(e));
     let fn;
-    try { fn = compilar(['test', 'expect'], prepare(code)); }
+    try { fn = compilar(['test', 'expect'], prepare(stripTypes(code))); }
     catch (e) { result.error = 'Error de sintaxis: ' + e.message + '\nRevisa paréntesis, llaves y comillas.'; return result; }
     try { await conTope(fn(test, expect, g.vuelta), signal); if (g.fin) throw g.fin; }
     catch (e) { g.parar = true; result.error = (e.name === 'ReferenceError' ? 'ReferenceError: ' : '') + e.message; return result; }
@@ -851,7 +860,8 @@ const Engine = (() => {
     // el bloque permite declarar lo que ya llega como parámetro: const { Given } = require(…)
     return `{\n${js}\n${sale.length ? `;Object.assign(exports, { ${sale.join(', ')} });\n` : ''}}`;
   }
-  async function executeBdd(files, appDef, root, ui, { delay = 160, signal } = {}) {
+  async function executeBdd(files, appDef, root, ui, { delay = 160, signal, label = n => n } = {}) {
+    const ts = files.some(f => label(f.name) !== f.name); // en TypeScript los mensajes hablan de import/export
     const featureFiles = files.filter(f => f.name.endsWith('.feature'));
     const jsFiles = files.filter(f => f.name.endsWith('.js'));
     const code = jsFiles.map(f => `// ${f.name}\n${f.code}`).join('\n\n');
@@ -876,20 +886,21 @@ const Engine = (() => {
       World: function (opts) { this.attach = () => {}; this.parameters = opts?.parameters || {}; },
       chromium, firefox: chromium, webkit: chromium, expect: makeExpect(() => cur)
     };
-    const names = [...Object.keys(api), 'require', 'module', 'exports', '__defecto'], mods = new Map(), sinJs = n => n.split('/').pop().replace(/\.js$/, '');
+    const names = [...Object.keys(api), 'require', 'module', 'exports', '__defecto'], mods = new Map(), sinJs = n => n.split('/').pop().replace(/\.[jt]s$/, '');
     for (const f of jsFiles) {
-      const js = aModulo(f.code) + `\n//# sourceURL=${f.name}`;
+      const nom = label(f.name);
       try {
+        const js = aModulo(stripTypes(f.code)) + `\n//# sourceURL=${nom}`;
         let fn; try { fn = compilar(names, js, Function); } catch { fn = compilar(names, js); }   // asíncrono solo si usa await fuera de una función
-        mods.set(sinJs(f.name), { fn, name: f.name, code: f.code, module: { exports: {} }, listo: null });
+        mods.set(sinJs(f.name), { fn, name: nom, code: f.code, module: { exports: {} }, listo: null });
       } catch (e) {
-        result.error = `Error de sintaxis en ${f.name}: ${e.message}\n` + (/already been declared/.test(e.message) ? 'Dentro de un mismo archivo, cada const, let o class se declara una sola vez.' : 'Revisa paréntesis, llaves y comillas.'); return result;
+        result.error = `Error de sintaxis en ${nom}: ${e.message}\n` + (/already been declared/.test(e.message) ? 'Dentro de un mismo archivo, cada const, let o class se declara una sola vez.' : 'Revisa paréntesis, llaves y comillas.'); return result;
       }
     }
     const CUKE = ['Given', 'When', 'Then', 'defineStep', 'Before', 'After', 'BeforeAll', 'AfterAll', 'setWorldConstructor', 'setDefaultTimeout', 'World'];
     // una librería avisa si le piden algo que viene de la otra
     const libreria = (suyos, de, otra) => new Proxy(Object.fromEntries(Object.entries(api).filter(([k]) => CUKE.includes(k) === suyos)), { get: (t, k) => {
-      if (!(k in t) && Object.hasOwn(api, k)) throw new PWError(`${k} no viene de '${de}'. Impórtalo así: const { ${k} } = require('${otra}');`);
+      if (!(k in t) && Object.hasOwn(api, k)) throw new PWError(`${k} no viene de '${de}'. Impórtalo así: ${ts ? `import { ${k} } from '${otra}';` : `const { ${k} } = require('${otra}');`}`);
       return t[k];
     } });
     const cuke = libreria(true, '@cucumber/cucumber', '@playwright/test'), pw = libreria(false, '@playwright/test', '@cucumber/cucumber');
@@ -914,7 +925,7 @@ const Engine = (() => {
       const en = [...mods.values()].map(x => [x.name, (e.stack || '').indexOf(x.name + ':')]).filter(x => x[1] >= 0).sort((a, b) => a[1] - b[1])[0]?.[0] || donde;
       const de = [...mods.values()].find(x => x.name !== en && new RegExp(`\\b(class|const|let|var|function)\\s+${n.replace(/\$/g, '\\$')}\\b`).test(sinComentarios(x.code)));
       if (!de) return `${m} (en ${en})`;
-      return `${m} (en ${en}).\n${n} está en ${de.name}. Revisa las dos partes:\n  • ${de.name} lo exporta: module.exports = { ${n} };\n  • ${en} lo importa: const { ${n} } = require('…/${sinJs(de.name)}');`;
+      return `${m} (en ${en}).\n${n} está en ${de.name}. Revisa las dos partes:\n  • ${de.name} lo exporta: ${ts ? `export class ${n} { … }` : `module.exports = { ${n} };`}\n  • ${en} lo importa: ${ts ? `import { ${n} } from '…/${sinJs(de.name)}';` : `const { ${n} } = require('…/${sinJs(de.name)}');`}`;
     };
     for (const m of mods.values()) {
       try { archivo = m.name; carga(m); await conTope(m.listo, signal); if (g.fin) throw g.fin; }

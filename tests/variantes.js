@@ -389,21 +389,24 @@ const TIEMPOS = [
     await p.goto(URL_CURSO); return [b, p];
   };
 
-  const variantes = async (p, lista) => {
+  // ts: el mismo caso pasado a TypeScript con el conversor del curso (imports, tipos, archivos .ts) debe dar el mismo resultado
+  const variantes = async (p, lista, ts = false) => {
     for (const k of lista) {
-      const r = await p.evaluate(async k => {
+      const r = await p.evaluate(async ([k, ts]) => {
         const hallados = SECTIONS.find(s => s.id === k.s).quiz.filter(x => x.type === 'code' && x.q.startsWith(k.q));
         if (hallados.length !== 1) return { roto: 'el título no identifica un ejercicio' };
-        const q = hallados[0], root = document.body.appendChild(document.createElement('div'));
+        Lang.set(ts ? 'ts' : 'js');
+        const crudo = hallados[0], q = ts ? Lang.view(crudo) : crudo, root = document.body.appendChild(document.createElement('div'));
+        const aTs = (c, n = '') => ts && !n.endsWith('.feature') ? Lang.code(c) : c;
         const cambia = (texto, pares) => (pares || []).reduce((t, [a, b]) => { if (!t.includes(a)) throw new Error('no está en la solución: ' + a); return t.split(a).join(b); }, texto);
         try {
-          const r = q.files ? await Engine.executeBdd(q.files.map(f => ({ name: f.name, code: cambia(f.sol, (k.frep || []).filter(x => x[0] === f.name).map(x => x.slice(1))) })), APPS[q.app], root, null, { delay: 0 })
-            : await Engine.execute(k.code ?? cambia(q.sol, k.rep), APPS[q.app], root, null, { delay: 0 });
+          const r = q.files ? await Engine.executeBdd(crudo.files.map(f => ({ name: f.name, code: aTs(cambia(f.sol, (k.frep || []).filter(x => x[0] === f.name).map(x => x.slice(1))), f.name) })), APPS[q.app], root, null, { delay: 0, label: Lang.label })
+            : await Engine.execute(aTs(k.code ?? cambia(crudo.sol, k.rep)), APPS[q.app], root, null, { delay: 0 });
           const pasa = Engine.H.allOk(r), faltan = q.reqs.filter(x => { try { return !x.f(r, Engine.H, q); } catch { return true; } }).map(x => x.t);
           return { ok: pasa && !faltan.length, det: pasa ? 'requisitos sin cumplir: ' + faltan.join(' / ') : r.error || r.tests.map(t => t.error).filter(Boolean).join(' | ') };
-        } catch (e) { return { roto: e.message }; } finally { root.remove(); }
-      }, k);
-      anota(!r.roto && r.ok === k.ok, `S${k.s} [${k.q}] ${k.n}: ${r.roto ? 'CASO ROTO, ' + r.roto : k.ok ? 'debería aprobar. ' + r.det : 'no debería aprobar'}`);
+        } catch (e) { return { roto: e.message }; } finally { root.remove(); Lang.set('js'); }
+      }, [k, ts]);
+      anota(!r.roto && r.ok === k.ok, `${ts ? 'TS ' : ''}S${k.s} [${k.q}] ${k.n}: ${r.roto ? 'CASO ROTO, ' + r.roto : k.ok ? 'debería aprobar. ' + r.det : 'no debería aprobar'}`);
     }
   };
 
@@ -459,7 +462,7 @@ const TIEMPOS = [
 
   const [[b1, p1], [b2, p2]] = await Promise.all([abrir(), abrir()]);
   const mitad = Math.ceil(casos.length * 0.6);
-  await Promise.all([variantes(p1, casos.slice(0, mitad)), (async () => { await variantes(p2, casos.slice(mitad)); await localizadores(p2); await tiempos(p2); })()]);
+  await Promise.all([(async () => { await variantes(p1, casos.slice(0, mitad)); await variantes(p1, casos.slice(0, mitad), true); })(), (async () => { await variantes(p2, casos.slice(mitad)); await variantes(p2, casos.slice(mitad), true); await localizadores(p2); await tiempos(p2); })()]);
   await Promise.race([Promise.all([b1.close(), b2.close()]), new Promise(r => setTimeout(r, 3000))]);
   console.log(`${total} comprobaciones (${casos.length} variantes), ${fallas} fallas`);
   process.exit(fallas ? 1 : 0);

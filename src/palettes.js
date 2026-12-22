@@ -37,7 +37,7 @@ function apply(id) {
 .btn:not(.ghost){background:var(--grad)}.btn:not(.ghost):hover{background:var(--grad);filter:brightness(1.08)}
 .bar i{background:var(--grad)}
 .btn.adm,.admtog{background:linear-gradient(var(--sea),var(--sea)) padding-box,var(--grad) border-box!important;border:1.5px solid transparent!important;box-shadow:none;color:var(--ink)!important}
-.admtog[aria-pressed=true],.badge,.tp-s,.role.sup{background:var(--grad)!important;color:var(--on)!important;border-color:transparent!important}
+.admtog[aria-pressed=true],.langsw button[aria-pressed=true],.badge,.tp-s,.role.sup{background:var(--grad)!important;color:var(--on)!important;border-color:transparent!important}
 .gbtn{background:linear-gradient(var(--sea2),var(--sea2)) padding-box,var(--grad) border-box;border:1.5px solid transparent}
 .live-ctl,.livebar{border-color:transparent;background:linear-gradient(var(--sea2),var(--sea2)) padding-box,var(--grad) border-box;border-style:solid;border-width:1.5px}
 .livebar{border-width:0 0 2px}

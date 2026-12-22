@@ -11,7 +11,11 @@ const main = $('#main');
 /* ---------- estado ---------- */
 const blank = () => ({ seen: {}, studied: {}, best: {}, passed: {}, att: {}, drafts: {}, dt: {}, admin: false });
 let S = blank(), lastRaw = null, lab = null;
-const sec = id => SECTIONS.find(s => s.id === id);
+const sec = id => { const s = SECTIONS.find(s => s.id === id); return s && Lang.view(s); };
+/* lenguaje del código: TypeScript por defecto; se guarda con el avance */
+function setLang(l) { S.lang = l === 'js' ? 'js' : 'ts'; S.langT = Date.now(); Lang.set(S.lang); save(); route(); toast(`Código en ${Lang.name()}.`); }
+const langSwitch = () => `<div class="langsw" role="group" aria-label="Lenguaje del código">${['ts', 'js'].map(l => `<button type="button" data-lang="${l}" aria-pressed="${Lang.get() === l}" title="Ver el código en ${l === 'ts' ? 'TypeScript' : 'JavaScript'}">${l === 'ts' ? 'TS' : 'JS'}</button>`).join('')}</div>`;
+document.addEventListener('click', e => { const b = e.target.closest('[data-lang]'); if (b && b.dataset.lang !== Lang.get()) setLang(b.dataset.lang); });
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const num = (v, max = Number.MAX_SAFE_INTEGER) => typeof v === 'number' && v > 0 ? Math.min(v, max) : 0;
 const pairs = v => isObj(v) ? Object.entries(v).filter(([k]) => k !== '__proto__') : [];
@@ -54,6 +58,7 @@ function cleanState(o) {
   }
   if (typeof o.owner === 'string' && o.owner) s.owner = o.owner;
   if (num(o.resetSeen)) s.resetSeen = num(o.resetSeen);
+  if (o.lang === 'ts' || o.lang === 'js') { s.lang = o.lang; if (num(o.langT)) s.langT = num(o.langT); }
   s.admin = o.admin === true;
   if (s.admin && o.clave === true) s.clave = true;   // entró con la clave local, no por el rol de su cuenta
   return s;
@@ -105,6 +110,7 @@ function mergeState(mine, saved) {
       for (const k of ['sec', 'days']) for (const [id, v] of Object.entries(a.time[k])) t[k][id] = Math.max(t[k][id] || 0, v); }
     if (a.certName !== undefined && (o.certName === undefined || a.certT > o.certT)) { o.certName = a.certName; o.certT = a.certT; }
   }
+  if (a.lang && (!o.lang || (a.langT || 0) > (o.langT || 0))) { o.lang = a.lang; o.langT = a.langT; }   // lenguaje: gana el elegido más reciente
   for (const k of ['admin', 'clave', 'owner']) if (a[k]) o[k] = a[k]; else delete o[k];   // propios de esta pestaña
   o.admin = a.admin;
   return o;
@@ -157,7 +163,7 @@ const unlocked = id => S.admin || id === 1 || !!S.passed[id - 1];
 const studyDone = id => S.admin || !!S.studied[id];
 
 /* ---------- resaltado de código ---------- */
-const KW = new Set(['await', 'async', 'const', 'let', 'var', 'new', 'class', 'return', 'import', 'from', 'export', 'default', 'this', 'function', 'if', 'else', 'for', 'of', 'true', 'false', 'null', 'undefined', 'constructor']);
+const KW = new Set(['readonly', 'type', 'interface', 'extends', 'private', 'await', 'async', 'const', 'let', 'var', 'new', 'class', 'return', 'import', 'from', 'export', 'default', 'this', 'function', 'if', 'else', 'for', 'of', 'true', 'false', 'null', 'undefined', 'constructor']);
 function hl(src) {
   let out = '', i = 0, prev = '';
   const E = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -236,6 +242,7 @@ const waitLeft = () => 0;
 
 /* ---------- navegación por hash ---------- */
 function route() {
+  Lang.set(S.lang);
   const h = location.hash.slice(1) || 'inicio';
   let m;
   const C = window.Curso;
@@ -348,7 +355,7 @@ function drawLiveCtl(id) {
   };
 }
 function showClase(id) {
-  const s = sec(id), c = CLASE[id];
+  const s = sec(id), c = CLASE[id] && Lang.view(CLASE[id]);
   const L = window.Curso.live, guest = !S.admin;
   if (!s || !c || (guest && L?.seccion !== id)) { toast(L ? 'La clase en vivo es de otra sección.' : 'El práctico se abre cuando el administrador inicia la clase.'); return go(L ? 'clase-' + L.seccion : 'inicio'); }
   renderTop();
@@ -591,6 +598,7 @@ function showHome() {
       <h1>Automatiza tus casos de prueba con Playwright</h1>
       <p class="lede">Un curso práctico para QA funcional. Seis secciones: estudias un tema, lo demuestras escribiendo tests que se ejecutan aquí mismo y terminas automatizando un flujo completo con Cucumber.</p>
       <div class="hero-act">${cta}</div>
+      <div class="langline"><span>El código del curso está en <b>${Lang.name()}</b>${Lang.isTS() ? ', como en nuestro equipo' : ''}.</span>${langSwitch()}</div>
       ${all ? '<p class="done-msg">Completaste el curso. Ya puedes automatizar un flujo real de punta a punta.</p>' : ''}
     </div>
     <div class="runner" role="list" aria-label="Secciones del curso">
@@ -619,7 +627,7 @@ function sectionHead(s, tab) {
   return `<div class="shead">
     <a href="#inicio" class="back">Inicio</a>
     <h1><span class="snum">Sección ${s.id}</span>${s.title}</h1>
-    <nav class="tabs" aria-label="Partes de la sección" data-s="${s.id}" data-tab="${tab}">${tabsHtml(s, tab)}</nav></div>`;
+    <div class="trow"><nav class="tabs" aria-label="Partes de la sección" data-s="${s.id}" data-tab="${tab}">${tabsHtml(s, tab)}</nav>${langSwitch()}</div></div>`;
 }
 function drawTabs() { const n = $('.tabs[data-s]', main); if (n) n.innerHTML = tabsHtml(sec(+n.dataset.s), n.dataset.tab); }
 function tabsHtml(s, tab) {
@@ -885,9 +893,11 @@ function rOrder(card, q, ans, a, changed) {
 /* --- encontrar el error --- */
 function rBug(card, q, ans, a, changed) {
   const multi = q.multi || ansCount(q) > 1;
-  const sel = new Set(ans.sel || []);
+  // en TypeScript pueden aparecer líneas nuevas (tipos): las respuestas se guardan con la numeración original
+  const M = q._map, toOld = i => M ? M[i] : i, toNew = i => M ? M.indexOf(i) : i, nOrig = M ? M.filter(x => x >= 0).length : q.lines.length;
+  const sel = new Set((ans.sel || []).map(toNew).filter(i => i >= 0));
   const draw = () => {
-    const done = ans.done, right = done && reveal(ans.ok) ? rightSet(q, q.lines.length) : new Set();
+    const done = ans.done, right = done && reveal(ans.ok) ? new Set([...rightSet(q, nOrig)].map(toNew)) : new Set();
     card.innerHTML = qhead(q, multi ? 'Haz clic en cada línea con problemas.' : 'Haz clic en la línea con el error.') +
       `<div class="bug" role="group" aria-labelledby="qq">${q.lines.map((l, i) => {
         const st = done ? (reveal(ans.ok) ? (right.has(i) ? 'right' : sel.has(i) ? 'wrong' : '') : sel.has(i) ? 'wrong' : '') : '';
@@ -895,7 +905,7 @@ function rBug(card, q, ans, a, changed) {
       (done ? feedback(ans.ok, q.why) : `<button class="btn" id="chk" ${sel.size ? '' : 'disabled'}>Comprobar</button>`);
     $$('.bline', card).forEach(b => b.onclick = () => { const i = +b.dataset.i; if (multi) sel.has(i) ? sel.delete(i) : sel.add(i); else { sel.clear(); sel.add(i); } draw(); $(`.bline[data-i="${i}"]`, card)?.focus({ preventScroll: true }); });
     const c = $('#chk', card);
-    if (c) c.onclick = () => { ans.sel = [...sel]; ans.done = true; ans.ok = isRight(q, sel); changed(); draw(); showFb(card); };
+    if (c) c.onclick = () => { ans.sel = [...sel].map(toOld); ans.done = true; ans.ok = !ans.sel.includes(-1) && isRight(q, ans.sel); changed(); draw(); showFb(card); };
   };
   draw();
 }
@@ -904,7 +914,7 @@ function rBug(card, q, ans, a, changed) {
 const closeLab = () => lab?.close();
 function rCode(card, q, ans, a, changed) {
   closeLab();
-  const sid = location.hash.match(/\d/)[0], key = sid + '-' + q.q;
+  const sid = location.hash.match(/\d/)[0], key = sid + '-' + q.q + (Lang.isTS() ? '@ts' : '');
   const multi = !!q.files;
   const fkey = n => key + '::' + n;
   // en modo administrador se edita una copia propia: el borrador de la vista de alumno queda igual
@@ -920,9 +930,9 @@ function rCode(card, q, ans, a, changed) {
   <div class="lab">
     <div class="lab-l">
       ${q.ctx ? `<div class="ctx"><b>Contexto</b><p>${q.ctx}</p></div>` : ''}
-      <div class="task">${q.task}</div>
+      <div class="task">${q.task}${multi && Lang.isTS() && q.files.some(f => f.name === 'world.js') ? '<p class="small tsnote">En TypeScript, cada page que guardes en <code>this</code> se declara también como campo de <code>CustomWorld</code>, por ejemplo <code>login!: LoginPage;</code>. El simulador no revisa los tipos, pero tu proyecto sí.</p>' : ''}</div>
       <div class="editor">
-        <div class="ed-bar">${multi ? `<div class="ed-tabs" role="tablist" aria-label="Archivos del proyecto">${q.files.map((f, i) => `<button role="tab" class="ed-tab ${i ? '' : 'on'}" aria-selected="${!i}" data-f="${i}" title="${f.dir ? f.dir + '/' : ''}${f.name}">${f.name}</button>`).join('')}</div>` : '<span>prueba.spec.js</span>'}</div>
+        <div class="ed-bar">${multi ? `<div class="ed-tabs" role="tablist" aria-label="Archivos del proyecto">${q.files.map((f, i) => `<button role="tab" class="ed-tab ${i ? '' : 'on'}" aria-selected="${!i}" data-f="${i}" title="${f.dir ? f.dir + '/' : ''}${f.label || f.name}">${f.label || f.name}</button>`).join('')}</div>` : '<span>prueba.spec.js</span>'}</div>
         <div class="ed-body"><div class="gutter" aria-hidden="true"></div><div class="ed-wrap"><pre class="ed-hl" aria-hidden="true"><code></code></pre><textarea class="ed-ta" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Editor de código del test" aria-describedby="edTip"></textarea></div></div>
       </div>
       <p class="ed-tip" id="edTip">Ctrl + Enter ejecuta. Para salir del editor con el teclado: Esc y luego Tab.</p>
@@ -958,7 +968,7 @@ function rCode(card, q, ans, a, changed) {
   const openFile = i => {
     fi = i; ta.value = files[i].code; paint(); ta.scrollTop = 0; ta.onscroll();
     $$('.ed-tab', card).forEach((b, k) => { b.classList.toggle('on', k === i); b.setAttribute('aria-selected', k === i); });
-    ta.setAttribute('aria-label', 'Editor del archivo ' + files[i].name);
+    ta.setAttribute('aria-label', 'Editor del archivo ' + (q.files[i].label || files[i].name));
   };
   ta.value = code0; paint();
   ta.oninput = sync;
@@ -1116,7 +1126,7 @@ function rCode(card, q, ans, a, changed) {
     $$('#reqs li', card).forEach(li => li.className = '');
     // si se detiene, lo que siga llegando del motor se ignora; un paso nuevo corta el código que siga corriendo
     const live = Object.fromEntries(Object.entries(ui).map(([k, f]) => [k, x => { if (!signal.aborted) return f(x); if (k === 'step') throw new Error('Ejecución detenida'); }]));
-    const code = ta.value, opts = { delay: 170, signal };
+    const code = ta.value, opts = { delay: 170, signal, label: Lang.label };
     const exec = (async () => multi ? Engine.executeBdd(files.map(f => ({ name: f.name, code: f.code })), APPS[q.app], stage(), live, opts) : Engine.execute(code, APPS[q.app], stage(), live, opts))()
       .catch(e => ({ code, tests: [], error: e.message }));
     const res = await Promise.race([exec, new Promise(ok => signal.addEventListener('abort', () => setTimeout(ok, 300)))]);
@@ -1227,7 +1237,7 @@ $('#admReset').onclick = e => {
   const b = e.currentTarget;
   if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Se borrará todo el progreso. Confirmar'; return; }
   // resetSeen marca el borrado para que otra pestaña o equipo no lo deshaga
-  S = cleanState({ admin: S.admin, clave: S.clave, owner: S.owner, resetSeen: stamp(S.resetSeen) }); lessonIdx = {}; save(true); dlg.close(); b.dataset.sure = ''; go('inicio'); route();
+  S = cleanState({ admin: S.admin, clave: S.clave, owner: S.owner, lang: S.lang, langT: S.langT, resetSeen: stamp(S.resetSeen) }); lessonIdx = {}; save(true); dlg.close(); b.dataset.sure = ''; go('inicio'); route();
 };
 
 /* ---------- modo claro / oscuro ---------- */
@@ -1268,12 +1278,16 @@ const fmtT = sec => { sec = Math.round(sec || 0); if (sec < 60) return sec ? '<1
   ob.onclick = e => { e.stopPropagation(); if (ol.hidden) { ol.hidden = false; ob.setAttribute('aria-expanded', 'true'); ol.querySelector('a,button').focus(); } else shut(); };
   ol.onclick = e => e.stopPropagation();
   ol.querySelector('a').onclick = shut;
+  const lb = $('#langMine');
+  const paintLang = () => { lb.textContent = Lang.isTS() ? 'Ver el código en JavaScript' : 'Ver el código en TypeScript'; };
+  ob.addEventListener('click', paintLang);
+  lb.onclick = () => { shut(); setLang(Lang.isTS() ? 'js' : 'ts'); };
   document.addEventListener('click', () => { if (!ol.hidden) shut(); });
   ol.addEventListener('keydown', e => { if (e.key === 'Escape') { shut(); ob.focus(); } });
   rb.onclick = () => {
     if (!rb.classList.contains('sure')) { rb.classList.add('sure'); rb.textContent = 'Sí, borrar todo mi avance'; rn.hidden = false; return; }
     // resetSeen marca el borrado para que otra pestaña o equipo no lo deshaga
-    S = cleanState({ admin: S.admin, clave: S.clave, owner: S.owner, resetSeen: stamp(S.resetSeen) }); lessonIdx = {}; save(true);
+    S = cleanState({ admin: S.admin, clave: S.clave, owner: S.owner, lang: S.lang, langT: S.langT, resetSeen: stamp(S.resetSeen) }); lessonIdx = {}; save(true);
     shut(); go('inicio'); toast('Listo: tu avance se reinició. Empiezas desde la sección 1.');
   };
 }

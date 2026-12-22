@@ -289,10 +289,10 @@ function setupChat(app) {
     .replace(/^\s*[-*] (.+)$/gm, '<li>$1</li>').replace(/(<li>[\s\S]*?<\/li>)(?!\s*<li>)/g, '<ul>$1</ul>')
     .replace(/\n{2,}/g, '<br><br>').replace(/(?<!>)\n(?!<)/g, '<br>')
     .replace(/(<br>)+(?=<pre|<ul)/g, '').replace(/(<\/pre>|<\/ul>)(<br>)+/g, '$1');
-  const where = () => { const m = location.hash.match(/(\d)/), s = m && SECTIONS.find(x => x.id === +m[1]); return s ? `El alumno está en la sección ${s.id}: «${s.title}».` : 'El alumno está en la portada del curso.'; };
+  const where = () => { const m = location.hash.match(/(\d)/), s = m && SECTIONS.find(x => x.id === +m[1]); const l = typeof Lang !== 'undefined' ? ` Escribe el código de los ejemplos en ${Lang.name()}, que es el lenguaje que eligió.` : ''; return (s ? `El alumno está en la sección ${s.id}: «${s.title}».` : 'El alumno está en la portada del curso.') + l; };
   const SYS = `Eres el asistente de PlayLabQA, un curso en español para QA funcionales que aprenden a automatizar con Playwright y Cucumber.js (estructura con World, features, steps y pages).
-Responde en español de Chile neutro, claro y breve (máximo unas 150 palabras salvo que pidan más), con ejemplos de código cortos en JavaScript cuando ayuden.
-Solo respondes dudas de QA, testing, automatización, Playwright, Cucumber, JavaScript, Git, CI y desarrollo de software en general. Si preguntan otra cosa, di con amabilidad que solo ayudas con QA y desarrollo, y sugiere una pregunta relacionada.
+Responde en español de Chile neutro, claro y breve (máximo unas 150 palabras salvo que pidan más), con ejemplos de código cortos cuando ayuden (en TypeScript, salvo que el contexto diga JavaScript).
+Solo respondes dudas de QA, testing, automatización, Playwright, Cucumber, TypeScript, JavaScript, Git, CI y desarrollo de software en general. Si preguntan otra cosa, di con amabilidad que solo ayudas con QA y desarrollo, y sugiere una pregunta relacionada.
 No entregues soluciones completas de ejercicios de evaluación: guía con pistas y explica el concepto. No inventes APIs: si no estás seguro, dilo.`;
   const used = () => { try { const d = JSON.parse(localStorage.getItem(KEYD) || '{}'); return d.day === new Date().toDateString() ? d.n : 0; } catch { return 0; } };
   const bump = () => { try { localStorage.setItem(KEYD, JSON.stringify({ day: new Date().toDateString(), n: used() + 1 })); } catch {} };

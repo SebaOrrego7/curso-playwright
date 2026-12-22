@@ -4,8 +4,8 @@ import pathlib, re, hashlib, datetime
 
 ROOT = pathlib.Path(__file__).parent
 SRC = ROOT / 'src'
-FILES = ['engine.js', 'apps.js', 'content1.js', 'content2.js', 'content3.js', 'content4.js', 'content5.js',
-         'extra.js', 'more.js', 'content6.js', 'ctx.js', 'clase.js', 'app.js', 'palettes.js']
+FILES = ['tsstrip.js', 'engine.js', 'apps.js', 'content1.js', 'content2.js', 'content3.js', 'content4.js', 'content5.js',
+         'extra.js', 'more.js', 'content6.js', 'ctx.js', 'clase.js', 'lang.js', 'app.js', 'palettes.js']
 
 # Las respuestas de alternativas y de "encontrar el error" se publican como hash con sal (no en texto plano).
 # Es la misma función cyrb53 que usa app.js para comprobar. Disuade, pero no es seguridad real.
