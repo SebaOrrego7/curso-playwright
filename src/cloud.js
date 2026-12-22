@@ -381,9 +381,16 @@ Adapta los ejemplos a la sección donde está el alumno: usa Cucumber (steps, Wo
     fab.hidden = off;
     if (off && !pane.hidden) close();
   };
-  const open = () => { pane.hidden = false; fab.setAttribute('aria-expanded', 'true'); document.body.classList.add('ai-open'); if (!log.children.length) empty(); ta.focus(); };
-  const close = () => { pane.hidden = true; fab.setAttribute('aria-expanded', 'false'); document.body.classList.remove('ai-open'); fab.focus({ preventScroll: true }); };
-  fab.onclick = () => pane.hidden ? open() : close();
+  let shut = 0;
+  const open = () => { clearTimeout(shut); pane.classList.remove('closing'); pane.hidden = false; fab.setAttribute('aria-expanded', 'true'); document.body.classList.add('ai-open'); if (!log.children.length) empty(); ta.focus(); };
+  const close = () => {
+    if (pane.hidden || pane.classList.contains('closing')) return;
+    fab.setAttribute('aria-expanded', 'false');
+    const end = () => { clearTimeout(shut); pane.classList.remove('closing'); pane.hidden = true; document.body.classList.remove('ai-open'); fab.focus({ preventScroll: true }); };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return end();
+    pane.classList.add('closing'); shut = setTimeout(end, 210);
+  };
+  fab.onclick = () => pane.hidden || pane.classList.contains('closing') ? open() : close();
   pane.querySelector('.ai-x').onclick = close;
   pane.querySelector('.ai-new').onclick = () => { drop(); empty(); ta.focus(); };
   pane.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });

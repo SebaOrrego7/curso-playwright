@@ -59,8 +59,15 @@
 .ai-fab:hover{transform:translateY(-2px)}
 .ai-open .ai-fab{display:none}
 .ai-fab[hidden],.ai-pane[hidden]{display:none!important}
-.ai-pane{position:fixed;right:20px;bottom:20px;z-index:46;width:min(400px,calc(100vw - 40px));height:min(600px,calc(100vh - 110px));display:flex;flex-direction:column;background:var(--sea);color:var(--ink);border-radius:20px;overflow:hidden;box-shadow:0 24px 70px rgba(0,0,0,.5);border:1.5px solid transparent;background:linear-gradient(var(--sea),var(--sea)) padding-box,var(--grad,var(--line)) border-box;animation:aiIn .18s ease-out}
-@keyframes aiIn{from{opacity:0;transform:translateY(12px) scale(.98)}}
+.ai-pane{position:fixed;right:20px;bottom:20px;z-index:46;width:min(400px,calc(100vw - 40px));height:min(600px,calc(100vh - 110px));display:flex;flex-direction:column;background:var(--sea);color:var(--ink);border-radius:20px;overflow:hidden;box-shadow:0 24px 70px rgba(0,0,0,.5);border:1.5px solid transparent;background:linear-gradient(var(--sea),var(--sea)) padding-box,var(--grad,var(--line)) border-box;transform-origin:calc(100% - 40px) calc(100% - 24px);animation:aiIn .32s cubic-bezier(.2,.9,.3,1.15)}
+@keyframes aiIn{from{opacity:0;transform:translateY(16px) scale(.6);border-radius:40px}60%{opacity:1}}
+@keyframes aiOut{to{opacity:0;transform:translateY(16px) scale(.6);border-radius:40px}}
+.ai-pane.closing{animation:aiOut .2s cubic-bezier(.4,0,1,1) forwards;pointer-events:none}
+.ai-pane>*{animation:aiFade .35s ease-out both}.ai-pane>.ai-log{animation-delay:.06s}.ai-pane>.ai-form,.ai-pane>.ai-foot{animation-delay:.1s}
+@keyframes aiFade{from{opacity:0;transform:translateY(6px)}}
+.ai-fab:not([hidden]){animation:fabIn .3s cubic-bezier(.2,.9,.3,1.3)}
+@keyframes fabIn{from{opacity:0;transform:scale(.4)}}
+@media (max-width:640px){.ai-pane{transform-origin:50% 100%}}
 .ai-head{display:flex;align-items:center;gap:10px;padding:14px 12px 12px 16px;border-bottom:1px solid var(--line)}
 .ai-head div{flex:1;min-width:0}.ai-head b{display:block;font-size:15px}.ai-head small{color:var(--mut);font-size:12.5px}
 .ai-av{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--grad,var(--acc));color:var(--on,#111);flex:none}
@@ -470,6 +477,16 @@ pre.tree{font:13.5px/1.6 var(--mono);white-space:pre;overflow-x:auto}
 
 /* laboratorio */
 .lab{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;margin-top:16px}
+/* editor y navegador en la misma fila y con la misma altura; acciones y resultado debajo, también alineados */
+.lab{grid-template-areas:"ed br" "below out";align-items:start;row-gap:14px}
+.lab-l,.lab-r{display:contents}
+.lab .editor{grid-area:ed}
+.lab-below{grid-area:below;min-width:0}
+.lab .browser{grid-area:br}
+.lab .browser:not(.big){align-self:stretch;display:flex;flex-direction:column}
+.lab .browser:not(.big) .vp{flex:1 1 0;height:auto;min-height:0}
+.lab .out{grid-area:out;margin-top:0}
+.lab-below .ed-tip{margin-top:0}
 .ctx{border-left:3px solid var(--acct);padding:2px 0 2px 14px;margin-bottom:14px;color:var(--mut);font-size:15.5px}
 .ctx b{display:block;color:var(--ink);font-size:14px;font-weight:600;margin-bottom:2px}
 .ctx p{margin:0}
@@ -653,9 +670,10 @@ dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8p
 .a-todos li.done span{text-decoration:line-through;color:#8a99aa}
 .pw-hit{outline:3px solid #ff5c8a!important;outline-offset:2px;box-shadow:0 0 0 6px rgba(255,107,107,.25)!important}
 
+@media (max-width:760px){.lab{grid-template-columns:1fr;grid-template-areas:"ed" "below" "br" "out"}.lab .browser:not(.big) .vp{flex:none;height:300px}}
 @media (max-width:960px){
   .hero{grid-template-columns:1fr;min-height:0;padding-top:36px;gap:32px}
-  .lab{grid-template-columns:1fr}
+
   .study{grid-template-columns:1fr;gap:20px}
   .lrail{position:static;display:flex;overflow-x:auto;gap:4px}
   .lrail li{flex:none}
@@ -732,7 +750,7 @@ dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8p
 </div></header>
 <div id="liveBar" class="livebar" role="status" hidden></div>
 <main id="main"></main>
-<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.22-9a30c</span></p></footer>
+<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.22-92b76</span></p></footer>
 <dialog id="adm" aria-labelledby="admT">
   <div id="admIn">
     <h2 id="admT">Acceso administrador</h2>
@@ -7106,15 +7124,18 @@ function rCode(card, q, ans, a, changed) {
   let fi = 0;
   const code0 = multi ? files[0].code : draft(key, q.start);
   card.innerHTML = qhead(q) + `
-  <div class="lab">
-    <div class="lab-l">
+  <div class="lab-intro">
       ${q.ctx ? `<div class="ctx"><b>Contexto</b><p>${q.ctx}</p></div>` : ''}
       <div class="task">${q.task}${multi && q.final && Lang.isTS() ? '<p class="small tsnote">En TypeScript, cada page que guardes en <code>this</code> se declara también como campo de <code>CustomWorld</code>, por ejemplo <code>login!: LoginPage;</code>. El simulador no revisa los tipos, pero tu proyecto sí.</p>' : ''}</div>
       <div class="otherdraft" id="otherdraft" hidden><span>Tienes código guardado en ${otherName} para este ejercicio.</span><button type="button" class="btn ghost sm">Ver mi código en ${otherName}</button></div>
+  </div>
+  <div class="lab">
+    <div class="lab-l">
       <div class="editor">
         <div class="ed-bar">${multi ? `<div class="ed-tabs" role="tablist" aria-label="Archivos del proyecto">${q.files.map((f, i) => `<button role="tab" class="ed-tab ${i ? '' : 'on'}" aria-selected="${!i}" data-f="${i}" title="${f.dir ? f.dir + '/' : ''}${f.label || f.name}">${f.label || f.name}</button>`).join('')}</div>` : `<span>${Lang.label('prueba.spec.js')}</span>`}</div>
         <div class="ed-body"><div class="gutter" aria-hidden="true"></div><div class="ed-wrap"><pre class="ed-hl" aria-hidden="true"><code></code></pre><textarea class="ed-ta" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Editor de código del test" aria-describedby="edTip"></textarea></div></div>
       </div>
+      <div class="lab-below">
       <p class="ed-tip" id="edTip">Ctrl + Enter ejecuta. Para salir del editor con el teclado: Esc y luego Tab.</p>
       <div class="lab-act">
         <button class="btn" id="run">${multi ? 'Ejecutar cucumber-js' : 'Ejecutar test'}</button>
@@ -7124,6 +7145,7 @@ function rCode(card, q, ans, a, changed) {
         ${S.admin ? '<button class="btn ghost adm" id="sol">Ver solución (administrador)</button>' : ''}
       </div>
       <div class="hintbox" id="hintbox" hidden>${q.hint}</div>
+      </div>
     </div>
     <div class="lab-r">
       <div class="browser" id="brw"><div class="b-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="b-nav"><button type="button" class="b-ico" id="bback" disabled>${BICO.back}</button><button type="button" class="b-ico" id="bfwd" disabled>${BICO.fwd}</button><button type="button" class="b-ico" id="brel" disabled>${BICO.reload}</button></span><span class="b-url" id="burl">about:blank</span><select class="b-route" id="broute" aria-label="Página de la app" hidden>${Object.keys(APPS[q.app].routes).map(r => `<option value="${r}">${Engine.BASE.replace('https://', '')}${r}</option>`).join('')}</select><button type="button" class="b-ico" id="bexp">${BICO.hand}</button><button type="button" class="b-ico" id="bpick" aria-pressed="false" hidden>${BICO.pick}</button><button type="button" class="b-ico b-run" id="brun" hidden>${BICO.play}</button><button type="button" class="b-ico" id="bbig" aria-pressed="false">${BICO.expand}</button></div><div class="b-insp" id="binsp" hidden></div><div class="vp" id="vp"><div class="app-blank">El navegador se abrirá cuando ejecutes el test.<br><button type="button" class="b-btn b-try" data-try>Probar la app mientras tanto</button></div></div><div class="b-step" id="bstep" hidden></div></div>
@@ -8105,9 +8127,16 @@ Adapta los ejemplos a la sección donde está el alumno: usa Cucumber (steps, Wo
     fab.hidden = off;
     if (off && !pane.hidden) close();
   };
-  const open = () => { pane.hidden = false; fab.setAttribute('aria-expanded', 'true'); document.body.classList.add('ai-open'); if (!log.children.length) empty(); ta.focus(); };
-  const close = () => { pane.hidden = true; fab.setAttribute('aria-expanded', 'false'); document.body.classList.remove('ai-open'); fab.focus({ preventScroll: true }); };
-  fab.onclick = () => pane.hidden ? open() : close();
+  let shut = 0;
+  const open = () => { clearTimeout(shut); pane.classList.remove('closing'); pane.hidden = false; fab.setAttribute('aria-expanded', 'true'); document.body.classList.add('ai-open'); if (!log.children.length) empty(); ta.focus(); };
+  const close = () => {
+    if (pane.hidden || pane.classList.contains('closing')) return;
+    fab.setAttribute('aria-expanded', 'false');
+    const end = () => { clearTimeout(shut); pane.classList.remove('closing'); pane.hidden = true; document.body.classList.remove('ai-open'); fab.focus({ preventScroll: true }); };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return end();
+    pane.classList.add('closing'); shut = setTimeout(end, 210);
+  };
+  fab.onclick = () => pane.hidden || pane.classList.contains('closing') ? open() : close();
   pane.querySelector('.ai-x').onclick = close;
   pane.querySelector('.ai-new').onclick = () => { drop(); empty(); ta.focus(); };
   pane.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });

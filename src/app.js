@@ -1149,15 +1149,18 @@ function rCode(card, q, ans, a, changed) {
   let fi = 0;
   const code0 = multi ? files[0].code : draft(key, q.start);
   card.innerHTML = qhead(q) + `
-  <div class="lab">
-    <div class="lab-l">
+  <div class="lab-intro">
       ${q.ctx ? `<div class="ctx"><b>Contexto</b><p>${q.ctx}</p></div>` : ''}
       <div class="task">${q.task}${multi && q.final && Lang.isTS() ? '<p class="small tsnote">En TypeScript, cada page que guardes en <code>this</code> se declara también como campo de <code>CustomWorld</code>, por ejemplo <code>login!: LoginPage;</code>. El simulador no revisa los tipos, pero tu proyecto sí.</p>' : ''}</div>
       <div class="otherdraft" id="otherdraft" hidden><span>Tienes código guardado en ${otherName} para este ejercicio.</span><button type="button" class="btn ghost sm">Ver mi código en ${otherName}</button></div>
+  </div>
+  <div class="lab">
+    <div class="lab-l">
       <div class="editor">
         <div class="ed-bar">${multi ? `<div class="ed-tabs" role="tablist" aria-label="Archivos del proyecto">${q.files.map((f, i) => `<button role="tab" class="ed-tab ${i ? '' : 'on'}" aria-selected="${!i}" data-f="${i}" title="${f.dir ? f.dir + '/' : ''}${f.label || f.name}">${f.label || f.name}</button>`).join('')}</div>` : `<span>${Lang.label('prueba.spec.js')}</span>`}</div>
         <div class="ed-body"><div class="gutter" aria-hidden="true"></div><div class="ed-wrap"><pre class="ed-hl" aria-hidden="true"><code></code></pre><textarea class="ed-ta" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Editor de código del test" aria-describedby="edTip"></textarea></div></div>
       </div>
+      <div class="lab-below">
       <p class="ed-tip" id="edTip">Ctrl + Enter ejecuta. Para salir del editor con el teclado: Esc y luego Tab.</p>
       <div class="lab-act">
         <button class="btn" id="run">${multi ? 'Ejecutar cucumber-js' : 'Ejecutar test'}</button>
@@ -1167,6 +1170,7 @@ function rCode(card, q, ans, a, changed) {
         ${S.admin ? '<button class="btn ghost adm" id="sol">Ver solución (administrador)</button>' : ''}
       </div>
       <div class="hintbox" id="hintbox" hidden>${q.hint}</div>
+      </div>
     </div>
     <div class="lab-r">
       <div class="browser" id="brw"><div class="b-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="b-nav"><button type="button" class="b-ico" id="bback" disabled>${BICO.back}</button><button type="button" class="b-ico" id="bfwd" disabled>${BICO.fwd}</button><button type="button" class="b-ico" id="brel" disabled>${BICO.reload}</button></span><span class="b-url" id="burl">about:blank</span><select class="b-route" id="broute" aria-label="Página de la app" hidden>${Object.keys(APPS[q.app].routes).map(r => `<option value="${r}">${Engine.BASE.replace('https://', '')}${r}</option>`).join('')}</select><button type="button" class="b-ico" id="bexp">${BICO.hand}</button><button type="button" class="b-ico" id="bpick" aria-pressed="false" hidden>${BICO.pick}</button><button type="button" class="b-ico b-run" id="brun" hidden>${BICO.play}</button><button type="button" class="b-ico" id="bbig" aria-pressed="false">${BICO.expand}</button></div><div class="b-insp" id="binsp" hidden></div><div class="vp" id="vp"><div class="app-blank">El navegador se abrirá cuando ejecutes el test.<br><button type="button" class="b-btn b-try" data-try>Probar la app mientras tanto</button></div></div><div class="b-step" id="bstep" hidden></div></div>
