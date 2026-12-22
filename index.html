@@ -659,7 +659,7 @@ dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8p
 </div></header>
 <div id="liveBar" class="livebar" role="status" hidden></div>
 <main id="main"></main>
-<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.22-235e4</span></p></footer>
+<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.22-fb932</span></p></footer>
 <dialog id="adm" aria-labelledby="admT">
   <div id="admIn">
     <h2 id="admT">Acceso administrador</h2>
@@ -7191,7 +7191,7 @@ async function start() {
     if (HOSTED) { await A.signInWithRedirect(auth, new A.GoogleAuthProvider()); return true; }   // la página se va a Google y vuelve con la sesión
     const t0 = Date.now(); C.blocked = false;
     const blocked = code => {
-      const msg = 'Elegiste tu cuenta, pero el navegador no dejó que la página recibiera el inicio de sesión. Suele pasar en computadores de empresa con extensiones de seguridad. Prueba en una ventana de incógnito (Ctrl+Shift+N) o en otro navegador.' + (code ? ` (${code})` : '');
+      const msg = 'Elegiste tu cuenta, pero el navegador no dejó que la página recibiera el inicio de sesión. Suele pasar en computadores de empresa con extensiones de seguridad. Entra por https://curso-playwright.web.app, donde el inicio de sesión no usa ventana emergente.' + (code ? ` (${code})` : '');
       C.blocked = true; note.textContent = msg; C.toast(msg, 15000);
     };
     try {

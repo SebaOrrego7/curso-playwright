@@ -212,7 +212,7 @@ async function start() {
     if (HOSTED) { await A.signInWithRedirect(auth, new A.GoogleAuthProvider()); return true; }   // la página se va a Google y vuelve con la sesión
     const t0 = Date.now(); C.blocked = false;
     const blocked = code => {
-      const msg = 'Elegiste tu cuenta, pero el navegador no dejó que la página recibiera el inicio de sesión. Suele pasar en computadores de empresa con extensiones de seguridad. Prueba en una ventana de incógnito (Ctrl+Shift+N) o en otro navegador.' + (code ? ` (${code})` : '');
+      const msg = 'Elegiste tu cuenta, pero el navegador no dejó que la página recibiera el inicio de sesión. Suele pasar en computadores de empresa con extensiones de seguridad. Entra por https://curso-playwright.web.app, donde el inicio de sesión no usa ventana emergente.' + (code ? ` (${code})` : '');
       C.blocked = true; note.textContent = msg; C.toast(msg, 15000);
     };
     try {
