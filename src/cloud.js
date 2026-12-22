@@ -13,6 +13,7 @@ const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
 // Asistente IA (Gemini gratis con Firebase AI Logic). La clave del sitio de reCAPTCHA es pública: protege la IA con App Check.
 const RECAPTCHA_SITE_KEY = '';
 const AI_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+const AI_WAIT = 30000; // espera máxima sin recibir nada de la IA
 const AI_DAILY = 40; // mensajes por persona al día, para cuidar la cuota gratuita
 const C = window.Curso;
 const box = document.getElementById('authBox');
@@ -76,9 +77,8 @@ async function start() {
   const pending = () => mine() && text(clean(C.S)) !== saved;
   const summary = s => ({ aprobadas: Object.keys(s.passed).map(Number), mejor: s.best, vistas: s.seen, fallas: s.stats || {}, tiempo: tiempo(s.time) });
   function tiempo(t) {
-    if (!t) return { total: 0, sec: {}, semana: 0 };
-    const from = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
-    return { total: t.total || 0, sec: t.sec || {}, semana: Object.entries(t.days || {}).filter(([d]) => d >= from).reduce((n, [, v]) => n + v, 0) };
+    // por día y no sumados: el panel calcula los últimos 7 días cuando se abre
+    return { total: t?.total || 0, sec: t?.sec || {}, dias: Object.fromEntries(Object.entries(t?.days || {}).sort().slice(-7)) };
   }
   const stampOf = v => typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : 0;
   function readCloud(data) {
@@ -184,7 +184,7 @@ async function start() {
     // quien entró con la clave local («clave») sigue en ese modo; quien lo tenía por su rol, lo pierde con el rol
     const on = role ? getPref() !== 'off' : !!(C.S.admin && C.S.clave);
     if (on !== C.S.admin) C.setAdmin(on);
-    drawAdm();
+    drawAdm(); chatSync();
   }
   C.checkRole = checkRole;
 
@@ -275,20 +275,27 @@ async function start() {
 start();
 
 /* ===== Chat con la IA ===== */
-let chatAuth = () => {};
+let chatAuth = () => {}, chatSync = () => {};   // cambió la cuenta; cambió algo que muestra u oculta el botón
 function setupChat(app) {
   const fab = document.getElementById('aiFab'), pane = document.getElementById('aiPane');
   const log = pane.querySelector('.ai-log'), form = pane.querySelector('form'), ta = pane.querySelector('textarea'), send = pane.querySelector('.ai-send');
-  let who = null, model = null, chat = null, busy = false, mi = 0;
+  let who = null, model = null, chat = null, busy = null;   // who: { name } con sesión. busy: el AbortController de la pregunta en curso
   const KEYD = 'pw-curso-qa.ia-dia';
+  // sin la clave de reCAPTCHA la IA no responde: el botón lo ven solo los administradores. Las pruebas locales la dan por activada con window.__chatListo
+  const ready = () => !!RECAPTCHA_SITE_KEY || !!C.role || /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && window.__chatListo === true;
   const blocked = () => /^#evaluacion-/.test(location.hash);
-  const md = t => esc(t)
-    .replace(/```[a-z]*\n?([\s\S]*?)```/g, (_, x) => `<pre><code>${x.replace(/\n$/, '')}</code></pre>`)
-    .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+  // el código (en bloque o dentro de una frase) se muestra tal cual; el formato se aplica solo al resto
+  const md = t => {
+    let out = '', i = 0;
+    for (const m of t.matchAll(/```(?:[\w+#.-]*[ \t]*\r?\n)?([\s\S]*?)(?:```|$)/g)) { out += prose(t.slice(i, m.index)) + `<pre><code>${esc(m[1].replace(/\s+$/, ''))}</code></pre>`; i = m.index + m[0].length; }
+    return out + prose(t.slice(i));
+  };
+  const prose = (t, code = []) => esc(t.trim().replace(/\0/g, '').replace(/(`{1,2})([^\n]+?)\1(?!`)/g, (_, q, x) => `\0${code.push(x) - 1}\0`))
     .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
     .replace(/^\s*[-*] (.+)$/gm, '<li>$1</li>').replace(/(<li>[\s\S]*?<\/li>)(?!\s*<li>)/g, '<ul>$1</ul>')
-    .replace(/\n{2,}/g, '<br><br>').replace(/(?<!>)\n(?!<)/g, '<br>')
-    .replace(/(<br>)+(?=<pre|<ul)/g, '').replace(/(<\/pre>|<\/ul>)(<br>)+/g, '$1');
+    .replace(/\n{2,}/g, '<br><br>').replace(/(?<!<\/(?:li|ul)>)\n(?!<\/?(?:li|ul)>)/g, '<br>')
+    .replace(/(<br>)+(?=<ul)/g, '').replace(/(<\/ul>)(<br>)+/g, '$1')
+    .replace(/\0(\d+)\0/g, (_, n) => `<code>${esc(code[n])}</code>`);
   const where = () => { const m = location.hash.match(/(\d)/), s = m && SECTIONS.find(x => x.id === +m[1]); const l = typeof Lang !== 'undefined' ? ` Escribe el código de los ejemplos en ${Lang.name()}, que es el lenguaje que eligió.` : ''; return (s ? `El alumno está en la sección ${s.id}: «${s.title}».` : 'El alumno está en la portada del curso.') + l; };
   const SYS = `Eres el asistente de PlayLabQA, un curso en español para QA funcionales que aprenden a automatizar con Playwright y Cucumber.js (estructura con World, features, steps y pages).
 Responde en español de Chile neutro, claro y breve (máximo unas 150 palabras salvo que pidan más), con ejemplos de código cortos cuando ayuden (en TypeScript, salvo que el contexto diga JavaScript).
@@ -298,26 +305,29 @@ No entregues soluciones completas de ejercicios de evaluación: guía con pistas
   const bump = () => { try { localStorage.setItem(KEYD, JSON.stringify({ day: new Date().toDateString(), n: used() + 1 })); } catch {} };
   const add = (cls, html) => { const d = document.createElement('div'); d.className = 'ai-msg ' + cls; d.innerHTML = html; log.append(d); log.scrollTop = log.scrollHeight; return d; };
   const empty = () => {
-    log.innerHTML = `<div class="ai-empty"><p><b>Hola${who ? ' ' + esc(who.split(' ')[0]) : ''}.</b> Pregúntame lo que quieras de QA, Playwright o Cucumber.</p>
+    log.innerHTML = `<div class="ai-empty"><p><b>Hola${who?.name ? ' ' + esc(who.name.split(' ')[0]) : ''}.</b> Pregúntame lo que quieras de QA, Playwright o Cucumber.</p>
       <div class="ai-sug">${['¿Qué localizador uso para un botón?', '¿Cómo espero a que algo termine de cargar?', 'Explícame el World de Cucumber', '¿Qué es un test intermitente?'].map(s => `<button type="button">${s}</button>`).join('')}</div></div>`;
     log.querySelectorAll('.ai-sug button').forEach(b => b.onclick = () => { ta.value = b.textContent; ask(); });
   };
-  const sync = () => {
-    const off = !who || blocked();
+  const sync = chatSync = () => {
+    const off = !who || !ready() || blocked();
     fab.hidden = off;
     if (off && !pane.hidden) close();
   };
-  const open = () => { pane.hidden = false; fab.setAttribute('aria-expanded', 'true'); document.body.classList.add('ai-open'); if (!log.children.length) empty(); setTimeout(() => ta.focus(), 50); };
+  const open = () => { pane.hidden = false; fab.setAttribute('aria-expanded', 'true'); document.body.classList.add('ai-open'); if (!log.children.length) empty(); ta.focus(); };
   const close = () => { pane.hidden = true; fab.setAttribute('aria-expanded', 'false'); document.body.classList.remove('ai-open'); fab.focus({ preventScroll: true }); };
   fab.onclick = () => pane.hidden ? open() : close();
   pane.querySelector('.ai-x').onclick = close;
-  pane.querySelector('.ai-new').onclick = () => { chat = null; log.innerHTML = ''; empty(); ta.focus(); };
+  pane.querySelector('.ai-new').onclick = () => { drop(); empty(); ta.focus(); };
   pane.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
-  ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'; send.disabled = !ta.value.trim() || busy; });
+  const paintSend = () => { send.disabled = !ta.value.trim() || !!busy; };
+  // descarta la conversación y la pregunta en curso, si hay
+  const drop = () => { busy?.abort(); busy = chat = null; log.innerHTML = ''; paintSend(); };
+  ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'; paintSend(); });
   ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } });
   form.onsubmit = e => { e.preventDefault(); ask(); };
   addEventListener('hashchange', sync);
-  chatAuth = u => { who = u ? (u.displayName || '') : null; chat = null; log.innerHTML = ''; sync(); };
+  chatAuth = u => { who = u && { name: u.displayName || '' }; ta.value = ''; ta.style.height = 'auto'; drop(); sync(); };
 
   async function getChat() {
     if (chat) return chat;
@@ -335,33 +345,47 @@ No entregues soluciones completas de ejercicios de evaluación: guía con pistas
     if (used() >= AI_DAILY) { add('err', 'Llegaste al límite de preguntas de hoy. Mañana se renueva.'); return; }
     log.querySelector('.ai-empty')?.remove();
     add('me', esc(q));
-    ta.value = ''; ta.style.height = 'auto'; busy = true; send.disabled = true;
+    ta.value = ''; ta.style.height = 'auto';
+    const me = busy = new AbortController(), on = () => busy === me;   // deja de ser la actual con «Nueva conversación» o al cambiar de cuenta
+    paintSend();
     const out = add('bot typing', '<span class="ai-dots"><i></i><i></i><i></i></span>');
     try {
-      const st = await getChat();
+      const st = await limit(getChat(), AI_WAIT);
       let text = '', lastErr;
       for (let k = st.i; k < model.length; k++) {
+        if (!on()) return;
+        text = '';   // lo que alcanzó a decir el modelo anterior no se mezcla
         try {
           const s = model[k].startChat({ history: st.history });
-          const r = await s.sendMessageStream(`${where()}\n\n${q}`);
-          for await (const ch of r.stream) { text += ch.text(); out.classList.remove('typing'); out.innerHTML = md(text); log.scrollTop = log.scrollHeight; }
+          const r = await limit(s.sendMessageStream(`${where()}\n\n${q}`, { signal: me.signal }), AI_WAIT), it = r.stream[Symbol.asyncIterator]();
+          for (let x; !(x = await limit(it.next(), AI_WAIT)).done;) {
+            if (!on()) return;
+            text += x.value.text(); if (!text.trim()) continue;
+            out.classList.remove('typing'); out.innerHTML = md(text); log.scrollTop = log.scrollHeight;
+          }
           st.i = k; lastErr = null; break;
         } catch (e) { lastErr = e; if (!/404|not found|429|quota|exhausted|unavailable|503/i.test(String(e.message || e))) break; }
       }
+      if (!on()) return;
       if (lastErr) throw lastErr;
+      if (!text.trim()) throw Object.assign(new Error('Respuesta vacía'), { code: 'vacia' });
       st.history.push({ role: 'user', parts: [{ text: q }] }, { role: 'model', parts: [{ text }] });
       if (st.history.length > 16) st.history.splice(0, st.history.length - 16);
       bump();
     } catch (e) {
-      console.warn('IA', e);
+      if (!on()) return;
+      me.abort(); console.warn('IA', e);
       const m = String(e.message || e);
       out.className = 'ai-msg err';
-      out.textContent = /app.?check|403|permission|api.*not.*enabled|SERVICE_DISABLED/i.test(m)
-        ? (C.S.admin ? 'El asistente aún no está activado en Firebase (AI Logic o App Check). Revisa los pasos que te dejé.' : 'El asistente todavía no está disponible. Inténtalo más tarde.')
+      out.textContent = e.code === 'timeout' ? 'La IA está tardando demasiado. Inténtalo otra vez.'
+        : e.code === 'vacia' ? 'La IA no devolvió una respuesta. Prueba a preguntarlo de otra forma.'
+        : /app.?check|403|permission|api.*not.*enabled|SERVICE_DISABLED/i.test(m)
+        ? (C.role ? 'El asistente aún no está activado en Firebase (AI Logic y App Check).' : 'El asistente todavía no está disponible. Inténtalo más tarde.')
         : /429|quota|exhausted/i.test(m) ? 'La IA está con mucha demanda ahora. Prueba de nuevo en un minuto.'
         : 'No pude responder. Revisa tu conexión e inténtalo otra vez.';
     }
-    busy = false; send.disabled = !ta.value.trim();
-    ta.focus();
+    busy = null; paintSend();
+    // vuelve al campo solo si la persona sigue en el chat: puede estar escribiendo en otra parte
+    if (pane.contains(document.activeElement) || document.activeElement === document.body) ta.focus();
   }
 }

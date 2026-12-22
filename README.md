@@ -38,8 +38,12 @@ Para revisar que todas las soluciones de los ejercicios sigan pasando:
 npm i -D playwright && npx playwright install chromium
 node tests/soluciones.js
 node tests/variantes.js   # soluciones alternativas y equivocadas
-node tests/regresion.js   # progreso, roles y seguridad (Firebase simulado)
+node tests/regresion.js   # progreso, roles, chat, tiempo y menú (Firebase simulado)
 ```
+
+## Asistente de IA
+
+Mientras `RECAPTCHA_SITE_KEY` esté vacía en `cloud.js`, el botón del chat lo ven solo los administradores. En pruebas locales (`localhost`) se muestra a los alumnos con `window.__chatListo = true` antes de cargar la página.
 
 ## Modo administrador
 

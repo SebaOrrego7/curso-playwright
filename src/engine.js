@@ -579,6 +579,8 @@ const Engine = (() => {
     change(el) { this.def.on?.change?.(el, this.ctx()); }
     press(el, key) {
       const c = this.ctx();
+      // una tecla que escribe (una letra, un número o el espacio) agrega ese carácter al campo
+      if (([...key].length === 1 || key === 'Space') && !el.readOnly && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' && !/^(checkbox|radio|submit|button)$/.test(el.type))) { el.value += key === 'Space' ? ' ' : key; return this.input(el); }
       if (key === 'Enter') {
         if (el.dataset.enter && this.def.acts[el.dataset.enter]) return this.def.acts[el.dataset.enter](el, c);
         if (el.form?.dataset.submit && el.tagName === 'INPUT') return this.def.acts[el.form.dataset.submit](el.form, c);

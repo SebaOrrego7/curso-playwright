@@ -37,6 +37,11 @@ const MOD = {
     export const onAuthStateChanged=(a,f)=>{ subs.push(f); setTimeout(fire); };
     export const signInWithPopup=async()=>{ localStorage.setItem(K, JSON.stringify(window.__cuenta)); fire(); };
     export const signOut=async()=>{ localStorage.removeItem(K); fire(); };`,
+  'firebase-ai.js': `export class GoogleAIBackend {} export const getAI=()=>({});
+    export const getGenerativeModel=(ai,o)=>({ startChat:({history})=>({ sendMessageStream:async(q,op)=>{
+      const n=(window.__pedidos||=[]).push({ modelo:o.model, q, sys:o.systemInstruction, h:JSON.parse(JSON.stringify(history)), op }), r=window.__ia(o.model,q,n);
+      if(r.error) throw new Error(r.error); if(r.cuelga) await new Promise(()=>{});
+      return { stream:(async function*(){ for(const t of r.trozos){ if(t.espera){ await new Promise(ok=>{ window.__sigue=ok; }); continue; } if(t.error) throw new Error(t.error); yield { text:()=>t }; } window.__fin=n; })() }; } }) });`,
   'firebase-firestore.js': `const call=async(...a)=>{ const r=await window.__servidor(...a); if(r.error) throw Object.assign(new Error(r.error),{code:r.error}); return r; };
     const rev=v=>Array.isArray(v)?v.map(rev):v&&typeof v==='object'?('__t' in v?{toDate:()=>new Date(v.__t)}:Object.fromEntries(Object.entries(v).map(([k,x])=>[k,rev(x)]))):v;
     const snap=(id,d)=>({ id, exists:()=>!!d, data:()=>rev(d) });
@@ -51,9 +56,9 @@ const MOD = {
 let nav;
 const uid = m => 'u-' + m.split('@')[0];
 const errores = [];
-async function navegador(correo, o = {}) { // un «equipo»: contexto nuevo con su propio almacenamiento
-  const c = await nav.newContext({ reducedMotion: 'reduce', ...o }); c.setDefaultTimeout(6000);
-  await c.addInitScript(m => { window.__cuenta = m; }, correo && { uid: uid(correo), email: correo, name: correo.split('@')[0] });
+async function navegador(correo, { nombre, reloj, ...o } = {}) { // un «equipo»: contexto nuevo con su propio almacenamiento. reloj: el tiempo se puede adelantar
+  const c = await nav.newContext({ reducedMotion: 'reduce', ...o }); c.setDefaultTimeout(6000); if (reloj) await c.clock.install();
+  await c.addInitScript(m => { window.__cuenta = m; }, correo && { uid: uid(correo), email: correo, name: nombre ?? correo.split('@')[0] });
   await c.route('**/*', r => {
     const u = new URL(r.request().url());
     if (u.href.startsWith(URL0)) return r.fulfill({ contentType: 'text/html; charset=utf-8', body: pagina });
@@ -78,6 +83,15 @@ const poner = (p, o) => p.evaluate(o => { for (const k in o) Object.assign(Curso
 const listo = { studied: { 1: true }, seen: { 1: 4 } };
 const enCodigo = async (p, id = 1) => { await ir(p, '#evaluacion-' + id); if (await p.$('#qstart')) await p.click('#qstart'); await p.click('.qdots button.cd'); };
 const guardada = (m, f) => espera(() => { const s = nube(m); return s && f(s); }, 'guardado en la nube');
+
+/* ---------- chat: la IA contesta lo que diga window.__ia(modelo, pregunta) ---------- */
+async function chat(correo, hash, o = {}) {
+  const c = await navegador(correo, o); await c.addInitScript(() => { window.__chatListo = true; window.__ia = () => ({ trozos: ['Hola'] }); });
+  const p = await abrir(c, hash); await p.click('#gIn'); await dentro(p); return p;
+}
+const pregunta = async (p, q) => { await p.fill('#aiIn', q); await p.press('#aiIn', 'Enter'); };
+const libre = async p => { await p.waitForFunction(() => !document.querySelector('.ai-msg.typing') && (window.__fin === window.__pedidos?.length || document.querySelector('.ai-msg:last-child').classList.contains('err'))); await p.waitForTimeout(30); };
+const ultimo = p => p.locator('.ai-msg').last().innerText();
 
 /* ---------- casos ---------- */
 const casos = {
@@ -184,8 +198,8 @@ const casos = {
     await s.fill('.ed-ta', '// x'); await s.evaluate(() => Curso.onSave(true)); await espera(async () => !(await S(s)).studied[1], 'llega el reinicio'); await s.waitForTimeout(300);
     assert.match(await s.innerText('#toast'), /reinició el progreso/); assert.equal(await s.evaluate(() => location.hash), '#seccion-1');
   },
-  async certificado() { // R2-05 y el resumen «1 de 1 test pasó»
-    const p = await abrir(await navegador(null, { viewport: { width: 390, height: 844 } })); await p.evaluate(() => { for (const x of SECTIONS) { Curso.S.passed[x.id] = Curso.S.studied[x.id] = true; Curso.S.best[x.id] = 1; } Curso.requireLogin = Curso.connecting = false; }); await ir(p, '#certificado');
+  async certificado() { // R2-05 y el resumen «1 de 1 test pasó». Espera el primer dato de sesión: si llega después, tapa la página
+    const p = await abrir(await navegador(null, { viewport: { width: 390, height: 844 } })); await p.waitForFunction(() => Curso.authKnown); await p.evaluate(() => { for (const x of SECTIONS) { Curso.S.passed[x.id] = Curso.S.studied[x.id] = true; Curso.S.best[x.id] = 1; } Curso.requireLogin = Curso.connecting = false; }); await ir(p, '#certificado');
     for (const width of [390, 360]) {
       await p.setViewportSize({ width, height: 844 });
       const [l, f] = await p.evaluate(() => [document.querySelector('.cert-line').getBoundingClientRect().right, document.querySelector('.cert-foot div:last-child').getBoundingClientRect().left]); assert.ok(l <= f, `${width}: ${l} / ${f}`);
@@ -278,6 +292,118 @@ const casos = {
     await a.click('#liveEnd'); await s.waitForSelector('#liveBar', { state: 'hidden' }); assert.equal(await s.evaluate(() => document.activeElement.className), 'ed-ta');
   }
 };
+
+Object.assign(casos, {
+  async chatVisible() { // sin la clave de reCAPTCHA solo lo ven los administradores; R3-11
+    docs['config/admins'] = { correos: ['eva@x.cl'] };
+    const a = await entrar('ana@x.cl'), e = await entrar('eva@x.cl', '#seccion-1'), otro = await chat('leo@x.cl', '', { nombre: '' });
+    assert.deepEqual([await a.isVisible('#aiFab'), await e.isVisible('#aiFab'), await otro.isVisible('#aiFab')], [false, true, true]);
+    await otro.click('#aiFab'); assert.match(await otro.innerText('.ai-empty'), /^Hola\. /);
+    await e.evaluate(() => { __ia = () => ({ error: '[403 ] Firebase AI Logic API has not been used' }); }); await e.click('#aiFab'); await pregunta(e, 'x'); await e.waitForSelector('.ai-msg.err');
+    assert.equal(await ultimo(e), 'El asistente aún no está activado en Firebase (AI Logic y App Check).');
+    await ir(e, '#evaluacion-1'); assert.ok(await e.isHidden('#aiFab') && await e.isHidden('#aiPane')); await ir(e, '#seccion-1');
+    docs['config/admins'] = { correos: [] }; await e.evaluate(() => Curso.checkRole()); await e.waitForSelector('#aiFab', { state: 'hidden' });
+  },
+  async chatTexto() { // R3-04, R3-06, R3-07, lenguaje y saltos de línea
+    const p = await chat('ana@x.cl', '#seccion-1'); await p.click('#aiFab');
+    const di = async (t, q = 'x') => { await p.evaluate(t => { __ia = () => ({ trozos: t }); }, [].concat(t)); await pregunta(p, q); await libre(p); return p.locator('.ai-msg.bot').last(); };
+    const js = 'const n = `Hola ${x}`;\n/**\n * uno\n */\nconst z = 2 ** 3 ** 2;\n\n- fin', yml = 'steps:\n  - uses: a@v4\n  - run: npm test';
+    const b = await di(['Usa **esto**:\n```Java', 'Script\n' + js + '\n```\nY:\n\n```yaml\n' + yml + '\n```\n- **uno**\n- `2 ** 3 ** 2`\n\n**Fin**\nlisto <img src=x onerror=window.__xss=1>'], 'línea 1\nlínea 2');
+    assert.deepEqual(await b.locator('pre').allTextContents(), [js, yml]);
+    assert.deepEqual([await b.locator('li').allTextContents(), await b.locator('b').allTextContents(), await b.locator('li code').textContent()], [['uno', '2 ** 3 ** 2'], ['esto', 'uno', 'Fin'], '2 ** 3 ** 2']);
+    assert.match(await b.innerText(), /Fin\nlisto <img/); assert.equal(await p.evaluate(() => window.__xss), undefined);
+    assert.equal(await p.locator('.ai-msg.me').innerText(), 'línea 1\nlínea 2');
+    const pedidos = () => p.evaluate(() => __pedidos), ts = (await pedidos())[0];
+    assert.ok(ts.q.includes('ejemplos en TypeScript') && /en TypeScript, salvo que el contexto diga JavaScript/.test(ts.sys) && ts.op.signal);
+    await p.click('#optBtn'); await p.click('#langMine'); await di('Hola'); assert.ok((await pedidos())[1].q.includes('ejemplos en JavaScript'));
+    // sin texto: se avisa y no queda en el historial
+    for (const t of [[], [''], [' ', '\n']]) { await di(t); assert.match(await ultimo(p), /no devolvió una respuesta/); assert.equal(await p.locator('.ai-msg.bot').count(), 2); }
+    await di('Hola'); assert.equal((await pedidos()).at(-1).h.length, 4);
+    // el modelo de respaldo empieza de cero
+    await p.evaluate(() => { __ia = m => /lite/.test(m) ? { trozos: ['Completa.'] } : { trozos: ['Mitad ', { error: '[503 ] unavailable' }] }; }); await p.click('.ai-new'); await pregunta(p, 'x'); await libre(p); assert.equal(await ultimo(p), 'Completa.');
+  },
+  async chatFoco() { // R3-03, R3-08, R3-10
+    const p = await chat(SUPER, '#clase-1'); await p.click('[data-lab] >> nth=0'); await p.waitForSelector('.ed-ta'); await p.click('#aiFab');
+    await p.evaluate(() => { __ia = () => ({ trozos: ['a ', { espera: 1 }, 'b'] }); }); await pregunta(p, 'hola'); await p.waitForFunction(() => window.__sigue);
+    await p.focus('.ed-ta'); await p.evaluate(() => __sigue()); await libre(p); assert.equal(await p.evaluate(() => document.activeElement.className), 'ed-ta');
+    await p.evaluate(() => { __ia = () => ({ trozos: ['c'] }); }); await pregunta(p, 'otra'); await libre(p); assert.equal(await p.evaluate(() => document.activeElement.id), 'aiIn');
+    await p.click('.ai-x'); await p.click('#bbig'); assert.ok(await p.evaluate(() => { const f = document.querySelector('#aiFab'); f.focus(); return document.activeElement !== f && document.querySelector('#aiPane').inert; }));
+    await p.keyboard.press('Escape'); await p.click('#aiFab'); await p.fill('#aiIn', 'borrador privado');
+    await p.evaluate(() => { __cuenta = { uid: 'u-beto', email: 'beto@x.cl', name: 'beto' }; }); await p.click('#gOut'); await p.waitForSelector('#gIn'); await p.click('#gIn'); await dentro(p); await p.click('#aiFab');
+    assert.deepEqual([await p.inputValue('#aiIn'), await p.locator('.ai-msg').count()], ['', 0]);
+  },
+  async chatColgado() { // R3-05: una petición que no termina no bloquea el chat
+    const p = await chat('ana@x.cl', '', { reloj: true }); await p.click('#aiFab');
+    await p.evaluate(() => { __ia = () => ({ trozos: ['a medias ', { espera: 1 }, 'TARDE'] }); }); await pregunta(p, 'x'); await p.waitForFunction(() => window.__sigue);
+    await p.click('.ai-new'); assert.ok(await p.evaluate(() => __pedidos[0].op.signal && document.querySelectorAll('.ai-msg').length === 0));
+    await p.evaluate(() => { __ia = () => ({ trozos: ['nueva'] }); }); await p.click('.ai-sug button >> nth=0'); await libre(p); await p.evaluate(() => __sigue()); await p.waitForTimeout(50);
+    assert.equal(await p.locator('.ai-msg').count(), 2); assert.equal(await ultimo(p), 'nueva'); assert.equal((await p.evaluate(() => __pedidos[1].h)).length, 0);
+    for (const r of ['({ cuelga: 1 })', '({ trozos: ["mitad", { espera: 1 }] })']) {
+      const n = await p.evaluate(r => { __ia = () => eval(r); return __pedidos.length; }, r); await pregunta(p, 'x'); await p.waitForFunction(n => __pedidos.length > n, n); await p.waitForTimeout(50);
+      await p.clock.runFor(29000); assert.ok(await p.isHidden('.ai-msg.err')); await p.clock.runFor(1500); await p.waitForSelector('.ai-msg.err'); assert.match(await ultimo(p), /tardando demasiado/); await p.click('.ai-new');
+    }
+    await p.evaluate(() => { __ia = () => ({ trozos: ['ok'] }); }); await pregunta(p, 'x'); await libre(p); assert.equal(await ultimo(p), 'ok');
+  },
+  async tiempo() { // R3-09: dos ventanas a la vista cuentan una vez y sin sesión no se cuenta
+    const p = await entrar('ana@x.cl', '#seccion-1', { reloj: true }), q = await abrir(p.context(), '#seccion-2'); await dentro(q);
+    const total = async x => (await S(x)).time?.total || 0, pasar = async (ps, min) => { for (let i = 0; i < min * 12; i++) { if (i % 12 === 0) for (const x of ps) await x.evaluate(() => dispatchEvent(new Event('mousemove'))); await p.clock.runFor(5000); } };   // el reloj es el mismo para las dos ventanas
+    await p.clock.runFor(7000); const t0 = await total(p); await pasar([p, q], 10); const t = await total(p) - t0; assert.ok(Math.abs(t - 600) <= 15, 'dos ventanas, 10 min: ' + t);
+    await q.close(); const t1 = await total(p); await pasar([p], 2); assert.ok(Math.abs(await total(p) - t1 - 120) <= 15);
+    await p.click('#gOut'); await p.waitForSelector('#gIn'); await pasar([p], 3); assert.equal(await total(p), 0);
+    await p.evaluate(() => { __cuenta = { uid: 'u-beto', email: 'beto@x.cl', name: 'beto' }; }); await p.click('#gIn'); await dentro(p); assert.equal(await total(p), 0);
+    assert.ok(nube('ana@x.cl').time.total >= 705);
+    const r = docs['progreso/u-ana'].resumen.tiempo; assert.equal(Object.values(r.dias).reduce((a, b) => a + b), r.total); assert.ok(!('semana' in r));
+  },
+  async semana() { // R3-02: los últimos 7 días se suman al abrir el panel; valores falsos o antiguos no lo rompen
+    const dia = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10), fila = (n, tiempo, hace = 0) => { docs['progreso/' + n] = { nombre: n, correo: n + '@x.cl', foto: '', estado: '{}', resumen: { aprobadas: [], mejor: {}, vistas: {}, fallas: {}, tiempo }, reinicio: null, actualizado: { __t: Date.now() - hace * 864e5 } }; };
+    fila('reciente', { total: 3600, sec: {}, dias: { [dia(0)]: 600, [dia(6)]: 300, [dia(7)]: 900 } }); fila('dejo', { total: 600, sec: {}, dias: { [dia(21)]: 600 } }, 21);
+    fila('antigua', { total: 1200, sec: {}, semana: 1200 }, 1); fila('antiguadejo', { total: 1200, sec: {}, semana: 1200 }, 21);
+    fila('enorme', { total: 9e15, sec: { 1: 9e15 }, dias: { [dia(0)]: 9e15, [dia(-300)]: 5000, x: 5 } }); fila('semanota', { total: 60, sec: {}, semana: 9e15 });
+    fila('roto', { total: '<img src=x>', sec: 'x', dias: { [dia(0)]: '<img src=x>' } }); fila('lista', { total: -5, dias: [1, 2] }); fila('nada', null);
+    const p = await entrar(SUPER, '#equipo'); await p.waitForSelector('.tteam');
+    const v = Object.fromEntries(await p.evaluate(() => [...document.querySelectorAll('.tteam tbody tr')].map(r => [r.querySelector('b').textContent, [...r.querySelectorAll('.when')].slice(0, 2).map(c => c.textContent)])));
+    assert.deepEqual([v.reciente, v.dejo, v.antigua, v.antiguadejo, v.enorme, v.semanota], [['1 h 0 min', '15 min'], ['10 min', '–'], ['20 min', '20 min'], ['20 min', '–'], ['2000 h 0 min', '24 h 0 min'], ['1 min', '168 h 0 min']]);
+    for (const k of ['roto', 'lista', 'nada']) assert.deepEqual(v[k], ['–', '–'], k);
+  },
+  async opciones() { // R3-01, R3-12: el menú cabe en la pantalla, se maneja con el teclado y reinicia solo con sesión
+    for (const [correo, tams] of [['ana@x.cl', [[320, 640], [360, 740], [390, 844], [768, 1024], [740, 360], [1366, 768]]], [SUPER, [[320, 740], [390, 844], [600, 800], [768, 1024]]], [null, [[360, 740], [390, 844], [768, 1024]]]]) {
+      const c = await navegador(correo), p = await abrir(c, '#referencia'); if (correo) { await p.click('#gIn'); await dentro(p); } else await p.waitForSelector('#gIn');
+      for (const [width, height] of tams) {
+        await p.setViewportSize({ width, height }); await p.click('#optBtn'); if (correo) await p.click('#resetMine');
+        const r = await p.evaluate(() => { const l = document.querySelector('#optList').getBoundingClientRect(); return { izq: l.left, der: innerWidth - l.right, aba: innerHeight - l.bottom, tapado: [...document.querySelectorAll('#optList [role=menuitem]')].filter(b => { const x = b.getBoundingClientRect(); return [x.left + 4, x.right - 4].some(px => document.elementFromPoint(px, x.top + x.height / 2) !== b); }).map(b => b.id) }; });
+        assert.ok(r.izq >= 0 && r.der >= 0 && (r.aba >= 0 || height < 480) && !r.tapado.length, `${correo} ${width}: ${JSON.stringify(r)}`); await p.keyboard.press('Escape');
+      }
+      if (!correo) { // sin sesión no se ofrece un reinicio que no ocurre
+        await p.click('#optBtn'); assert.ok(await p.isDisabled('#resetMine')); assert.match(await p.innerText('#resetNote'), /Inicia sesión/);
+      }
+      await c.close();
+    }
+    const p = await entrar('ana@x.cl'), foco = () => p.evaluate(() => document.activeElement.id || document.activeElement.textContent); await p.click('#optBtn');
+    const f = []; for (const k of ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowUp', 'Home', 'End']) { await p.keyboard.press(k); f.push(await foco()); }
+    assert.deepEqual(f, ['langMine', 'resetMine', 'Hoja de referencia', 'resetMine', 'Hoja de referencia', 'resetMine']);
+    await p.keyboard.press('Tab'); assert.ok(await p.isHidden('#optList') && !['optBtn', 'resetMine'].includes(await foco()));
+    await p.click('#optBtn'); await p.keyboard.press('Escape'); assert.deepEqual([await p.isHidden('#optList'), await foco()], [true, 'optBtn']);
+    await p.setViewportSize({ width: 390, height: 844 }); await p.evaluate(() => Curso.toast('Modo administrador activado: todo abierto y con soluciones.')); const t = await p.locator('#toast').boundingBox(); assert.ok(t.width > 300 && t.x >= 0 && t.x + t.width <= 390, JSON.stringify(t));
+  },
+  async miReinicio() { // reiniciar mi avance: pide confirmar, llega a la nube y al otro equipo
+    const A = await entrar('ana@x.cl', '#seccion-1'), B = await entrar('ana@x.cl'); await poner(A, { ...listo, passed: { 1: true }, best: { 1: 1 } }); await A.evaluate(() => { Curso.S.time = { total: 60, sec: {}, days: {} }; Curso.onSave(true); }); await guardada('ana@x.cl', s => s.passed[1]);
+    await B.evaluate(() => Curso.onSave(true)); await B.reload(); await dentro(B); assert.ok((await S(B)).passed[1]);
+    await A.click('#optBtn'); await A.click('#resetMine'); assert.match(await A.innerText('#resetNote'), /tiempo de estudio, en todos los equipos/); assert.ok((await S(A)).passed[1], 'un clic no borra');
+    await A.keyboard.press('Escape'); await A.click('#optBtn'); assert.equal(await A.innerText('#resetMine'), 'Reiniciar mi avance'); await A.click('#resetMine'); await A.click('#resetMine');
+    await guardada('ana@x.cl', s => s.resetSeen && !s.passed[1] && !s.time); await B.reload(); await dentro(B); assert.deepEqual((await S(B)).passed, {});
+    await A.reload(); await dentro(A); assert.deepEqual((await S(A)).passed, {});
+  },
+  async teclas() { // R3-12: press con una letra escribe en el campo; Enter y Espacio siguen igual
+    const p = await abrir(await navegador(null)), r = await p.evaluate(async () => {
+      const out = {}, u = "page.getByLabel('Usuario')";
+      for (const [k, a] of Object.entries({ teclado: `await ${u}.click(); await page.keyboard.press('a'); await page.keyboard.press('Space'); await page.keyboard.press('b'); await expect(${u}).toHaveValue('a b');`, localizador: `await ${u}.press('a'); await ${u}.press('Shift'); await expect(${u}).toHaveValue('a');`, enter: `await ${u}.press('Enter'); await expect(${u}).toHaveValue('');` })) {
+        const d = document.body.appendChild(document.createElement('div')), x = await Engine.execute(`test('x', async ({ page }) => { await page.goto('/login'); ${a} });`, APPS.tienda, d, null, { delay: 0 }); d.remove(); out[k] = x.error || x.tests[0].error || 'ok';
+      }
+      return out;
+    });
+    assert.deepEqual(r, { teclado: 'ok', localizador: 'ok', enter: 'ok' });
+  }
+});
 
 /* mismo hash que usa el curso: cambia el correo del super admin por el de prueba */
 function cyrb53(s) { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ (a >>> 16), 2246822507); a ^= Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507); b ^= Math.imul(a ^ (a >>> 13), 3266489909); return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36); }

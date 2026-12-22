@@ -19,6 +19,8 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-lang
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const num = (v, max = Number.MAX_SAFE_INTEGER) => typeof v === 'number' && v > 0 ? Math.min(v, max) : 0;
 const pairs = v => isObj(v) ? Object.entries(v).filter(([k]) => k !== '__proto__') : [];
+const T_MAX = 2000 * 3600, DAY = 86400;   // topes de tiempo de estudio, en segundos: 2.000 horas en total y 24 en un día
+const cleanDays = o => Object.fromEntries(pairs(o).filter(([d, v]) => /^\d{4}-\d\d-\d\d$/.test(d) && num(v)).map(([d, v]) => [d, num(v, DAY)]));
 const ints = v => Array.isArray(v) && v.every(Number.isInteger);
 
 /* Todo lo que llega de fuera (localStorage o la nube) pasa por aquí: lo que no tiene la forma esperada se descarta. */
@@ -52,9 +54,8 @@ function cleanState(o) {
   for (const [k, v] of pairs(o.stats)) if (isObj(v)) (s.stats ||= {})[k] = { n: num(v.n), f: Math.min(num(v.f), num(v.n)) };
   if (typeof o.certName === 'string') { s.certName = o.certName; s.certT = num(o.certT); }
   if (isObj(o.time)) { // tiempo de estudio en segundos: total, por sección y por día
-    const t = s.time = { total: num(o.time.total), sec: {}, days: {} };
-    for (const x of SECTIONS) { const v = num(isObj(o.time.sec) && o.time.sec[x.id]); if (v) t.sec[x.id] = v; }
-    for (const [d, v] of pairs(o.time.days)) if (/^\d{4}-\d\d-\d\d$/.test(d) && num(v)) t.days[d] = num(v);
+    const t = s.time = { total: num(o.time.total, T_MAX), sec: {}, days: cleanDays(o.time.days) };
+    for (const x of SECTIONS) { const v = num(isObj(o.time.sec) && o.time.sec[x.id], T_MAX); if (v) t.sec[x.id] = v; }
   }
   if (typeof o.owner === 'string' && o.owner) s.owner = o.owner;
   if (num(o.resetSeen)) s.resetSeen = num(o.resetSeen);
@@ -494,7 +495,13 @@ function teamRow(d) {
     r.aprobadas = SECTIONS.map(s => s.id).filter(id => Array.isArray(x.aprobadas) && x.aprobadas.includes(id));
     for (const s of SECTIONS) { const b = isObj(x.mejor) ? x.mejor[s.id] : undefined; if (typeof b === 'number' && b >= 0) r.mejor[s.id] = Math.min(b, 1); }
     for (const [k, v] of pairs(x.fallas)) if (isObj(v) && qLabel(k)) { const n = Math.floor(num(v.n, 9999)); r.fallas[k] = { n, f: Math.min(Math.floor(num(v.f)), n) }; }
-    if (isObj(x.tiempo)) { r.tiempo.total = num(x.tiempo.total); r.tiempo.semana = num(x.tiempo.semana); for (const s of SECTIONS) r.tiempo.sec[s.id] = isObj(x.tiempo.sec) ? num(x.tiempo.sec[s.id]) : 0; }
+    if (isObj(x.tiempo)) {
+      const t = x.tiempo, day = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10), from = day(6), to = day(0);
+      r.tiempo.total = num(t.total, T_MAX); for (const s of SECTIONS) r.tiempo.sec[s.id] = isObj(t.sec) ? num(t.sec[s.id], T_MAX) : 0;
+      // los últimos 7 días se suman al abrir el panel. Un resumen antiguo trae solo la suma hecha al guardar: vale si se guardó hace menos de 7 días
+      r.tiempo.semana = isObj(t.dias) ? Object.entries(cleanDays(t.dias)).reduce((n, [d, v]) => d >= from && d <= to ? n + v : n, 0)
+        : r.actualizado && Date.now() - r.actualizado < 7 * 864e5 ? num(t.semana, 7 * DAY) : 0;
+    }
   } catch (e) { console.warn(e); }
   return r;
 }
@@ -1047,7 +1054,7 @@ function rCode(card, q, ans, a, changed) {
   brw.setAttribute('aria-label', 'Navegador de práctica');
   const setBig = on => {
     big = on; if (on) { brw.setAttribute('role', 'dialog'); brw.setAttribute('aria-modal', 'true'); } else { brw.removeAttribute('role'); brw.removeAttribute('aria-modal'); }
-    ['.top', '#liveBar', '#main', '.foot'].forEach(q => { $(q).inert = on; });   // el foco no sale de la vista ampliada
+    ['.top', '#liveBar', '#main', '.foot', '#aiFab', '#aiPane'].forEach(q => { $(q).inert = on; });   // el foco no sale de la vista ampliada
     brw.classList.toggle('big', on); document.body.classList.toggle('b-open', on);
     bbig.textContent = on ? 'Reducir' : 'Ampliar'; bbig.setAttribute('aria-pressed', on);
     $('#brun', brw).hidden = !on; $('#bstep', brw).hidden = !on || !$('#bstep', brw).textContent;
@@ -1256,36 +1263,58 @@ $('#modeBtn').onclick = () => {
 };
 paintMode();
 
-/* tiempo de estudio: cuenta solo con la pestaña visible y actividad reciente */
+/* tiempo de estudio: cuenta solo con la pestaña visible, actividad reciente y, en el sitio publicado, con la sesión iniciada */
 {
   let last = Date.now(), tick = 0;
+  // con dos ventanas a la vista, cada tramo de 15 segundos lo cuenta una sola: la primera que llega lo deja anotado aquí
+  const TURN = 'pw-curso-qa.reloj';
+  const myTurn = () => { try { const now = Date.now(), ago = now - (+localStorage.getItem(TURN) || 0); if (ago >= 0 && ago < 14000) return false; localStorage.setItem(TURN, now); } catch {} return true; };
   ['pointerdown', 'keydown', 'scroll', 'mousemove', 'touchstart'].forEach(ev => addEventListener(ev, () => { last = Date.now(); }, { passive: true }));
   setInterval(() => {
     if (document.visibilityState !== 'visible' || Date.now() - last > 120000) return;
+    const C = window.Curso; if (C.connecting || C.requireLogin && (!C.user || C.loading) || !myTurn()) return;
+    pull(); if (C.user && S.owner !== C.user.uid) return;
     const T = (S.time ||= { total: 0, sec: {}, days: {} }), m = location.hash.match(/^#(?:seccion|evaluacion|clase)-(\d)$/), day = new Date().toISOString().slice(0, 10);
     T.total += 15; if (m) T.sec[m[1]] = (T.sec[m[1]] || 0) + 15; T.days[day] = (T.days[day] || 0) + 15;
     const keep = Object.keys(T.days).sort().slice(-30); for (const d of Object.keys(T.days)) if (!keep.includes(d)) delete T.days[d];
-    // cada minuto en este navegador; a la nube cada 5 (o antes, junto con otro guardado) para cuidar la cuota de Firebase
-    if (++tick % 20 === 0) save(); else if (tick % 4 === 0) { pull(); store(); }
+    // siempre en este navegador, para que otra ventana siga desde aquí; a la nube cada 5 minutos (o antes, junto con otro guardado) para cuidar la cuota de Firebase
+    if (++tick % 20 === 0) save(); else store();
   }, 15000);
 }
 const fmtT = sec => { sec = Math.round(sec || 0); if (sec < 60) return sec ? '<1 min' : '–'; const n = Math.round(sec / 60), h = Math.floor(n / 60), m = n % 60; return h ? `${h} h ${m} min` : `${m} min`; };
 
 /* menú de opciones: hoja de referencia y reiniciar mi avance */
 {
-  const ob = $('#optBtn'), ol = $('#optList'), rb = $('#resetMine'), rn = $('#resetNote');
-  const shut = () => { ol.hidden = true; ob.setAttribute('aria-expanded', 'false'); rb.classList.remove('sure'); rb.textContent = 'Reiniciar mi avance'; rn.hidden = true; };
-  ob.onclick = e => { e.stopPropagation(); if (ol.hidden) { ol.hidden = false; ob.setAttribute('aria-expanded', 'true'); ol.querySelector('a,button').focus(); } else shut(); };
+  const ob = $('#optBtn'), ol = $('#optList'), rb = $('#resetMine'), rn = $('#resetNote'), lb = $('#langMine');
+  const items = () => $$('[role=menuitem]:not(:disabled)', ol);
+  // sin sesión (o mientras se carga) no hay nada propio que reiniciar: el avance está en la cuenta
+  const locked = () => { const C = window.Curso; return C.connecting || C.requireLogin && (!C.user || C.loading); };
+  const paint = () => {
+    lb.textContent = Lang.isTS() ? 'Ver el código en JavaScript' : 'Ver el código en TypeScript';
+    rb.classList.remove('sure'); rb.textContent = 'Reiniciar mi avance'; rb.disabled = locked();
+    rn.hidden = !rb.disabled; rn.textContent = 'Inicia sesión para reiniciar tu avance.';
+  };
+  // cuelga del botón, pero nunca se sale de la pantalla
+  const place = () => { if (ol.hidden) return; ol.style.right = ''; const x = ol.getBoundingClientRect().left; if (x < 12) ol.style.right = x - 12 + 'px'; };
+  const shut = back => { if (back === true) ob.focus(); ol.hidden = true; ob.setAttribute('aria-expanded', 'false'); };
+  ob.onclick = e => { e.stopPropagation(); if (!ol.hidden) return shut(); paint(); ol.hidden = false; place(); ob.setAttribute('aria-expanded', 'true'); items()[0].focus(); };
   ol.onclick = e => e.stopPropagation();
   ol.querySelector('a').onclick = shut;
-  const lb = $('#langMine');
-  const paintLang = () => { lb.textContent = Lang.isTS() ? 'Ver el código en JavaScript' : 'Ver el código en TypeScript'; };
-  ob.addEventListener('click', paintLang);
-  lb.onclick = () => { shut(); setLang(Lang.isTS() ? 'js' : 'ts'); };
+  lb.onclick = () => { shut(true); setLang(Lang.isTS() ? 'js' : 'ts'); };
+  addEventListener('resize', place);
   document.addEventListener('click', () => { if (!ol.hidden) shut(); });
-  ol.addEventListener('keydown', e => { if (e.key === 'Escape') { shut(); ob.focus(); } });
+  ol.addEventListener('keydown', e => {
+    const l = items(), i = l.indexOf(document.activeElement), to = { ArrowDown: i + 1, ArrowUp: i < 0 ? -1 : i - 1, Home: 0, End: -1 }[e.key];
+    if (to !== undefined) { e.preventDefault(); l.at(to % l.length).focus(); }
+    else if (e.key === 'Escape' || e.key === 'Tab') shut(true);   // con Tab el foco sigue desde el botón
+  });
   rb.onclick = () => {
-    if (!rb.classList.contains('sure')) { rb.classList.add('sure'); rb.textContent = 'Sí, borrar todo mi avance'; rn.hidden = false; return; }
+    if (locked()) return paint();
+    if (!rb.classList.contains('sure')) {
+      rb.classList.add('sure'); rb.textContent = 'Sí, borrar todo mi avance'; rn.hidden = false;
+      rn.textContent = `Se borran tus secciones aprobadas, intentos, código guardado y tiempo de estudio${S.owner ? ', en todos los equipos donde uses tu cuenta' : ' de este navegador'}. No se puede deshacer.`;
+      return;
+    }
     // resetSeen marca el borrado para que otra pestaña o equipo no lo deshaga
     S = cleanState({ admin: S.admin, clave: S.clave, owner: S.owner, lang: S.lang, langT: S.langT, resetSeen: stamp(S.resetSeen) }); lessonIdx = {}; save(true);
     shut(); go('inicio'); toast('Listo: tu avance se reinició. Empiezas desde la sección 1.');

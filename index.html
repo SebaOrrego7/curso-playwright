@@ -64,9 +64,9 @@
 .ai-head button:hover{background:var(--sea2);color:var(--ink)}
 .ai-log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth}
 .ai-msg{max-width:88%;padding:10px 14px;border-radius:16px;font-size:14.5px;line-height:1.5;word-wrap:break-word}
-.ai-msg.me{align-self:flex-end;background:var(--grad,var(--acc));color:var(--on,#111);border-bottom-right-radius:5px}
+.ai-msg.me{align-self:flex-end;background:var(--grad,var(--acc));color:var(--on,#111);border-bottom-right-radius:5px;white-space:pre-wrap}
 .ai-msg.bot{align-self:flex-start;background:var(--sea2);border-bottom-left-radius:5px}
-.ai-msg.err{align-self:center;background:none;color:var(--mut);font-size:13.5px;text-align:center}
+.ai-msg.err{align-self:center;font-family:var(--sans);background:none;color:var(--mut);font-size:13.5px;text-align:center}
 .ai-msg pre{margin:8px 0;padding:10px;border-radius:10px;background:var(--code);color:var(--codei);font:12.5px/1.45 var(--mono);overflow-x:auto;white-space:pre}
 .ai-msg code{font:12.5px var(--mono)}.ai-msg :not(pre)>code{background:var(--sea3);padding:1px 5px;border-radius:5px}
 .ai-msg ul{margin:6px 0;padding-left:20px}
@@ -87,12 +87,13 @@
   .ai-pane{inset:0;width:auto;height:auto;border-radius:0;border:0}}
 @media print{.ai-fab,.ai-pane{display:none!important}}
 .omenu{position:relative}
-.olist{position:absolute;right:0;top:calc(100% + 8px);min-width:240px;z-index:30;padding:6px;border-radius:14px;background:var(--sea);border:1px solid var(--line);box-shadow:0 16px 40px rgba(0,0,0,.35);display:flex;flex-direction:column}
+.olist{position:absolute;right:0;top:calc(100% + 8px);width:min(268px,calc(100vw - 24px));z-index:30;padding:6px;border-radius:14px;background:var(--sea);border:1px solid var(--line);box-shadow:0 16px 40px rgba(0,0,0,.35);display:flex;flex-direction:column}
 .olist[hidden]{display:none}
+.top:has(.olist:not([hidden])){z-index:47} /* el menú abierto queda sobre el chat */
 .olist a,.olist button{display:block;text-align:left;padding:10px 12px;border-radius:9px;border:0;background:none;color:var(--ink);font:500 14.5px var(--sans);text-decoration:none;cursor:pointer;min-height:40px}
 .olist a:hover,.olist button:hover,.olist a:focus-visible,.olist button:focus-visible{background:var(--sea2)}
-.olist #resetMine{color:var(--bad)}.olist #resetMine.sure{background:color-mix(in srgb,var(--bad) 14%,transparent);font-weight:700}
-.osub{margin:0 12px 8px;font-size:12.5px;color:var(--mut);max-width:240px}
+.olist #resetMine{color:var(--bad)}.olist #resetMine:disabled{color:var(--mut);background:none;cursor:default}.olist #resetMine.sure{background:color-mix(in srgb,var(--bad) 14%,transparent);font-weight:700}
+.osub{margin:0 12px 8px;font-size:12.5px;color:var(--mut)}
 .team-act{display:flex;gap:10px;margin:18px 0 10px;align-items:center;flex-wrap:wrap}
 .team-act .small{margin:0;max-width:70ch;color:var(--mut);font-size:14px}
 .role{display:inline-block;margin-left:8px;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;border:1px solid var(--acct);color:var(--acct);vertical-align:2px}
@@ -515,7 +516,7 @@ dialog p{color:var(--mut);margin:0 0 14px;font-size:15px}
 dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8px;border:0;background:var(--code);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line);margin-bottom:12px}
 .dact{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
 .derr{color:var(--bad)!important}
-#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--sea);padding:12px 20px;border-radius:99px;font-weight:600;z-index:50;box-shadow:0 10px 30px rgba(0,0,0,.4);max-width:calc(100% - 32px)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--sea);padding:12px 20px;border-radius:24px;font-weight:600;z-index:50;box-shadow:0 10px 30px rgba(0,0,0,.4);width:max-content;max-width:calc(100% - 32px);text-align:center;pointer-events:none}
 
 /* app simulada dentro del navegador */
 .vp{font:14px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;color:#1d2733;background:#fff}
@@ -582,7 +583,7 @@ dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8p
   .lrail button.on{border-color:var(--acct)}
 }
 @media (max-width:739px){.order.code .otext code{white-space:pre-wrap;overflow-wrap:anywhere}}
-@media (max-height:480px){.top,.livebar{position:static}}
+@media (max-height:480px){.top{position:relative}.livebar{position:static}}
 @media (max-width:640px){
   body{font-size:16px}
   .live-in{padding:4px 14px;gap:8px;font-size:13px;flex-wrap:nowrap}.live-in span:nth-child(2){min-width:0}.live-t{display:none}
@@ -646,12 +647,12 @@ dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8p
       <a role="menuitem" href="#referencia">Hoja de referencia</a>
       <button role="menuitem" type="button" id="langMine">Ver el código en JavaScript</button>
       <button role="menuitem" type="button" id="resetMine">Reiniciar mi avance</button>
-      <p class="osub" id="resetNote" hidden>Se borran tus secciones aprobadas, intentos y código guardado. No se puede deshacer.</p>
+      <p class="osub" id="resetNote" hidden></p>
     </div></div>
 </div></header>
 <div id="liveBar" class="livebar" role="status" hidden></div>
 <main id="main"></main>
-<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.22-355e9</span></p></footer>
+<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.22-36963</span></p></footer>
 <dialog id="adm" aria-labelledby="admT">
   <div id="admIn">
     <h2 id="admT">Acceso administrador</h2>
@@ -1402,6 +1403,8 @@ const Engine = (() => {
     change(el) { this.def.on?.change?.(el, this.ctx()); }
     press(el, key) {
       const c = this.ctx();
+      // una tecla que escribe (una letra, un número o el espacio) agrega ese carácter al campo
+      if (([...key].length === 1 || key === 'Space') && !el.readOnly && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' && !/^(checkbox|radio|submit|button)$/.test(el.type))) { el.value += key === 'Space' ? ' ' : key; return this.input(el); }
       if (key === 'Enter') {
         if (el.dataset.enter && this.def.acts[el.dataset.enter]) return this.def.acts[el.dataset.enter](el, c);
         if (el.form?.dataset.submit && el.tagName === 'INPUT') return this.def.acts[el.form.dataset.submit](el.form, c);
@@ -4975,7 +4978,7 @@ const CTX = {
   'Verifica los estados intermedios de un pago.': 'Jesse Pinkman hizo doble clic en «Pagar» («¡yo, se pegó el botón!») y le cobraron dos veces. La solución fue deshabilitar el botón y mostrar «Procesando pago…». Hay que probar cada estado, no solo el final.',
   'Una compra completa.': 'Es el flujo que más dinero mueve en la tienda: entrar, elegir, pagar. Si algo falla en cualquier punto, nadie compra. Este test se ejecuta antes de cada pase a producción.',
   'Construye un Page Object y úsalo en un beforeEach.': 'Tanjiro repite el mismo login en cada test, como quien practica la misma forma de respiración todos los días. La suite crece, y si mañana cambia la pantalla de login, el equipo quiere corregirla en un solo lugar y no en veinte archivos.',
-  'Escribe varios tests que comparten la preparación.': 'Saul Goodman busca en Mega Tech un monitor para su oficina: a veces encuentra lo que quiere y a veces no hay nada. Ambos casos parten igual (abrir la página), así que esa preparación va una sola vez en el beforeEach.',
+  'Escribe varios tests que comparten la preparación.': 'Saul Goodman busca en Mega Tech un mouse para su oficina: a veces encuentra lo que quiere y a veces no hay nada. Ambos casos parten igual (abrir la página), así que esa preparación va una sola vez en el beforeEach.',
   'Crea un Page Object para el inventario.': 'Naruto, Sasuke y Sakura escriben tests sobre el inventario y cada uno localizaba los botones a su manera (Naruto, con un nth() que nadie entiende). Un Page Object deja una sola forma de agregar productos.',
   'Genera varios tests desde una tabla de datos.': 'Seguridad entregó una tabla con los casos negativos del login. Copiar el mismo test tres veces es fácil, pero cuando llegue el cuarto caso nadie va a querer copiarlo otra vez.',
   'Una suite con tres Page Objects.': 'El equipo de la Capsule Corp va a heredar esta suite. Tiene que poder leerla y mantenerla sin preguntarte nada: cada pantalla con su clase y las verificaciones visibles en los tests.',
@@ -5297,6 +5300,8 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-lang
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const num = (v, max = Number.MAX_SAFE_INTEGER) => typeof v === 'number' && v > 0 ? Math.min(v, max) : 0;
 const pairs = v => isObj(v) ? Object.entries(v).filter(([k]) => k !== '__proto__') : [];
+const T_MAX = 2000 * 3600, DAY = 86400;   // topes de tiempo de estudio, en segundos: 2.000 horas en total y 24 en un día
+const cleanDays = o => Object.fromEntries(pairs(o).filter(([d, v]) => /^\d{4}-\d\d-\d\d$/.test(d) && num(v)).map(([d, v]) => [d, num(v, DAY)]));
 const ints = v => Array.isArray(v) && v.every(Number.isInteger);
 
 /* Todo lo que llega de fuera (localStorage o la nube) pasa por aquí: lo que no tiene la forma esperada se descarta. */
@@ -5330,9 +5335,8 @@ function cleanState(o) {
   for (const [k, v] of pairs(o.stats)) if (isObj(v)) (s.stats ||= {})[k] = { n: num(v.n), f: Math.min(num(v.f), num(v.n)) };
   if (typeof o.certName === 'string') { s.certName = o.certName; s.certT = num(o.certT); }
   if (isObj(o.time)) { // tiempo de estudio en segundos: total, por sección y por día
-    const t = s.time = { total: num(o.time.total), sec: {}, days: {} };
-    for (const x of SECTIONS) { const v = num(isObj(o.time.sec) && o.time.sec[x.id]); if (v) t.sec[x.id] = v; }
-    for (const [d, v] of pairs(o.time.days)) if (/^\d{4}-\d\d-\d\d$/.test(d) && num(v)) t.days[d] = num(v);
+    const t = s.time = { total: num(o.time.total, T_MAX), sec: {}, days: cleanDays(o.time.days) };
+    for (const x of SECTIONS) { const v = num(isObj(o.time.sec) && o.time.sec[x.id], T_MAX); if (v) t.sec[x.id] = v; }
   }
   if (typeof o.owner === 'string' && o.owner) s.owner = o.owner;
   if (num(o.resetSeen)) s.resetSeen = num(o.resetSeen);
@@ -5772,7 +5776,13 @@ function teamRow(d) {
     r.aprobadas = SECTIONS.map(s => s.id).filter(id => Array.isArray(x.aprobadas) && x.aprobadas.includes(id));
     for (const s of SECTIONS) { const b = isObj(x.mejor) ? x.mejor[s.id] : undefined; if (typeof b === 'number' && b >= 0) r.mejor[s.id] = Math.min(b, 1); }
     for (const [k, v] of pairs(x.fallas)) if (isObj(v) && qLabel(k)) { const n = Math.floor(num(v.n, 9999)); r.fallas[k] = { n, f: Math.min(Math.floor(num(v.f)), n) }; }
-    if (isObj(x.tiempo)) { r.tiempo.total = num(x.tiempo.total); r.tiempo.semana = num(x.tiempo.semana); for (const s of SECTIONS) r.tiempo.sec[s.id] = isObj(x.tiempo.sec) ? num(x.tiempo.sec[s.id]) : 0; }
+    if (isObj(x.tiempo)) {
+      const t = x.tiempo, day = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10), from = day(6), to = day(0);
+      r.tiempo.total = num(t.total, T_MAX); for (const s of SECTIONS) r.tiempo.sec[s.id] = isObj(t.sec) ? num(t.sec[s.id], T_MAX) : 0;
+      // los últimos 7 días se suman al abrir el panel. Un resumen antiguo trae solo la suma hecha al guardar: vale si se guardó hace menos de 7 días
+      r.tiempo.semana = isObj(t.dias) ? Object.entries(cleanDays(t.dias)).reduce((n, [d, v]) => d >= from && d <= to ? n + v : n, 0)
+        : r.actualizado && Date.now() - r.actualizado < 7 * 864e5 ? num(t.semana, 7 * DAY) : 0;
+    }
   } catch (e) { console.warn(e); }
   return r;
 }
@@ -6325,7 +6335,7 @@ function rCode(card, q, ans, a, changed) {
   brw.setAttribute('aria-label', 'Navegador de práctica');
   const setBig = on => {
     big = on; if (on) { brw.setAttribute('role', 'dialog'); brw.setAttribute('aria-modal', 'true'); } else { brw.removeAttribute('role'); brw.removeAttribute('aria-modal'); }
-    ['.top', '#liveBar', '#main', '.foot'].forEach(q => { $(q).inert = on; });   // el foco no sale de la vista ampliada
+    ['.top', '#liveBar', '#main', '.foot', '#aiFab', '#aiPane'].forEach(q => { $(q).inert = on; });   // el foco no sale de la vista ampliada
     brw.classList.toggle('big', on); document.body.classList.toggle('b-open', on);
     bbig.textContent = on ? 'Reducir' : 'Ampliar'; bbig.setAttribute('aria-pressed', on);
     $('#brun', brw).hidden = !on; $('#bstep', brw).hidden = !on || !$('#bstep', brw).textContent;
@@ -6534,36 +6544,58 @@ $('#modeBtn').onclick = () => {
 };
 paintMode();
 
-/* tiempo de estudio: cuenta solo con la pestaña visible y actividad reciente */
+/* tiempo de estudio: cuenta solo con la pestaña visible, actividad reciente y, en el sitio publicado, con la sesión iniciada */
 {
   let last = Date.now(), tick = 0;
+  // con dos ventanas a la vista, cada tramo de 15 segundos lo cuenta una sola: la primera que llega lo deja anotado aquí
+  const TURN = 'pw-curso-qa.reloj';
+  const myTurn = () => { try { const now = Date.now(), ago = now - (+localStorage.getItem(TURN) || 0); if (ago >= 0 && ago < 14000) return false; localStorage.setItem(TURN, now); } catch {} return true; };
   ['pointerdown', 'keydown', 'scroll', 'mousemove', 'touchstart'].forEach(ev => addEventListener(ev, () => { last = Date.now(); }, { passive: true }));
   setInterval(() => {
     if (document.visibilityState !== 'visible' || Date.now() - last > 120000) return;
+    const C = window.Curso; if (C.connecting || C.requireLogin && (!C.user || C.loading) || !myTurn()) return;
+    pull(); if (C.user && S.owner !== C.user.uid) return;
     const T = (S.time ||= { total: 0, sec: {}, days: {} }), m = location.hash.match(/^#(?:seccion|evaluacion|clase)-(\d)$/), day = new Date().toISOString().slice(0, 10);
     T.total += 15; if (m) T.sec[m[1]] = (T.sec[m[1]] || 0) + 15; T.days[day] = (T.days[day] || 0) + 15;
     const keep = Object.keys(T.days).sort().slice(-30); for (const d of Object.keys(T.days)) if (!keep.includes(d)) delete T.days[d];
-    // cada minuto en este navegador; a la nube cada 5 (o antes, junto con otro guardado) para cuidar la cuota de Firebase
-    if (++tick % 20 === 0) save(); else if (tick % 4 === 0) { pull(); store(); }
+    // siempre en este navegador, para que otra ventana siga desde aquí; a la nube cada 5 minutos (o antes, junto con otro guardado) para cuidar la cuota de Firebase
+    if (++tick % 20 === 0) save(); else store();
   }, 15000);
 }
 const fmtT = sec => { sec = Math.round(sec || 0); if (sec < 60) return sec ? '<1 min' : '–'; const n = Math.round(sec / 60), h = Math.floor(n / 60), m = n % 60; return h ? `${h} h ${m} min` : `${m} min`; };
 
 /* menú de opciones: hoja de referencia y reiniciar mi avance */
 {
-  const ob = $('#optBtn'), ol = $('#optList'), rb = $('#resetMine'), rn = $('#resetNote');
-  const shut = () => { ol.hidden = true; ob.setAttribute('aria-expanded', 'false'); rb.classList.remove('sure'); rb.textContent = 'Reiniciar mi avance'; rn.hidden = true; };
-  ob.onclick = e => { e.stopPropagation(); if (ol.hidden) { ol.hidden = false; ob.setAttribute('aria-expanded', 'true'); ol.querySelector('a,button').focus(); } else shut(); };
+  const ob = $('#optBtn'), ol = $('#optList'), rb = $('#resetMine'), rn = $('#resetNote'), lb = $('#langMine');
+  const items = () => $$('[role=menuitem]:not(:disabled)', ol);
+  // sin sesión (o mientras se carga) no hay nada propio que reiniciar: el avance está en la cuenta
+  const locked = () => { const C = window.Curso; return C.connecting || C.requireLogin && (!C.user || C.loading); };
+  const paint = () => {
+    lb.textContent = Lang.isTS() ? 'Ver el código en JavaScript' : 'Ver el código en TypeScript';
+    rb.classList.remove('sure'); rb.textContent = 'Reiniciar mi avance'; rb.disabled = locked();
+    rn.hidden = !rb.disabled; rn.textContent = 'Inicia sesión para reiniciar tu avance.';
+  };
+  // cuelga del botón, pero nunca se sale de la pantalla
+  const place = () => { if (ol.hidden) return; ol.style.right = ''; const x = ol.getBoundingClientRect().left; if (x < 12) ol.style.right = x - 12 + 'px'; };
+  const shut = back => { if (back === true) ob.focus(); ol.hidden = true; ob.setAttribute('aria-expanded', 'false'); };
+  ob.onclick = e => { e.stopPropagation(); if (!ol.hidden) return shut(); paint(); ol.hidden = false; place(); ob.setAttribute('aria-expanded', 'true'); items()[0].focus(); };
   ol.onclick = e => e.stopPropagation();
   ol.querySelector('a').onclick = shut;
-  const lb = $('#langMine');
-  const paintLang = () => { lb.textContent = Lang.isTS() ? 'Ver el código en JavaScript' : 'Ver el código en TypeScript'; };
-  ob.addEventListener('click', paintLang);
-  lb.onclick = () => { shut(); setLang(Lang.isTS() ? 'js' : 'ts'); };
+  lb.onclick = () => { shut(true); setLang(Lang.isTS() ? 'js' : 'ts'); };
+  addEventListener('resize', place);
   document.addEventListener('click', () => { if (!ol.hidden) shut(); });
-  ol.addEventListener('keydown', e => { if (e.key === 'Escape') { shut(); ob.focus(); } });
+  ol.addEventListener('keydown', e => {
+    const l = items(), i = l.indexOf(document.activeElement), to = { ArrowDown: i + 1, ArrowUp: i < 0 ? -1 : i - 1, Home: 0, End: -1 }[e.key];
+    if (to !== undefined) { e.preventDefault(); l.at(to % l.length).focus(); }
+    else if (e.key === 'Escape' || e.key === 'Tab') shut(true);   // con Tab el foco sigue desde el botón
+  });
   rb.onclick = () => {
-    if (!rb.classList.contains('sure')) { rb.classList.add('sure'); rb.textContent = 'Sí, borrar todo mi avance'; rn.hidden = false; return; }
+    if (locked()) return paint();
+    if (!rb.classList.contains('sure')) {
+      rb.classList.add('sure'); rb.textContent = 'Sí, borrar todo mi avance'; rn.hidden = false;
+      rn.textContent = `Se borran tus secciones aprobadas, intentos, código guardado y tiempo de estudio${S.owner ? ', en todos los equipos donde uses tu cuenta' : ' de este navegador'}. No se puede deshacer.`;
+      return;
+    }
     // resetSeen marca el borrado para que otra pestaña o equipo no lo deshaga
     S = cleanState({ admin: S.admin, clave: S.clave, owner: S.owner, lang: S.lang, langT: S.langT, resetSeen: stamp(S.resetSeen) }); lessonIdx = {}; save(true);
     shut(); go('inicio'); toast('Listo: tu avance se reinició. Empiezas desde la sección 1.');
@@ -6756,6 +6788,7 @@ const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
 // Asistente IA (Gemini gratis con Firebase AI Logic). La clave del sitio de reCAPTCHA es pública: protege la IA con App Check.
 const RECAPTCHA_SITE_KEY = '';
 const AI_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+const AI_WAIT = 30000; // espera máxima sin recibir nada de la IA
 const AI_DAILY = 40; // mensajes por persona al día, para cuidar la cuota gratuita
 const C = window.Curso;
 const box = document.getElementById('authBox');
@@ -6819,9 +6852,8 @@ async function start() {
   const pending = () => mine() && text(clean(C.S)) !== saved;
   const summary = s => ({ aprobadas: Object.keys(s.passed).map(Number), mejor: s.best, vistas: s.seen, fallas: s.stats || {}, tiempo: tiempo(s.time) });
   function tiempo(t) {
-    if (!t) return { total: 0, sec: {}, semana: 0 };
-    const from = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
-    return { total: t.total || 0, sec: t.sec || {}, semana: Object.entries(t.days || {}).filter(([d]) => d >= from).reduce((n, [, v]) => n + v, 0) };
+    // por día y no sumados: el panel calcula los últimos 7 días cuando se abre
+    return { total: t?.total || 0, sec: t?.sec || {}, dias: Object.fromEntries(Object.entries(t?.days || {}).sort().slice(-7)) };
   }
   const stampOf = v => typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : 0;
   function readCloud(data) {
@@ -6927,7 +6959,7 @@ async function start() {
     // quien entró con la clave local («clave») sigue en ese modo; quien lo tenía por su rol, lo pierde con el rol
     const on = role ? getPref() !== 'off' : !!(C.S.admin && C.S.clave);
     if (on !== C.S.admin) C.setAdmin(on);
-    drawAdm();
+    drawAdm(); chatSync();
   }
   C.checkRole = checkRole;
 
@@ -7018,20 +7050,27 @@ async function start() {
 start();
 
 /* ===== Chat con la IA ===== */
-let chatAuth = () => {};
+let chatAuth = () => {}, chatSync = () => {};   // cambió la cuenta; cambió algo que muestra u oculta el botón
 function setupChat(app) {
   const fab = document.getElementById('aiFab'), pane = document.getElementById('aiPane');
   const log = pane.querySelector('.ai-log'), form = pane.querySelector('form'), ta = pane.querySelector('textarea'), send = pane.querySelector('.ai-send');
-  let who = null, model = null, chat = null, busy = false, mi = 0;
+  let who = null, model = null, chat = null, busy = null;   // who: { name } con sesión. busy: el AbortController de la pregunta en curso
   const KEYD = 'pw-curso-qa.ia-dia';
+  // sin la clave de reCAPTCHA la IA no responde: el botón lo ven solo los administradores. Las pruebas locales la dan por activada con window.__chatListo
+  const ready = () => !!RECAPTCHA_SITE_KEY || !!C.role || /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && window.__chatListo === true;
   const blocked = () => /^#evaluacion-/.test(location.hash);
-  const md = t => esc(t)
-    .replace(/```[a-z]*\n?([\s\S]*?)```/g, (_, x) => `<pre><code>${x.replace(/\n$/, '')}</code></pre>`)
-    .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+  // el código (en bloque o dentro de una frase) se muestra tal cual; el formato se aplica solo al resto
+  const md = t => {
+    let out = '', i = 0;
+    for (const m of t.matchAll(/```(?:[\w+#.-]*[ \t]*\r?\n)?([\s\S]*?)(?:```|$)/g)) { out += prose(t.slice(i, m.index)) + `<pre><code>${esc(m[1].replace(/\s+$/, ''))}</code></pre>`; i = m.index + m[0].length; }
+    return out + prose(t.slice(i));
+  };
+  const prose = (t, code = []) => esc(t.trim().replace(/\0/g, '').replace(/(`{1,2})([^\n]+?)\1(?!`)/g, (_, q, x) => `\0${code.push(x) - 1}\0`))
     .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
     .replace(/^\s*[-*] (.+)$/gm, '<li>$1</li>').replace(/(<li>[\s\S]*?<\/li>)(?!\s*<li>)/g, '<ul>$1</ul>')
-    .replace(/\n{2,}/g, '<br><br>').replace(/(?<!>)\n(?!<)/g, '<br>')
-    .replace(/(<br>)+(?=<pre|<ul)/g, '').replace(/(<\/pre>|<\/ul>)(<br>)+/g, '$1');
+    .replace(/\n{2,}/g, '<br><br>').replace(/(?<!<\/(?:li|ul)>)\n(?!<\/?(?:li|ul)>)/g, '<br>')
+    .replace(/(<br>)+(?=<ul)/g, '').replace(/(<\/ul>)(<br>)+/g, '$1')
+    .replace(/\0(\d+)\0/g, (_, n) => `<code>${esc(code[n])}</code>`);
   const where = () => { const m = location.hash.match(/(\d)/), s = m && SECTIONS.find(x => x.id === +m[1]); const l = typeof Lang !== 'undefined' ? ` Escribe el código de los ejemplos en ${Lang.name()}, que es el lenguaje que eligió.` : ''; return (s ? `El alumno está en la sección ${s.id}: «${s.title}».` : 'El alumno está en la portada del curso.') + l; };
   const SYS = `Eres el asistente de PlayLabQA, un curso en español para QA funcionales que aprenden a automatizar con Playwright y Cucumber.js (estructura con World, features, steps y pages).
 Responde en español de Chile neutro, claro y breve (máximo unas 150 palabras salvo que pidan más), con ejemplos de código cortos cuando ayuden (en TypeScript, salvo que el contexto diga JavaScript).
@@ -7041,26 +7080,29 @@ No entregues soluciones completas de ejercicios de evaluación: guía con pistas
   const bump = () => { try { localStorage.setItem(KEYD, JSON.stringify({ day: new Date().toDateString(), n: used() + 1 })); } catch {} };
   const add = (cls, html) => { const d = document.createElement('div'); d.className = 'ai-msg ' + cls; d.innerHTML = html; log.append(d); log.scrollTop = log.scrollHeight; return d; };
   const empty = () => {
-    log.innerHTML = `<div class="ai-empty"><p><b>Hola${who ? ' ' + esc(who.split(' ')[0]) : ''}.</b> Pregúntame lo que quieras de QA, Playwright o Cucumber.</p>
+    log.innerHTML = `<div class="ai-empty"><p><b>Hola${who?.name ? ' ' + esc(who.name.split(' ')[0]) : ''}.</b> Pregúntame lo que quieras de QA, Playwright o Cucumber.</p>
       <div class="ai-sug">${['¿Qué localizador uso para un botón?', '¿Cómo espero a que algo termine de cargar?', 'Explícame el World de Cucumber', '¿Qué es un test intermitente?'].map(s => `<button type="button">${s}</button>`).join('')}</div></div>`;
     log.querySelectorAll('.ai-sug button').forEach(b => b.onclick = () => { ta.value = b.textContent; ask(); });
   };
-  const sync = () => {
-    const off = !who || blocked();
+  const sync = chatSync = () => {
+    const off = !who || !ready() || blocked();
     fab.hidden = off;
     if (off && !pane.hidden) close();
   };
-  const open = () => { pane.hidden = false; fab.setAttribute('aria-expanded', 'true'); document.body.classList.add('ai-open'); if (!log.children.length) empty(); setTimeout(() => ta.focus(), 50); };
+  const open = () => { pane.hidden = false; fab.setAttribute('aria-expanded', 'true'); document.body.classList.add('ai-open'); if (!log.children.length) empty(); ta.focus(); };
   const close = () => { pane.hidden = true; fab.setAttribute('aria-expanded', 'false'); document.body.classList.remove('ai-open'); fab.focus({ preventScroll: true }); };
   fab.onclick = () => pane.hidden ? open() : close();
   pane.querySelector('.ai-x').onclick = close;
-  pane.querySelector('.ai-new').onclick = () => { chat = null; log.innerHTML = ''; empty(); ta.focus(); };
+  pane.querySelector('.ai-new').onclick = () => { drop(); empty(); ta.focus(); };
   pane.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
-  ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'; send.disabled = !ta.value.trim() || busy; });
+  const paintSend = () => { send.disabled = !ta.value.trim() || !!busy; };
+  // descarta la conversación y la pregunta en curso, si hay
+  const drop = () => { busy?.abort(); busy = chat = null; log.innerHTML = ''; paintSend(); };
+  ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'; paintSend(); });
   ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } });
   form.onsubmit = e => { e.preventDefault(); ask(); };
   addEventListener('hashchange', sync);
-  chatAuth = u => { who = u ? (u.displayName || '') : null; chat = null; log.innerHTML = ''; sync(); };
+  chatAuth = u => { who = u && { name: u.displayName || '' }; ta.value = ''; ta.style.height = 'auto'; drop(); sync(); };
 
   async function getChat() {
     if (chat) return chat;
@@ -7078,34 +7120,48 @@ No entregues soluciones completas de ejercicios de evaluación: guía con pistas
     if (used() >= AI_DAILY) { add('err', 'Llegaste al límite de preguntas de hoy. Mañana se renueva.'); return; }
     log.querySelector('.ai-empty')?.remove();
     add('me', esc(q));
-    ta.value = ''; ta.style.height = 'auto'; busy = true; send.disabled = true;
+    ta.value = ''; ta.style.height = 'auto';
+    const me = busy = new AbortController(), on = () => busy === me;   // deja de ser la actual con «Nueva conversación» o al cambiar de cuenta
+    paintSend();
     const out = add('bot typing', '<span class="ai-dots"><i></i><i></i><i></i></span>');
     try {
-      const st = await getChat();
+      const st = await limit(getChat(), AI_WAIT);
       let text = '', lastErr;
       for (let k = st.i; k < model.length; k++) {
+        if (!on()) return;
+        text = '';   // lo que alcanzó a decir el modelo anterior no se mezcla
         try {
           const s = model[k].startChat({ history: st.history });
-          const r = await s.sendMessageStream(`${where()}\n\n${q}`);
-          for await (const ch of r.stream) { text += ch.text(); out.classList.remove('typing'); out.innerHTML = md(text); log.scrollTop = log.scrollHeight; }
+          const r = await limit(s.sendMessageStream(`${where()}\n\n${q}`, { signal: me.signal }), AI_WAIT), it = r.stream[Symbol.asyncIterator]();
+          for (let x; !(x = await limit(it.next(), AI_WAIT)).done;) {
+            if (!on()) return;
+            text += x.value.text(); if (!text.trim()) continue;
+            out.classList.remove('typing'); out.innerHTML = md(text); log.scrollTop = log.scrollHeight;
+          }
           st.i = k; lastErr = null; break;
         } catch (e) { lastErr = e; if (!/404|not found|429|quota|exhausted|unavailable|503/i.test(String(e.message || e))) break; }
       }
+      if (!on()) return;
       if (lastErr) throw lastErr;
+      if (!text.trim()) throw Object.assign(new Error('Respuesta vacía'), { code: 'vacia' });
       st.history.push({ role: 'user', parts: [{ text: q }] }, { role: 'model', parts: [{ text }] });
       if (st.history.length > 16) st.history.splice(0, st.history.length - 16);
       bump();
     } catch (e) {
-      console.warn('IA', e);
+      if (!on()) return;
+      me.abort(); console.warn('IA', e);
       const m = String(e.message || e);
       out.className = 'ai-msg err';
-      out.textContent = /app.?check|403|permission|api.*not.*enabled|SERVICE_DISABLED/i.test(m)
-        ? (C.S.admin ? 'El asistente aún no está activado en Firebase (AI Logic o App Check). Revisa los pasos que te dejé.' : 'El asistente todavía no está disponible. Inténtalo más tarde.')
+      out.textContent = e.code === 'timeout' ? 'La IA está tardando demasiado. Inténtalo otra vez.'
+        : e.code === 'vacia' ? 'La IA no devolvió una respuesta. Prueba a preguntarlo de otra forma.'
+        : /app.?check|403|permission|api.*not.*enabled|SERVICE_DISABLED/i.test(m)
+        ? (C.role ? 'El asistente aún no está activado en Firebase (AI Logic y App Check).' : 'El asistente todavía no está disponible. Inténtalo más tarde.')
         : /429|quota|exhausted/i.test(m) ? 'La IA está con mucha demanda ahora. Prueba de nuevo en un minuto.'
         : 'No pude responder. Revisa tu conexión e inténtalo otra vez.';
     }
-    busy = false; send.disabled = !ta.value.trim();
-    ta.focus();
+    busy = null; paintSend();
+    // vuelve al campo solo si la persona sigue en el chat: puede estar escribiendo en otra parte
+    if (pane.contains(document.activeElement) || document.activeElement === document.body) ta.focus();
   }
 }
 </script>
