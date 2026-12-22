@@ -378,7 +378,9 @@ No entregues soluciones completas de ejercicios de evaluación: guía con pistas
     try {
       const st = await limit(getChat(), AI_WAIT, 'preparar el chat (App Check o carga de la librería de IA)');
       let text = '', lastErr;
-      for (let k = st.i; k < model.length; k++) {
+      const t0 = Date.now();
+      // si la red retiene la respuesta por partes, se usa directo el modelo liviano (flash-lite), que contesta más rápido
+      for (let k = noStream ? Math.max(st.i, model.length - 1) : st.i; k < model.length; k++) {
         if (!on()) return;
         text = '';   // lo que alcanzó a decir el modelo anterior no se mezcla
         try {
@@ -400,7 +402,7 @@ No entregues soluciones completas de ejercicios de evaluación: guía con pistas
           st.i = k; lastErr = null; break;
         } catch (e) {
           lastErr = e;
-          if (e.code === 'timeout' && !noStream && !text) { noStream = true; try { localStorage.setItem('pw-curso-qa.ia-completa', '1'); } catch {} k--; continue; }   // reintenta el mismo modelo pidiendo la respuesta completa
+          if (e.code === 'timeout' && !noStream && !text) { noStream = true; try { localStorage.setItem('pw-curso-qa.ia-completa', '1'); } catch {} k = model.length - 2; continue; }   // reintenta el mismo modelo pidiendo la respuesta completa
           if (!/404|not found|429|quota|exhausted|unavailable|503/i.test(String(e.message || e))) break;
         }
       }
@@ -410,6 +412,7 @@ No entregues soluciones completas de ejercicios de evaluación: guía con pistas
       st.history.push({ role: 'user', parts: [{ text: q }] }, { role: 'model', parts: [{ text }] });
       if (st.history.length > 16) st.history.splice(0, st.history.length - 16);
       bump();
+      if (C.role) out.insertAdjacentHTML('beforeend', `<p class="ai-t">${Math.round((Date.now() - t0) / 100) / 10} s · ${noStream ? 'respuesta completa' : 'por partes'}</p>`);   // solo administradores: cuánto tardó
     } catch (e) {
       if (!on()) return;
       me.abort(); console.warn('IA', e);

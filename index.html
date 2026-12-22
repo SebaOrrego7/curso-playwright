@@ -71,6 +71,7 @@
 .ai-msg.me{align-self:flex-end;background:var(--grad,var(--acc));color:var(--on,#111);border-bottom-right-radius:5px;white-space:pre-wrap}
 .ai-msg.bot{align-self:flex-start;background:var(--sea2);border-bottom-left-radius:5px}
 .ai-msg.err{align-self:center;font-family:var(--sans);background:none;color:var(--mut);font-size:13.5px;text-align:center}
+.ai-t{margin:6px 0 0;font-size:11.5px;color:var(--dim)}
 .ai-msg pre{margin:8px 0;padding:10px;border-radius:10px;background:var(--code);color:var(--codei);font:12.5px/1.45 var(--mono);overflow-x:auto;white-space:pre}
 .ai-msg code{font:12.5px var(--mono)}.ai-msg :not(pre)>code{background:var(--sea3);padding:1px 5px;border-radius:5px}
 .ai-msg ul{margin:6px 0;padding-left:20px}
@@ -669,7 +670,7 @@ dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8p
 </div></header>
 <div id="liveBar" class="livebar" role="status" hidden></div>
 <main id="main"></main>
-<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.22-e29a4</span></p></footer>
+<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.22-d0819</span></p></footer>
 <dialog id="adm" aria-labelledby="admT">
   <div id="admIn">
     <h2 id="admT">Acceso administrador</h2>
@@ -7396,7 +7397,9 @@ No entregues soluciones completas de ejercicios de evaluación: guía con pistas
     try {
       const st = await limit(getChat(), AI_WAIT, 'preparar el chat (App Check o carga de la librería de IA)');
       let text = '', lastErr;
-      for (let k = st.i; k < model.length; k++) {
+      const t0 = Date.now();
+      // si la red retiene la respuesta por partes, se usa directo el modelo liviano (flash-lite), que contesta más rápido
+      for (let k = noStream ? Math.max(st.i, model.length - 1) : st.i; k < model.length; k++) {
         if (!on()) return;
         text = '';   // lo que alcanzó a decir el modelo anterior no se mezcla
         try {
@@ -7418,7 +7421,7 @@ No entregues soluciones completas de ejercicios de evaluación: guía con pistas
           st.i = k; lastErr = null; break;
         } catch (e) {
           lastErr = e;
-          if (e.code === 'timeout' && !noStream && !text) { noStream = true; try { localStorage.setItem('pw-curso-qa.ia-completa', '1'); } catch {} k--; continue; }   // reintenta el mismo modelo pidiendo la respuesta completa
+          if (e.code === 'timeout' && !noStream && !text) { noStream = true; try { localStorage.setItem('pw-curso-qa.ia-completa', '1'); } catch {} k = model.length - 2; continue; }   // reintenta el mismo modelo pidiendo la respuesta completa
           if (!/404|not found|429|quota|exhausted|unavailable|503/i.test(String(e.message || e))) break;
         }
       }
@@ -7428,6 +7431,7 @@ No entregues soluciones completas de ejercicios de evaluación: guía con pistas
       st.history.push({ role: 'user', parts: [{ text: q }] }, { role: 'model', parts: [{ text }] });
       if (st.history.length > 16) st.history.splice(0, st.history.length - 16);
       bump();
+      if (C.role) out.insertAdjacentHTML('beforeend', `<p class="ai-t">${Math.round((Date.now() - t0) / 100) / 10} s · ${noStream ? 'respuesta completa' : 'por partes'}</p>`);   // solo administradores: cuánto tardó
     } catch (e) {
       if (!on()) return;
       me.abort(); console.warn('IA', e);
