@@ -1,6 +1,6 @@
 """Arma index.html (un solo archivo autocontenido) a partir de src/.
 Uso: python3 build.py"""
-import pathlib, re
+import pathlib, re, hashlib, datetime
 
 ROOT = pathlib.Path(__file__).parent
 SRC = ROOT / 'src'
@@ -34,5 +34,6 @@ assert '</script' not in js, 'Un archivo .js contiene </script y rompería el HT
 cloud = (SRC / 'cloud.js').read_text(encoding='utf-8')  # login con Google y progreso en Firebase
 assert '</script' not in cloud
 html = (SRC / 'shell.html').read_text(encoding='utf-8').replace('/*__SCRIPTS__*/', js).replace('/*__CLOUD__*/', cloud)
+html = html.replace('__VERSION__', 'v' + datetime.date.today().strftime('%Y.%m.%d') + '-' + hashlib.md5(html.encode()).hexdigest()[:5])  # versión visible en el pie
 (ROOT / 'index.html').write_text(html, encoding='utf-8')
 print('index.html', len(html), 'bytes')

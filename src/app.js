@@ -329,11 +329,11 @@ async function showTeam() {
   main.querySelector('.team').innerHTML = `<p class="crumb"><a href="#inicio">‹ Inicio</a></p><h1>Avance del equipo</h1>
     <p class="lead">${rows.length} ${rows.length === 1 ? 'persona ha' : 'personas han'} iniciado sesión. ✓ es sección aprobada; el porcentaje es su mejor intento sin aprobar.</p>
     <div class="team-act"><button class="btn" id="teamCsv">Descargar Excel</button></div>
-    <div class="tscroll"><table class="cmp tteam"><thead><tr><th>Persona</th>${SECTIONS.map(s => `<th title="${escH(s.title)}">S${s.id}</th>`).join('')}<th>Última actividad</th><th><span class="sr">Acciones</span></th></tr></thead>
-    <tbody>${rows.map((r, i) => `<tr><th><b>${escH(r.nombre || 'Sin nombre')}</b>${role(r)}<small>${escH(r.correo || '')}</small></th>${SECTIONS.map(s => cell(r, s)).join('')}<td class="when">${fmtD(r.actualizado)}</td><td class="acts"><button class="linkbtn" data-reset="${i}">Reiniciar</button>${roleBtn(r, i)}</td></tr>`).join('') || `<tr><td colspan="${SECTIONS.length + 3}">Todavía nadie ha iniciado sesión.</td></tr>`}</tbody></table></div>
+    <div class="tscroll"><table class="cmp tteam"><thead><tr><th>Persona</th>${SECTIONS.map(s => `<th title="${escH(s.title)}">S${s.id}</th>`).join('')}${sup ? '<th title="Tiempo con el curso abierto y en uso">Tiempo total</th><th>Últimos 7 días</th>' : ''}<th>Última actividad</th><th><span class="sr">Acciones</span></th></tr></thead>
+    <tbody>${rows.map((r, i) => `<tr><th><b>${escH(r.nombre || 'Sin nombre')}</b>${role(r)}<small>${escH(r.correo || '')}</small></th>${SECTIONS.map(s => cell(r, s)).join('')}${sup ? `<td class="when" title="${SECTIONS.map(s => `S${s.id}: ${fmtT(r.resumen?.tiempo?.sec?.[s.id])}`).join(' · ')}">${fmtT(r.resumen?.tiempo?.total)}</td><td class="when">${fmtT(r.resumen?.tiempo?.semana)}</td>` : ''}<td class="when">${fmtD(r.actualizado)}</td><td class="acts"><button class="linkbtn" data-reset="${i}">Reiniciar</button>${roleBtn(r, i)}</td></tr>`).join('') || `<tr><td colspan="${SECTIONS.length + (sup ? 5 : 3)}">Todavía nadie ha iniciado sesión.</td></tr>`}</tbody></table></div>
     <h2 class="team-h2">Preguntas que más falla el equipo</h2>
     ${hardest(rows)}`;
-  $('#teamCsv').onclick = () => teamCsv(rows);
+  $('#teamCsv').onclick = () => teamCsv(rows, sup);
   if (sup) main.querySelector('.team-act').insertAdjacentHTML('beforeend', '<p class="small">Como super admin puedes dar o quitar el rol de administrador. Un admin ve todas las secciones, las soluciones, este panel y la clase en vivo, pero no puede cambiar roles.</p>');
   $$('[data-role]').forEach(b => b.onclick = async () => {
     const r = rows[+b.dataset.role], mail = r.correo.toLowerCase(), on = !admins.includes(mail);
@@ -364,10 +364,10 @@ function hardest(rows) {
   if (!list.length) return '<p class="lead">Todavía no hay respuestas suficientes.</p>';
   return `<div class="tscroll"><table class="cmp thard"><thead><tr><th>Pregunta</th><th>Sección</th><th>Personas que fallaron</th><th>Intentos fallidos</th></tr></thead><tbody>${list.map(([k, a]) => { const l = qLabel(k); return `<tr><td><small>${l.type}</small>${escH(l.text)}</td><td>S${l.sid}</td><td>${a.failed} de ${a.people}</td><td>${a.f} de ${a.n}</td></tr>`; }).join('')}</tbody></table></div>`;
 }
-function teamCsv(rows) {
+function teamCsv(rows, sup) {
   const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const head = ['Nombre', 'Correo', ...SECTIONS.map(s => `S${s.id} ${s.title}`), 'Secciones aprobadas', 'Última actividad'];
-  const body = rows.map(r => [r.nombre, r.correo, ...SECTIONS.map(s => r.resumen?.aprobadas?.includes(s.id) ? 'Aprobada' : r.resumen?.mejor?.[s.id] !== undefined ? Math.round(r.resumen.mejor[s.id] * 100) + '%' : ''), r.resumen?.aprobadas?.length || 0, r.actualizado ? r.actualizado.toLocaleString('es-CL') : '']);
+  const head = ['Nombre', 'Correo', ...SECTIONS.map(s => `S${s.id} ${s.title}`), 'Secciones aprobadas', ...(sup ? ['Minutos totales', 'Minutos últimos 7 días'] : []), 'Última actividad'];
+  const body = rows.map(r => [r.nombre, r.correo, ...SECTIONS.map(s => r.resumen?.aprobadas?.includes(s.id) ? 'Aprobada' : r.resumen?.mejor?.[s.id] !== undefined ? Math.round(r.resumen.mejor[s.id] * 100) + '%' : ''), r.resumen?.aprobadas?.length || 0, ...(sup ? [Math.round((r.resumen?.tiempo?.total || 0) / 60), Math.round((r.resumen?.tiempo?.semana || 0) / 60)] : []), r.actualizado ? r.actualizado.toLocaleString('es-CL') : '']);
   const csv = '\ufeff' + [head, ...body].map(l => l.map(q).join(';')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -981,6 +981,37 @@ $('#modeBtn').onclick = () => {
   paintMode();
 };
 paintMode();
+
+/* tiempo de estudio: cuenta solo con la pestaña visible y actividad reciente */
+{
+  let last = Date.now(), tick = 0;
+  ['pointerdown', 'keydown', 'scroll', 'mousemove', 'touchstart'].forEach(ev => addEventListener(ev, () => { last = Date.now(); }, { passive: true }));
+  setInterval(() => {
+    if (document.visibilityState !== 'visible' || Date.now() - last > 120000) return;
+    const T = (S.time ||= { total: 0, sec: {}, days: {} }), m = location.hash.match(/^#(?:seccion|evaluacion|clase)-(\d)$/), day = new Date().toISOString().slice(0, 10);
+    T.total += 15; if (m) T.sec[m[1]] = (T.sec[m[1]] || 0) + 15; T.days[day] = (T.days[day] || 0) + 15;
+    const keep = Object.keys(T.days).sort().slice(-30); for (const d of Object.keys(T.days)) if (!keep.includes(d)) delete T.days[d];
+    if (++tick % 4 === 0) save();
+  }, 15000);
+}
+const fmtT = sec => { sec = Math.round(sec || 0); if (sec < 60) return sec ? '<1 min' : '–'; const h = Math.floor(sec / 3600), m = Math.round(sec % 3600 / 60); return h ? `${h} h ${m} min` : `${m} min`; };
+
+/* menú de opciones: hoja de referencia y reiniciar mi avance */
+{
+  const ob = $('#optBtn'), ol = $('#optList'), rb = $('#resetMine'), rn = $('#resetNote');
+  const shut = () => { ol.hidden = true; ob.setAttribute('aria-expanded', 'false'); rb.classList.remove('sure'); rb.textContent = 'Reiniciar mi avance'; rn.hidden = true; };
+  ob.onclick = e => { e.stopPropagation(); if (ol.hidden) { ol.hidden = false; ob.setAttribute('aria-expanded', 'true'); ol.querySelector('a,button').focus(); } else shut(); };
+  ol.onclick = e => e.stopPropagation();
+  ol.querySelector('a').onclick = shut;
+  document.addEventListener('click', () => { if (!ol.hidden) shut(); });
+  ol.addEventListener('keydown', e => { if (e.key === 'Escape') { shut(); ob.focus(); } });
+  rb.onclick = () => {
+    if (!rb.classList.contains('sure')) { rb.classList.add('sure'); rb.textContent = 'Sí, borrar todo mi avance'; rn.hidden = false; return; }
+    window.Curso.replace({ owner: S.owner, admin: S.admin, resetSeen: S.resetSeen });
+    save();
+    shut(); go('inicio'); toast('Listo: tu avance se reinició. Empiezas desde la sección 1.');
+  };
+}
 
 /* ---------- arranque ---------- */
 const start = d => { load(d); route(); };

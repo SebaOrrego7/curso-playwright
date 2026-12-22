@@ -10,6 +10,10 @@ const FIREBASE_CONFIG = {
   appId: '1:821843276360:web:1174d1dce9e08308149e7d'
 };
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
+// Asistente IA (Gemini gratis con Firebase AI Logic). La clave del sitio de reCAPTCHA es pública: protege la IA con App Check.
+const RECAPTCHA_SITE_KEY = '';
+const AI_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+const AI_DAILY = 40; // mensajes por persona al día, para cuidar la cuota gratuita
 const C = window.Curso;
 const box = document.getElementById('authBox');
 const team = document.getElementById('teamLink');
@@ -35,18 +39,30 @@ async function start() {
   const [{ initializeApp }, A, F] = fb;
   C.requireLogin = true; C.refresh();
   const app = initializeApp(FIREBASE_CONFIG);
+  if (RECAPTCHA_SITE_KEY) {
+    try { const AC = await import(SDK + 'firebase-app-check.js'); AC.initializeAppCheck(app, { provider: new AC.ReCaptchaV3Provider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true }); }
+    catch (e) { console.warn('App Check', e); }
+  }
+  setupChat(app);
   const auth = A.getAuth(app);
   const db = F.getFirestore(app);
   let user = null, timer = null, ready = false;
 
   const clean = s => { const o = JSON.parse(JSON.stringify(s)); delete o.admin; delete o.owner; return o; };
-  const summary = s => ({ aprobadas: Object.keys(s.passed || {}).filter(k => s.passed[k]).map(Number), mejor: s.best || {}, vistas: s.seen || {}, fallas: s.stats || {} });
+  const summary = s => ({ aprobadas: Object.keys(s.passed || {}).filter(k => s.passed[k]).map(Number), mejor: s.best || {}, vistas: s.seen || {}, fallas: s.stats || {}, tiempo: tiempo(s.time) });
+  function tiempo(t) {
+    if (!t) return { total: 0, sec: {}, semana: 0 };
+    const from = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
+    return { total: t.total || 0, sec: t.sec || {}, semana: Object.entries(t.days || {}).filter(([d]) => d >= from).reduce((n, [, v]) => n + v, 0) };
+  }
   function merge(local, cloud) {
     const o = JSON.parse(JSON.stringify(cloud));
     for (const k of ['passed', 'studied']) for (const [id, v] of Object.entries(local[k] || {})) if (v) (o[k] ||= {})[id] = true;
     for (const k of ['best', 'seen']) for (const [id, v] of Object.entries(local[k] || {})) (o[k] ||= {})[id] = Math.max(o[k][id] ?? -1, v);
     o.drafts = { ...(local.drafts || {}), ...(cloud.drafts || {}) };
     o.att = { ...(local.att || {}), ...(cloud.att || {}) };
+    if (local.time) { const t = (o.time ||= { total: 0, sec: {}, days: {} }); t.total = Math.max(t.total || 0, local.time.total || 0);
+      for (const k of ['sec', 'days']) for (const [id, v] of Object.entries(local.time[k] || {})) (t[k] ||= {})[id] = Math.max(t[k][id] || 0, v); }
     for (const [k, v] of Object.entries(local.stats || {})) { const c = (o.stats ||= {})[k]; o.stats[k] = c ? { n: Math.max(c.n, v.n), f: Math.max(c.f, v.f) } : v; }
     return o;
   }
@@ -122,6 +138,7 @@ async function start() {
   A.onAuthStateChanged(auth, async u => {
     user = u; ready = false; team.hidden = true; adm.hidden = true; C.role = null; C.user = u ? { name: u.displayName || '' } : null;
     C.authKnown = true;
+    chatAuth(u);
     draw();
     watchLive(u);
     if (!u) return C.refresh();
@@ -152,3 +169,95 @@ async function start() {
   });
 }
 start();
+
+/* ===== Chat con la IA ===== */
+let chatAuth = () => {};
+function setupChat(app) {
+  const fab = document.getElementById('aiFab'), pane = document.getElementById('aiPane');
+  const log = pane.querySelector('.ai-log'), form = pane.querySelector('form'), ta = pane.querySelector('textarea'), send = pane.querySelector('.ai-send');
+  let who = null, model = null, chat = null, busy = false, mi = 0;
+  const KEYD = 'pw-curso-qa.ia-dia';
+  const blocked = () => /^#evaluacion-/.test(location.hash);
+  const md = t => esc(t)
+    .replace(/```[a-z]*\n?([\s\S]*?)```/g, (_, x) => `<pre><code>${x.replace(/\n$/, '')}</code></pre>`)
+    .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
+    .replace(/^\s*[-*] (.+)$/gm, '<li>$1</li>').replace(/(<li>[\s\S]*?<\/li>)(?!\s*<li>)/g, '<ul>$1</ul>')
+    .replace(/\n{2,}/g, '<br><br>').replace(/(?<!>)\n(?!<)/g, '<br>')
+    .replace(/(<br>)+(?=<pre|<ul)/g, '').replace(/(<\/pre>|<\/ul>)(<br>)+/g, '$1');
+  const where = () => { const m = location.hash.match(/(\d)/), s = m && SECTIONS.find(x => x.id === +m[1]); return s ? `El alumno está en la sección ${s.id}: «${s.title}».` : 'El alumno está en la portada del curso.'; };
+  const SYS = `Eres el asistente de PlayLabQA, un curso en español para QA funcionales que aprenden a automatizar con Playwright y Cucumber.js (estructura con World, features, steps y pages).
+Responde en español de Chile neutro, claro y breve (máximo unas 150 palabras salvo que pidan más), con ejemplos de código cortos en JavaScript cuando ayuden.
+Solo respondes dudas de QA, testing, automatización, Playwright, Cucumber, JavaScript, Git, CI y desarrollo de software en general. Si preguntan otra cosa, di con amabilidad que solo ayudas con QA y desarrollo, y sugiere una pregunta relacionada.
+No entregues soluciones completas de ejercicios de evaluación: guía con pistas y explica el concepto. No inventes APIs: si no estás seguro, dilo.`;
+  const used = () => { try { const d = JSON.parse(localStorage.getItem(KEYD) || '{}'); return d.day === new Date().toDateString() ? d.n : 0; } catch { return 0; } };
+  const bump = () => { try { localStorage.setItem(KEYD, JSON.stringify({ day: new Date().toDateString(), n: used() + 1 })); } catch {} };
+  const add = (cls, html) => { const d = document.createElement('div'); d.className = 'ai-msg ' + cls; d.innerHTML = html; log.append(d); log.scrollTop = log.scrollHeight; return d; };
+  const empty = () => {
+    log.innerHTML = `<div class="ai-empty"><p><b>Hola${who ? ' ' + esc(who.split(' ')[0]) : ''}.</b> Pregúntame lo que quieras de QA, Playwright o Cucumber.</p>
+      <div class="ai-sug">${['¿Qué localizador uso para un botón?', '¿Cómo espero a que algo termine de cargar?', 'Explícame el World de Cucumber', '¿Qué es un test intermitente?'].map(s => `<button type="button">${s}</button>`).join('')}</div></div>`;
+    log.querySelectorAll('.ai-sug button').forEach(b => b.onclick = () => { ta.value = b.textContent; ask(); });
+  };
+  const sync = () => {
+    const off = !who || blocked();
+    fab.hidden = off;
+    if (off && !pane.hidden) close();
+  };
+  const open = () => { pane.hidden = false; fab.setAttribute('aria-expanded', 'true'); document.body.classList.add('ai-open'); if (!log.children.length) empty(); setTimeout(() => ta.focus(), 50); };
+  const close = () => { pane.hidden = true; fab.setAttribute('aria-expanded', 'false'); document.body.classList.remove('ai-open'); fab.focus({ preventScroll: true }); };
+  fab.onclick = () => pane.hidden ? open() : close();
+  pane.querySelector('.ai-x').onclick = close;
+  pane.querySelector('.ai-new').onclick = () => { chat = null; log.innerHTML = ''; empty(); ta.focus(); };
+  pane.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'; send.disabled = !ta.value.trim() || busy; });
+  ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } });
+  form.onsubmit = e => { e.preventDefault(); ask(); };
+  addEventListener('hashchange', sync);
+  chatAuth = u => { who = u ? (u.displayName || '') : null; chat = null; log.innerHTML = ''; sync(); };
+
+  async function getChat() {
+    if (chat) return chat;
+    if (!model) {
+      const AI = await import(SDK + 'firebase-ai.js');
+      const ai = AI.getAI(app, { backend: new AI.GoogleAIBackend() });
+      model = AI_MODELS.map(m => AI.getGenerativeModel(ai, { model: m, systemInstruction: SYS, generationConfig: { maxOutputTokens: 900, temperature: 0.4 } }));
+    }
+    return (chat = { i: 0, history: [] });
+  }
+  async function ask() {
+    const q = ta.value.trim();
+    if (!q || busy) return;
+    if (blocked()) { close(); return; }
+    if (used() >= AI_DAILY) { add('err', 'Llegaste al límite de preguntas de hoy. Mañana se renueva.'); return; }
+    log.querySelector('.ai-empty')?.remove();
+    add('me', esc(q));
+    ta.value = ''; ta.style.height = 'auto'; busy = true; send.disabled = true;
+    const out = add('bot typing', '<span class="ai-dots"><i></i><i></i><i></i></span>');
+    try {
+      const st = await getChat();
+      let text = '', lastErr;
+      for (let k = st.i; k < model.length; k++) {
+        try {
+          const s = model[k].startChat({ history: st.history });
+          const r = await s.sendMessageStream(`${where()}\n\n${q}`);
+          for await (const ch of r.stream) { text += ch.text(); out.classList.remove('typing'); out.innerHTML = md(text); log.scrollTop = log.scrollHeight; }
+          st.i = k; lastErr = null; break;
+        } catch (e) { lastErr = e; if (!/404|not found|429|quota|exhausted|unavailable|503/i.test(String(e.message || e))) break; }
+      }
+      if (lastErr) throw lastErr;
+      st.history.push({ role: 'user', parts: [{ text: q }] }, { role: 'model', parts: [{ text }] });
+      if (st.history.length > 16) st.history.splice(0, st.history.length - 16);
+      bump();
+    } catch (e) {
+      console.warn('IA', e);
+      const m = String(e.message || e);
+      out.className = 'ai-msg err';
+      out.textContent = /app.?check|403|permission|api.*not.*enabled|SERVICE_DISABLED/i.test(m)
+        ? (C.S.admin ? 'El asistente aún no está activado en Firebase (AI Logic o App Check). Revisa los pasos que te dejé.' : 'El asistente todavía no está disponible. Inténtalo más tarde.')
+        : /429|quota|exhausted/i.test(m) ? 'La IA está con mucha demanda ahora. Prueba de nuevo en un minuto.'
+        : 'No pude responder. Revisa tu conexión e inténtalo otra vez.';
+    }
+    busy = false; send.disabled = !ta.value.trim();
+    ta.focus();
+  }
+}
