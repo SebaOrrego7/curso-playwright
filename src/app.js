@@ -30,6 +30,8 @@ const num = (v, max = Number.MAX_SAFE_INTEGER) => typeof v === 'number' && v > 0
 const pairs = v => isObj(v) ? Object.entries(v).filter(([k]) => k !== '__proto__') : [];
 const T_MAX = 2000 * 3600, DAY = 86400;   // topes de tiempo de estudio, en segundos: 2.000 horas en total y 24 en un día
 const cleanDays = o => Object.fromEntries(pairs(o).filter(([d, v]) => /^\d{4}-\d\d-\d\d$/.test(d) && num(v)).map(([d, v]) => [d, num(v, DAY)]));
+// los días del tiempo de estudio van en hora de Chile: lo estudiado a las 22:00 cuenta para ese mismo día
+const dayCL = (t = Date.now()) => { try { return new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Santiago' }); } catch { return new Date(t).toISOString().slice(0, 10); } };
 const ints = v => Array.isArray(v) && v.every(Number.isInteger);
 
 /* Todo lo que llega de fuera (localStorage o la nube) pasa por aquí: lo que no tiene la forma esperada se descarta. */
@@ -433,12 +435,16 @@ function showClase(id) {
   if (!s || !c || (guest && L?.seccion !== id)) { toast(L ? 'La clase en vivo es de otra sección.' : 'El práctico se abre cuando el administrador inicia la clase.'); return go(L ? 'clase-' + L.seccion : 'inicio'); }
   renderTop();
   main.innerHTML = sectionHead(s, 'c') + `<section class="clase">
-    ${guest ? `<p class="lead">Práctico de la clase en vivo. Conversen las preguntas y resuelvan los ejercicios en el laboratorio; no cuentan para tu evaluación.</p>`
-      : `<p class="lead">${c.intro} Las preguntas y ejercicios son distintos a los de la evaluación.</p>
+    ${guest ? `<p class="lead">Clase en vivo: un resumen del módulo, un repaso general y dos laboratorios para hacer en conjunto. No cuentan para tu evaluación. Después de la clase sigue con «Estudio» y luego la «Evaluación».</p>`
+      : `<p class="lead">${c.intro} Orden sugerido: explica el resumen del módulo, conversen el repaso y hagan los dos laboratorios juntos. Después cada persona estudia sola y hace la evaluación. Las preguntas y ejercicios son distintos a los de la evaluación.</p>
     ${window.Curso.setLive ? `<div class="live-ctl"></div>` : `<p class="small">Para activar la clase en vivo para todo el equipo, abre el curso desde el sitio publicado con tu cuenta de Google.</p>`}`}
-    <h2>Preguntas para conversar</h2>
+    <h2>De qué trata este módulo</h2>
+    <div class="cl-res"><p>${c.resumen}</p>
+      <p class="cl-sub">Al terminar podrán:</p><ul class="cl-keys">${c.claves.map(k => `<li>${k}</li>`).join('')}</ul>
+      <p class="cl-sub">Lecciones del módulo (las ven después en «Estudio»):</p><ol class="cl-less">${s.lessons.map(l => `<li>${l.t}</li>`).join('')}</ol></div>
+    <h2>Repaso general</h2>
     <ol class="cl-q">${c.preguntas.map(p => `<li><p>${p.q}</p>${guest ? '' : `<details><summary>Respuesta sugerida</summary><p>${p.g}</p></details>`}</li>`).join('')}</ol>
-    <h2>Ejercicios para resolver juntos</h2>
+    <h2>Laboratorio en conjunto</h2>
     <div class="cl-ex">${c.ejercicios.map((e, i) => `<article class="cl-card"><h3>${i + 1}. ${e.t}</h3>${e.task}
       ${e.app ? `<button class="btn" data-lab="${i}">Abrir en el laboratorio</button>` : guest ? '<p class="small">Resuélvanlo en la pizarra con el grupo.</p>' : `<details><summary>Ver propuesta</summary><pre><code class="${/^Feature|Scenario/m.test(e.sol) ? 'gk' : ''}">${escH(e.sol)}</code></pre></details>`}</article>`).join('')}</div>
     <div id="clLab"></div></section>`;
@@ -602,7 +608,7 @@ function teamRow(d) {
     for (const s of SECTIONS) { const n = isObj(x.intentos) ? x.intentos[s.id] : undefined; if (Number.isInteger(n) && n > 0) r.intentos[s.id] = Math.min(n, 999); }
     for (const [k, v] of pairs(x.fallas)) if (isObj(v) && qLabel(k)) { const n = Math.floor(num(v.n, 9999)); r.fallas[k] = { n, f: Math.min(Math.floor(num(v.f)), n) }; }
     if (isObj(x.tiempo)) {
-      const t = x.tiempo, day = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10), from = day(6), to = day(0);
+      const t = x.tiempo, day = n => dayCL(Date.now() - n * 864e5), from = day(6), to = day(0);
       r.tiempo.total = num(t.total, T_MAX); for (const s of SECTIONS) r.tiempo.sec[s.id] = isObj(t.sec) ? num(t.sec[s.id], T_MAX) : 0;
       // los últimos 7 días se suman al abrir el panel. Un resumen antiguo trae solo la suma hecha al guardar: vale si se guardó hace menos de 7 días
       r.tiempo.semana = isObj(t.dias) ? Object.entries(cleanDays(t.dias)).reduce((n, [d, v]) => d >= from && d <= to ? n + v : n, 0)
@@ -871,7 +877,7 @@ function teamCsv(rows, sup) {
   const csv = '\ufeff' + [head, ...body].map(l => l.map(q).join(';')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = `avance-equipo-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `avance-equipo-${dayCL()}.csv`;
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
@@ -923,9 +929,9 @@ function drawTabs() { const n = $('.tabs[data-s]', main); if (n) n.innerHTML = t
 function tabsHtml(s, tab) {
   const qOpen = studyDone(s.id);
   return `
+      ${(S.admin || window.Curso?.live?.seccion === s.id) && typeof CLASE !== 'undefined' && CLASE[s.id] ? `<a href="#clase-${s.id}" class="adm-tab ${tab === 'c' ? 'on' : ''}" ${tab === 'c' ? 'aria-current="page"' : ''}>Clase</a>` : ''}
       <a href="#seccion-${s.id}" class="${tab === 'e' ? 'on' : ''}" ${tab === 'e' ? 'aria-current="page"' : ''}>Estudio</a>
-      <a ${qOpen ? `href="#evaluacion-${s.id}"` : 'aria-disabled="true" title="Termina las lecciones para abrir la evaluación"'} class="${tab === 'q' ? 'on' : ''} ${qOpen ? '' : 'off'}">Evaluación${S.passed[s.id] ? ` <em>${Math.round(S.best[s.id] * 100)}%</em>` : ''}</a>
-      ${(S.admin || window.Curso?.live?.seccion === s.id) && typeof CLASE !== 'undefined' && CLASE[s.id] ? `<a href="#clase-${s.id}" class="adm-tab ${tab === 'c' ? 'on' : ''}" ${tab === 'c' ? 'aria-current="page"' : ''}>Para la clase</a>` : ''}`;
+      <a ${qOpen ? `href="#evaluacion-${s.id}"` : 'aria-disabled="true" title="Termina las lecciones para abrir la evaluación"'} class="${tab === 'q' ? 'on' : ''} ${qOpen ? '' : 'off'}">Evaluación${S.passed[s.id] ? ` <em>${Math.round(S.best[s.id] * 100)}%</em>` : ''}</a>`;
 }
 let lessonIdx = {};
 function showStudy(id) {
@@ -1627,7 +1633,7 @@ paintMode();
     if (document.visibilityState !== 'visible' || Date.now() - last > 120000) return;
     const C = window.Curso; if (C.connecting || C.requireLogin && (!C.user || C.loading) || !myTurn()) return;
     pull(); if (C.user && S.owner !== C.user.uid) return;
-    const T = (S.time ||= { total: 0, sec: {}, days: {} }), m = location.hash.match(/^#(?:seccion|evaluacion|clase)-(\d)$/), day = new Date().toISOString().slice(0, 10);
+    const T = (S.time ||= { total: 0, sec: {}, days: {} }), m = location.hash.match(/^#(?:seccion|evaluacion|clase)-(\d)$/), day = dayCL();
     T.total += 15; if (m) T.sec[m[1]] = (T.sec[m[1]] || 0) + 15; T.days[day] = (T.days[day] || 0) + 15;
     const keep = Object.keys(T.days).sort().slice(-30); for (const d of Object.keys(T.days)) if (!keep.includes(d)) delete T.days[d];
     // siempre en este navegador, para que otra ventana siga desde aquí; a la nube cada 5 minutos (o antes, junto con otro guardado) para cuidar la cuota de Firebase

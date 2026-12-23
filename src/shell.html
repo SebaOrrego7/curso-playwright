@@ -157,6 +157,13 @@
 .tabs a.adm-tab{color:var(--acct)}
 .tabs a.adm-tab::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--acct);margin-right:8px;vertical-align:middle}
 .clase h2{margin:30px 0 12px;font-size:21px}
+.cl-res{max-width:78ch;background:var(--sea2);border-radius:var(--r);padding:16px 20px}
+.cl-res>p:first-child{margin:0 0 4px;font-size:17px}
+.cl-sub{margin:14px 0 6px;font-weight:700;font-size:15px}
+.cl-keys{margin:0;padding-left:20px;display:grid;gap:4px}
+.cl-less{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:8px;counter-reset:l}
+.cl-less li{counter-increment:l;font-size:14px;padding:4px 12px;border-radius:99px;border:1px solid var(--line);background:var(--sea)}
+.cl-less li::before{content:counter(l) '. ';color:var(--acct);font-weight:700}
 .cl-q{margin:0;padding-left:22px;display:grid;gap:12px;max-width:78ch}
 .cl-q li::marker{color:var(--acct);font-weight:700}
 .cl-q p{margin:0 0 4px;font-weight:600}

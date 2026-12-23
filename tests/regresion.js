@@ -424,7 +424,7 @@ Object.assign(casos, {
     assert.deepEqual([await e.locator('.gsel').count(), await e.locator('.glist').count(), await e.locator('.gbar').count()], [0, 0, 1]);
   },
   async semana() { // R3-02: los últimos 7 días se suman al abrir el panel; valores falsos o antiguos no lo rompen
-    const dia = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10), fila = (n, tiempo, hace = 0) => { docs['progreso/' + n] = { nombre: n, correo: n + '@x.cl', foto: '', estado: '{}', resumen: { aprobadas: [], mejor: {}, vistas: {}, fallas: {}, tiempo }, reinicio: null, actualizado: { __t: Date.now() - hace * 864e5 } }; };
+    const dia = n => new Date(Date.now() - n * 864e5).toLocaleDateString('en-CA', { timeZone: 'America/Santiago' }), fila = (n, tiempo, hace = 0) => { docs['progreso/' + n] = { nombre: n, correo: n + '@x.cl', foto: '', estado: '{}', resumen: { aprobadas: [], mejor: {}, vistas: {}, fallas: {}, tiempo }, reinicio: null, actualizado: { __t: Date.now() - hace * 864e5 } }; };
     fila('reciente', { total: 3600, sec: {}, dias: { [dia(0)]: 600, [dia(6)]: 300, [dia(7)]: 900 } }); fila('dejo', { total: 600, sec: {}, dias: { [dia(21)]: 600 } }, 21);
     fila('antigua', { total: 1200, sec: {}, semana: 1200 }, 1); fila('antiguadejo', { total: 1200, sec: {}, semana: 1200 }, 21);
     fila('enorme', { total: 9e15, sec: { 1: 9e15 }, dias: { [dia(0)]: 9e15, [dia(-300)]: 5000, x: 5 } }); fila('semanota', { total: 60, sec: {}, semana: 9e15 });
