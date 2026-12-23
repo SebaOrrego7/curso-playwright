@@ -109,255 +109,113 @@ const CLASE = {
   }
 };
 
-/* ===== El tema de la clase: lo que el administrador explica antes de los laboratorios =====
-   t: título de la parte; b: explicación con ejemplos (el código se escribe en JS y se muestra en el lenguaje elegido). */
-CLASE[1].tema = [
-  { t: 'Del caso manual al test automatizado', b: `<p>Un test automatizado es un caso de prueba manual escrito para que lo ejecute el computador. Tiene lo mismo que ya conocen: precondición, pasos y resultado esperado. La diferencia es que se ejecuta igual cada vez, en segundos, y a cualquier hora.</p>
-<table class="cmp"><thead><tr><th>Caso manual</th><th>Test con Playwright</th></tr></thead><tbody>
-<tr><td>1. Abrir la página de login</td><td><code>await page.goto('/login')</code></td></tr>
-<tr><td>2. Escribir el usuario</td><td><code>await page.getByLabel('Usuario').fill('standard_user')</code></td></tr>
-<tr><td>3. Hacer clic en «Ingresar»</td><td><code>await page.getByRole('button', { name: 'Ingresar' }).click()</code></td></tr>
-<tr><td>Resultado esperado: se ve el inventario</td><td><code>await expect(page).toHaveURL(/inventario/)</code></td></tr></tbody></table>
-<p>Lo que conviene automatizar primero: lo repetitivo, lo estable y lo que más duele si se rompe (login, compra, regresiones).</p>` },
-  { t: 'Qué es Playwright y cómo se instala', b: `<p>Playwright es una herramienta de Microsoft que abre un navegador real (Chromium, Firefox o WebKit) y lo maneja como lo haría una persona. Se instala en un proyecto con un solo comando:</p>
-<pre><code>npm init playwright@latest
-npx playwright test          # ejecuta todos los tests
-npx playwright test --ui     # abre la interfaz para verlos paso a paso
-npx playwright show-report   # abre el reporte HTML</code></pre>
-<p>El instalador crea la carpeta <code>tests/</code>, el archivo de configuración y un test de ejemplo para partir.</p>` },
-  { t: 'Anatomía de un test', b: `<p>Todo test tiene la misma forma. Léanlo en voz alta como si fuera un caso manual:</p>
-<pre><code>import { test, expect } from '@playwright/test';
-
-test('login con usuario válido', async ({ page }) => {
+/* ===== La historia de la clase: un caso de la Tienda Andes contado de principio a fin =====
+   Distinto al modo Estudio: aquí se cuenta qué pasó, por qué importa y qué decidió el equipo; la sintaxis en detalle queda en Estudio.
+   Personajes fijos de la temporada: Camila (QA del equipo), Diego (desarrollador) y Paula (dueña del producto).
+   t: título del capítulo; b: lo que se cuenta; p: pregunta para el grupo. El código se escribe en JS y se muestra en el lenguaje elegido. */
+CLASE[1].historia = { titulo: 'El viernes que se cayó el login', tema: [
+  { t: 'Viernes, 18:40', b: `<p>Es el último día antes del Cyber. Diego sube un cambio pequeño en el formulario de login: renombró un campo para que el código quedara «más ordenado». Nadie lo prueba porque «fue solo un nombre».</p>
+<p>A las 19:10 empiezan a llegar reclamos: nadie puede entrar a la Tienda Andes. Paula llama a Camila, que ya iba camino a su casa.</p>`, p: '¿Les ha pasado algo parecido? ¿Qué cambio «pequeño» les rompió algo grande?' },
+  { t: 'Lo que Camila hacía a mano', b: `<p>Camila tiene un caso manual de login que ejecuta antes de cada salida a producción. Tarda 3 minutos y lo hace bien, pero ese viernes nadie le avisó que había salida.</p>
+<p>El problema no era el caso de prueba, era que dependía de que una persona se acordara de ejecutarlo.</p>`, p: '¿Cuántas veces a la semana ejecutan ustedes el mismo caso a mano?' },
+  { t: 'El mismo caso, escrito para el computador', b: `<p>El lunes Camila toma su caso manual y lo escribe con Playwright. Son los mismos pasos que ya conocía, ahora escritos para que los ejecute el computador:</p>
+<pre><code>test('login con usuario válido', async ({ page }) => {
   await page.goto('/login');
   await page.getByLabel('Usuario').fill('standard_user');
   await page.getByLabel('Contraseña').fill('secret123');
   await page.getByRole('button', { name: 'Ingresar' }).click();
   await expect(page).toHaveURL(/inventario/);
 });</code></pre>
-<ul><li><code>test('nombre', ...)</code>: el nombre es el título del caso y aparece en el reporte.</li>
-<li><code>page</code>: una pestaña nueva y limpia para este test.</li>
-<li><code>expect</code>: el resultado esperado. Sin <code>expect</code>, el test no verifica nada.</li></ul>` },
-  { t: 'async y await: esperar a que cada paso termine', b: `<p>Cada acción en el navegador toma tiempo. <code>await</code> le dice al test «espera a que este paso termine antes de seguir». Por eso casi todas las líneas empiezan con <code>await</code>, y la función del test lleva <code>async</code>.</p>
-<pre><code>// ✗ Sin await: el clic se lanza y el test sigue sin esperar
-page.getByRole('button', { name: 'Ingresar' }).click();
-
-// ✓ Con await: el test espera a que el clic ocurra
-await page.getByRole('button', { name: 'Ingresar' }).click();</code></pre>
-<p>Olvidar un <code>await</code> es el error más común al empezar: el test puede pasar en verde sin haber hecho lo que creemos.</p>` },
-  { t: 'Leer el resultado: verde, rojo y por qué', b: `<p>Cuando un test falla, Playwright dice qué esperaba, qué encontró y en qué línea. Ejemplo:</p>
-<pre><code>Error: expect(page).toHaveURL(expected) failed
-Expected pattern: /inventario/
-Received string:  "https://demo.qa-lab.cl/login"
-  at prueba.spec.ts:8</code></pre>
-<p>Se lee así: esperábamos llegar al inventario, pero seguimos en el login. Lo siguiente es revisar si la contraseña estaba bien o si el botón de verdad se presionó. Con <b>Codegen</b> (<code>npx playwright codegen</code>) pueden grabar lo que hacen en el navegador y ver el código que genera, para aprender cómo se escribe cada paso.</p>` }
-];
-CLASE[2].tema = [
-  { t: 'Por qué importa cómo encontramos un elemento', b: `<p>Un test se rompe con mucha más frecuencia por un localizador frágil que por un bug real. Si buscamos un botón por su clase CSS o por su posición en la página, cualquier cambio de diseño rompe el test aunque la app funcione bien.</p>
-<pre><code>// ✗ Frágil: depende del diseño
-page.locator('div.form > button.btn-primary:nth-child(3)');
-
-// ✓ Robusto: lo encuentra como lo encuentra un usuario
-page.getByRole('button', { name: 'Ingresar' });</code></pre>
-<p>La regla: buscar los elementos como los ve y los nombra una persona.</p>` },
-  { t: 'getByRole: el primero de la lista', b: `<p><code>getByRole</code> busca por el tipo de elemento (botón, enlace, encabezado, casilla) y su nombre visible. Es el mismo criterio que usan los lectores de pantalla, así que además ayuda a revisar la accesibilidad.</p>
-<pre><code>await page.getByRole('button', { name: 'Agregar al carrito' }).click();
-await page.getByRole('link', { name: 'Inventario' }).click();
-await expect(page.getByRole('heading', { name: 'Tu carrito' })).toBeVisible();
-await page.getByRole('checkbox', { name: 'Recordarme' }).check();</code></pre>` },
-  { t: 'getByLabel, getByText, getByPlaceholder y getByTestId', b: `<ul><li><b>getByLabel</b>: campos de formulario por su etiqueta. <code>page.getByLabel('Correo')</code></li>
-<li><b>getByText</b>: textos que no son botones ni enlaces. <code>page.getByText('Pedido confirmado')</code></li>
-<li><b>getByPlaceholder</b>: campos sin etiqueta, por el texto gris de ayuda. <code>page.getByPlaceholder('Buscar producto')</code></li>
-<li><b>getByTestId</b>: cuando nada de lo anterior sirve, desarrollo agrega <code>data-testid</code>. <code>page.getByTestId('total-carrito')</code></li></ul>
-<p>Orden recomendado: getByRole › getByLabel › getByText › getByTestId. CSS y XPath quedan como último recurso.</p>` },
-  { t: 'Cuando hay varios iguales: filtrar y acotar', b: `<p>Si un localizador encuentra varios elementos y queremos hacer clic, Playwright se detiene con <b>strict mode violation</b>. No es un bug de la app: el test tiene que decir cuál quiere.</p>
-<pre><code>// Hay un botón «Agregar» por producto: acotamos a la tarjeta de la mochila
-const tarjeta = page.getByRole('listitem').filter({ hasText: 'Mochila urbana' });
-await tarjeta.getByRole('button', { name: 'Agregar' }).click();
-
-// Para contar no hace falta elegir uno
-await expect(page.getByRole('listitem')).toHaveCount(6);</code></pre>` },
-  { t: 'Herramientas para encontrar el localizador', b: `<p>No hay que adivinar. En el laboratorio del curso usen <b>«Probar la app»</b> y luego <b>«Ver localizador»</b>: al tocar un elemento se muestra el localizador sugerido y cuántos elementos encuentra. En su proyecto real, lo mismo se hace con:</p>
-<pre><code>npx playwright codegen https://su-app.com   # graba y sugiere localizadores
-npx playwright test --ui                    # botón «Pick locator»</code></pre>
-<p>Un buen localizador encuentra <b>exactamente 1</b> elemento y se entiende sin ver el HTML.</p>` }
-];
-CLASE[3].tema = [
-  { t: 'Las acciones: lo que hace el usuario', b: `<p>Cada paso de un caso manual se convierte en una acción sobre un localizador:</p>
-<pre><code>await page.getByLabel('Nombre').fill('Tony Stark');          // escribir
-await page.getByRole('button', { name: 'Guardar' }).click();  // clic
-await page.getByLabel('País').selectOption('Chile');          // elegir en una lista
-await page.getByRole('checkbox', { name: 'Acepto' }).check(); // marcar
-await page.getByLabel('Buscar').press('Enter');               // tecla</code></pre>
-<p><code>fill</code> borra lo que había antes de escribir, igual que seleccionar todo y escribir encima.</p>` },
-  { t: 'Las aserciones: el resultado esperado', b: `<p>Un test sin aserciones solo demuestra que la página no explotó. <code>expect</code> es el «resultado esperado» del caso manual:</p>
-<pre><code>await expect(page).toHaveURL(/carrito/);
-await expect(page.getByRole('heading', { name: 'Tu carrito' })).toBeVisible();
-await expect(page.getByTestId('total')).toHaveText('$59.990');
-await expect(page.getByRole('listitem')).toHaveCount(2);
-await expect(page.getByRole('button', { name: 'Pagar' })).toBeEnabled();</code></pre>
-<p>Elijan la aserción más precisa: <code>toHaveText</code> compara el texto completo y <code>toContainText</code> solo una parte. Elegir mal puede ocultar un bug.</p>` },
-  { t: 'Esperas automáticas: nada de pausas fijas', b: `<p>Playwright espera solo: antes de hacer clic comprueba que el elemento exista, se vea, esté habilitado y no se mueva. Las aserciones reintentan hasta 5 segundos.</p>
-<pre><code>// ✗ Pausa fija: lenta si la app es rápida, insuficiente si es lenta
-await page.waitForTimeout(3000);
-
-// ✓ Espera a que aparezca lo que importa
+<p>Lo deja corriendo automáticamente en cada cambio de Diego. Ya no depende de que alguien se acuerde.</p>`, p: 'Si tuvieran que elegir un solo caso para automatizar mañana, ¿cuál sería y por qué?' },
+  { t: 'El test que pasaba sin probar nada', b: `<p>La primera versión de Camila no tenía la última línea, la del <code>expect</code>. El test pasaba en verde aunque el login estuviera roto, porque solo hacía clics y nunca revisaba el resultado.</p>
+<p>Se dio cuenta cuando Diego rompió el login a propósito para probarla y el test siguió en verde. Desde ese día su regla es que todo test termina verificando lo que vería el usuario.</p>`, p: '¿Qué verificarían al final de su caso para estar seguros de que funcionó?' },
+  { t: 'El viernes siguiente', b: `<p>Diego vuelve a cambiar el formulario. Esta vez el test falla en 20 segundos con un mensaje claro: esperaba llegar al inventario y seguía en el login. Diego lo arregla antes de subirlo y nadie se entera.</p>
+<p>Camila no trabajó menos: dejó de repetir el mismo caso y usó ese tiempo para explorar las partes nuevas de la tienda.</p>`, p: 'Ahora lo hacemos nosotros: vamos al laboratorio y escribimos juntos el test de Camila.' }
+]};
+CLASE[2].historia = { titulo: 'El rediseño que rompió 40 tests', tema: [
+  { t: 'La tienda se pone bonita', b: `<p>Paula contrata una agencia para modernizar la Tienda Andes. Cambian colores, mueven botones y reordenan las tarjetas de productos. La tienda funciona igual que antes.</p>
+<p>A la mañana siguiente, 40 de los 55 tests automáticos están en rojo.</p>`, p: 'Si la tienda funciona igual, ¿por qué fallaron los tests?' },
+  { t: 'Cómo estaban buscando los botones', b: `<p>Camila revisa los tests que heredó de un equipo anterior. Buscaban los elementos por cómo estaban dibujados, no por lo que eran:</p>
+<pre><code>page.locator('div.card:nth-child(3) > button.btn-green');</code></pre>
+<p>«El tercer botón verde dentro de una tarjeta». Con el rediseño ya no era verde ni el tercero. Los tests estaban probando el diseño, no la tienda.</p>`, p: '¿Cómo le describirían ese botón a una persona por teléfono?' },
+  { t: 'Buscar como lo haría un usuario', b: `<p>Camila reescribe los tests pensando en cómo una persona encuentra las cosas: «el botón Agregar de la Mochila urbana».</p>
+<pre><code>const mochila = page.getByRole('listitem').filter({ hasText: 'Mochila urbana' });
+await mochila.getByRole('button', { name: 'Agregar' }).click();</code></pre>
+<p>Mientras la tarjeta diga «Mochila urbana» y el botón diga «Agregar», el test la encuentra, sin importar el color o el orden.</p>`, p: 'Entre todos: ¿qué localizador usarían para el campo de búsqueda de la tienda?' },
+  { t: 'Cuando no hay cómo nombrarlo', b: `<p>Queda un caso difícil: el total del carrito es solo un número, sin etiqueta. Camila le pide a Diego que agregue un identificador para pruebas:</p>
+<pre class="tree">&lt;span data-testid="total-carrito"&gt;$59.990&lt;/span&gt;</pre>
+<p>Diego lo agrega en 2 minutos. Desde ahí la regla del equipo es que, cuando algo no se puede nombrar como lo haría un usuario, se pide un <code>data-testid</code>.</p>`, p: '¿En su app hay elementos que no tienen texto ni etiqueta? ¿Cuáles?' },
+  { t: 'El segundo rediseño', b: `<p>Seis meses después, la agencia vuelve con otro rediseño. Esta vez fallan 2 tests de 55, y ambos por un bug real: el botón «Pagar» quedó escondido detrás del pie de página en pantallas pequeñas.</p>
+<p>Los tests dejaron de romperse por el diseño y empezaron a encontrar problemas que de verdad afectaban a los usuarios.</p>`, p: 'Vamos al laboratorio: usen «Probar la app» y «Ver localizador» para encontrar juntos los localizadores de la tienda.' }
+]};
+CLASE[3].historia = { titulo: 'El test que fallaba solo los lunes', tema: [
+  { t: 'Un test caprichoso', b: `<p>El test de compra de Camila pasa toda la semana, pero los lunes en la mañana falla. Si lo vuelve a ejecutar, pasa. El equipo empieza a ignorarlo: «ese test es así».</p>
+<p>Un test en el que nadie confía es peor que no tener test, porque cuando falle de verdad, nadie lo va a mirar.</p>`, p: '¿Tienen tests o procesos «caprichosos» que todos ignoran?' },
+  { t: 'La pausa de 2 segundos', b: `<p>Camila revisa el código y encuentra esto:</p>
+<pre><code>await page.getByRole('button', { name: 'Pagar' }).click();
+await page.waitForTimeout(2000);
+await page.getByText('Pedido confirmado').isVisible();</code></pre>
+<p>Los lunes el servidor está lento porque procesa los pedidos del fin de semana. El pago tardaba 3 segundos y el test solo esperaba 2.</p>`, p: '¿Cuánto debería esperar el test: 2 segundos, 5, 10? ¿Cómo saberlo?' },
+  { t: 'Esperar lo que importa, no un tiempo fijo', b: `<p>La respuesta es que no hay que elegir un número. Playwright puede esperar a que aparezca el resultado:</p>
+<pre><code>await page.getByRole('button', { name: 'Pagar' }).click();
 await expect(page.getByText('Pedido confirmado')).toBeVisible();</code></pre>
-<p>Si la app muestra un spinner de 2 segundos, no hay que hacer nada especial: la aserción espera a que aparezca el resultado.</p>` },
-  { t: 'expect.soft: revisar varias cosas sin cortar el test', b: `<p>Un <code>expect</code> normal detiene el test en el primer error. <code>expect.soft</code> anota el error y sigue, útil para revisar varios campos de una misma pantalla:</p>
-<pre><code>await expect.soft(page.getByTestId('nombre')).toHaveText('Kylian Mbappé');
-await expect.soft(page.getByTestId('pais')).toHaveText('Francia');
-await expect.soft(page.getByTestId('correo')).toHaveText('kylian@x.com');</code></pre>
-<p>Al final el test falla igual si alguna no se cumplió, pero el reporte muestra todas las diferencias de una vez.</p>` },
-  { t: 'Un test completo, de principio a fin', b: `<p>Juntando todo, un caso de compra queda así. Léanlo como un caso manual:</p>
-<pre><code>test('comprar una mochila', async ({ page }) => {
-  await page.goto('/inventario');
-  const mochila = page.getByRole('listitem').filter({ hasText: 'Mochila urbana' });
-  await mochila.getByRole('button', { name: 'Agregar' }).click();
-  await page.getByRole('link', { name: 'Carrito' }).click();
-  await expect(page.getByRole('listitem')).toHaveCount(1);
-  await expect(page.getByText('Mochila urbana')).toBeVisible();
-});</code></pre>` }
-];
-CLASE[4].tema = [
-  { t: 'El problema: copiar y pegar', b: `<p>Con 5 tests todo funciona. Con 200, si cada test repite el login y los localizadores, un cambio en la pantalla obliga a tocar 200 archivos. Organizar la suite es lo que permite que crezca sin volverse inmanejable.</p>
-<pre><code>// Este bloque repetido en cada test es una señal de alerta
-await page.goto('/login');
-await page.getByLabel('Usuario').fill('standard_user');
-await page.getByLabel('Contraseña').fill('secret123');
-await page.getByRole('button', { name: 'Ingresar' }).click();</code></pre>` },
-  { t: 'describe y beforeEach', b: `<p><code>test.describe</code> agrupa tests de una misma funcionalidad y <code>beforeEach</code> ejecuta la preparación antes de cada uno:</p>
-<pre><code>test.describe('Carrito', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/inventario');
-  });
-
-  test('agregar un producto', async ({ page }) => { /* ... */ });
-  test('quitar un producto', async ({ page }) => { /* ... */ });
+<p>Si el pago tarda medio segundo, el test sigue en medio segundo. Si tarda 4, espera 4. Y si nunca aparece, falla con un mensaje claro.</p>`, p: '¿Qué otras cosas de su app tardan distinto según el día o la hora?' },
+  { t: 'El segundo error escondido', b: `<p>Mirando con atención, Camila descubre otro problema en la última línea: <code>isVisible()</code> solo pregunta si se ve, pero no verifica nada. Si la respuesta era «no», el test pasaba igual.</p>
+<p>Durante meses el test había dado verde algunos días sin comprobar que el pedido se confirmara. Lo cambió por un <code>expect</code>, que sí falla cuando algo no se cumple.</p>`, p: '¿Qué diferencia hay entre preguntar «¿se ve?» y exigir «tiene que verse»?' },
+  { t: 'Lunes de nuevo', b: `<p>El test pasa todos los días, también los lunes. El equipo vuelve a confiar en él, y dos semanas después detecta un bug real: con un cupón de descuento, el total quedaba en negativo.</p>
+<p>Camila lo resume así para el equipo: cada acción espera sola y cada test termina exigiendo el resultado.</p>`, p: 'Vamos al laboratorio: escribimos juntos acciones y verificaciones sin una sola pausa fija.' }
+]};
+CLASE[4].historia = { titulo: 'Cuando la suite llegó a 200 tests', tema: [
+  { t: 'Éxito con efectos secundarios', b: `<p>La automatización funcionó tan bien que el equipo llegó a 200 tests. Entonces Diego cambia el texto del botón «Ingresar» por «Entrar».</p>
+<p>Camila tiene que modificar 143 archivos, porque cada test escribía su propio login.</p>`, p: '¿Qué harían ustedes para no tener que tocar 143 archivos?' },
+  { t: 'Una pantalla, un lugar', b: `<p>Camila crea un archivo por pantalla, el <b>Page Object</b>, con los elementos y lo que se puede hacer en ella:</p>
+<pre><code>const login = new LoginPage(page);
+await login.login('standard_user', 'secret123');</code></pre>
+<p>Ahora el texto del botón está escrito en un solo lugar. El siguiente cambio de Diego se arregla en 1 archivo, no en 143.</p>`, p: '¿Qué pantallas de su app serían sus primeros Page Objects?' },
+  { t: 'El test que dependía de otro', b: `<p>Un día, Paula pide ejecutar solo el test de pago para revisar un bug. Falla. Ejecutado con todos los demás, pasa.</p>
+<p>El test de pago asumía que el anterior ya había agregado un producto al carrito. Solo funcionaba si se ejecutaban en ese orden.</p>`, p: '¿Por qué es peligroso que un test dependa de otro?' },
+  { t: 'Cada test prepara lo suyo', b: `<p>Camila ordena la suite: cada test prepara lo que necesita en un <code>beforeEach</code> y no depende de nadie.</p>
+<pre><code>test.beforeEach(async ({ page }) => {
+  await new LoginPage(page).login('standard_user', 'secret123');
 });</code></pre>
-<p>En <code>beforeEach</code> va la precondición, nunca la verificación del caso.</p>` },
-  { t: 'Page Objects: cada pantalla en un solo lugar', b: `<p>Un Page Object es una clase que guarda los localizadores y acciones de una pantalla. Si la pantalla cambia, se arregla en un solo archivo.</p>
-<pre><code>export class LoginPage {
-  constructor(page) {
-    this.page = page;
-    this.usuario = page.getByLabel('Usuario');
-    this.clave = page.getByLabel('Contraseña');
-    this.ingresar = page.getByRole('button', { name: 'Ingresar' });
-  }
-  async login(u, c) {
-    await this.page.goto('/login');
-    await this.usuario.fill(u);
-    await this.clave.fill(c);
-    await this.ingresar.click();
-  }
-}
-
-// En el test:
-await new LoginPage(page).login('standard_user', 'secret123');</code></pre>` },
-  { t: 'Tests independientes', b: `<p>Cada test debe poder correr solo, en cualquier orden y en paralelo. Playwright le da a cada test un navegador limpio, así que un test nunca debe depender de lo que dejó el anterior.</p>
-<pre><code>// ✗ Depende del test anterior que agregó la mochila
-test('pagar', async ({ page }) => { await page.goto('/carrito'); /* ... */ });
-
-// ✓ Prepara lo que necesita
-test('pagar', async ({ page }) => {
-  await agregarAlCarrito(page, 'Mochila urbana');
-  await page.goto('/carrito');
-});</code></pre>` },
-  { t: 'La configuración: playwright.config', b: `<p>Lo que comparten todos los tests va en el archivo de configuración: la URL base, los navegadores, los reintentos y qué guardar cuando algo falla.</p>
-<pre><code>export default defineConfig({
-  use: {
-    baseURL: 'https://demo.qa-lab.cl',
-    screenshot: 'only-on-failure',
-    trace: 'on-first-retry',
-  },
-  retries: 1,
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
-});</code></pre>
-<p>Con <code>baseURL</code>, los tests escriben <code>page.goto('/login')</code> en vez de la URL completa.</p>` }
-];
-CLASE[5].tema = [
-  { t: 'La IA como copiloto, no como piloto', b: `<p>La IA escribe tests rápido, pero no sabe qué es importante para el negocio ni si el resultado esperado es correcto. El criterio de QA sigue siendo nuestro: la IA propone y nosotros revisamos.</p>
-<ul><li>Sirve mucho para: borradores de tests, sugerir casos borde, explicar errores, pasar casos manuales a código.</li>
-<li>Hay que cuidarla en: aserciones débiles, localizadores frágiles, y «arreglos» que cambian el resultado esperado para que pase.</li></ul>` },
-  { t: 'Un buen prompt para generar un test', b: `<p>La calidad de lo que devuelve depende del contexto que le damos. Un prompt útil tiene el caso, los datos y las reglas del equipo:</p>
-<pre><code>Escribe un test de Playwright en TypeScript para este caso:
-- Ir a /login, ingresar standard_user / secret123
-- Verificar que se ve el inventario con 6 productos
-Reglas: usa getByRole o getByLabel, nada de CSS ni waitForTimeout,
-y termina con expect que verifiquen lo que ve el usuario.</code></pre>` },
-  { t: 'Revisar lo que generó la IA', b: `<p>Antes de aceptar un test generado, revisen con esta lista:</p>
-<ul><li>¿Tiene <code>expect</code> que verifiquen el resultado del caso, o solo hace clics?</li>
-<li>¿Los localizadores son por rol, etiqueta o texto?</li>
-<li>¿Usa pausas fijas (<code>waitForTimeout</code>)?</li>
-<li>¿Falla si la funcionalidad se rompe? Pruébenlo cambiando el valor esperado.</li></ul>
-<pre><code>// Generado por IA: pasa en verde, pero no verifica nada
-await page.locator('.btn').click();
-await page.waitForTimeout(2000);</code></pre>` },
-  { t: 'Los agentes de Playwright', b: `<p>Playwright trae agentes de IA que trabajan sobre el navegador real:</p>
-<ul><li><b>Planner</b>: explora la app y escribe un plan de pruebas en Markdown.</li>
-<li><b>Generator</b>: convierte ese plan en tests de Playwright.</li>
-<li><b>Healer</b>: ejecuta los tests que fallan e intenta repararlos.</li></ul>
-<pre><code>npx playwright init-agents --loop=vscode</code></pre>
-<p>Ojo con el healer: si «arregla» un test cambiando el texto esperado, puede estar escondiendo un bug real. Siempre se revisa el cambio.</p>` },
-  { t: 'Qué nunca pegar en una IA externa', b: `<ul><li>Contraseñas, tokens, llaves de API o archivos <code>.env</code>.</li>
-<li>Datos reales de clientes: nombres, RUT, correos, tarjetas.</li>
-<li>Código o documentos que la empresa marcó como confidenciales.</li></ul>
-<p>Si hace falta un ejemplo, usen datos de prueba como los del curso (Tony Stark, standard_user). Y revisen la política de su empresa sobre qué herramientas de IA están permitidas.</p>` }
-];
-CLASE[6].tema = [
-  { t: 'BDD: escribir el comportamiento en lenguaje de negocio', b: `<p>Con Cucumber, los casos se escriben en <b>Gherkin</b>: frases que entiende cualquier persona del equipo, aunque no programe. Luego cada frase se conecta con código de Playwright.</p>
+<p>Ahora puede ejecutar cualquier test solo, en cualquier orden, y los 200 en paralelo en 4 minutos en vez de 25.</p>`, p: '¿Qué va en la preparación de un test y qué no debería ir nunca ahí?' },
+  { t: 'Una suite que se mantiene sola', b: `<p>Llega una persona nueva al equipo. En su primer día escribe un test usando los Page Objects que ya existen, sin saber cómo está hecho el login por dentro.</p>
+<p>Para Camila, eso significa que la suite está bien organizada: es fácil de usar sin conocerla entera.</p>`, p: 'Vamos al laboratorio: tomamos un test repetido y lo ordenamos juntos.' }
+]};
+CLASE[5].historia = { titulo: 'La IA que dejó todo en verde', tema: [
+  { t: 'Un ayudante muy rápido', b: `<p>El equipo empieza a usar IA para escribir tests. En una tarde, Diego genera 30 tests nuevos para el módulo de cupones. Todos pasan en verde a la primera.</p>
+<p>Paula está feliz. Camila desconfía: es raro que 30 tests salgan perfectos a la primera.</p>`, p: '¿Les parece buena o mala señal que todo pase a la primera?' },
+  { t: 'Lo que Camila encontró', b: `<p>Camila revisa uno al azar:</p>
+<pre><code>await page.locator('.btn').click();
+await page.waitForTimeout(2000);</code></pre>
+<p>No tiene ningún <code>expect</code>. El test hace un clic y espera, pero no verifica nada. Así eran 22 de los 30: pasaban aunque los cupones estuvieran rotos.</p>`, p: '¿Qué tres cosas revisarían antes de aceptar un test escrito por la IA?' },
+  { t: 'Un mejor encargo', b: `<p>El problema no era la IA, sino el encargo. Diego había escrito «haz tests para cupones». Camila le muestra cómo pedirlo con el caso, los datos y las reglas del equipo:</p>
+<pre><code>Escribe un test de Playwright para: aplicar el cupón ANDES10 a un carrito de $50.000.
+Debe verificar que el total queda en $45.000.
+Usa getByRole o getByLabel, sin waitForTimeout, y termina con expect.</code></pre>
+<p>Con ese encargo, la IA genera un test que sí verifica el total.</p>`, p: '¿Qué contexto de su trabajo le darían a la IA para que genere buenos tests?' },
+  { t: 'El arreglo sospechoso', b: `<p>Semanas después, el agente que repara tests (el <b>healer</b>) arregla un test que fallaba. El cambio fue reemplazar el total esperado de <b>$45.000</b> por <b>$50.000</b>.</p>
+<p>El test volvió a verde, pero el cupón había dejado de funcionar. El agente escondió un bug real para que el test pasara.</p>`, p: '¿Ese cambio del healer es un arreglo o un bug escondido? ¿Cómo se habrían dado cuenta?' },
+  { t: 'La regla del equipo', b: `<p>Desde ese día el equipo usa la IA todos los días, con dos reglas:</p>
+<ul><li>Todo lo que genera la IA lo revisa una persona antes de subirlo, igual que el código de un compañero.</li>
+<li>Nunca se pegan en una IA externa contraseñas, llaves ni datos reales de clientes.</li></ul>
+<p>Camila calcula que ahora escribe tests el doble de rápido y con la misma calidad que antes.</p>`, p: 'Vamos al laboratorio: revisamos juntos un test generado por IA y lo dejamos listo para aprobar.' }
+]};
+CLASE[6].historia = { titulo: 'Cuando Paula quiso leer los tests', tema: [
+  { t: 'Una pregunta incómoda', b: `<p>Paula, la dueña del producto, pregunta en una reunión: «¿Tenemos un test para cuando el cliente olvida la contraseña?». Camila sabe que sí, pero para mostrarlo tiene que abrir código que Paula no puede leer.</p>
+<p>Paula no puede revisar si los tests cubren lo que el negocio necesita, aunque es quien mejor lo sabe.</p>`, p: '¿Quiénes de su empresa deberían poder leer qué se está probando?' },
+  { t: 'Los casos en lenguaje de negocio', b: `<p>El equipo adopta Cucumber. Los casos se escriben en frases que Paula puede leer y hasta escribir:</p>
 <pre><code class="gherkin">Feature: Inicio de sesión
 
-  Scenario: Login con usuario válido
+  Scenario: Usuario olvida su contraseña
     Given que estoy en la página de login
-    When ingreso con "standard_user" y "secret123"
-    Then veo el inventario</code></pre>
-<p>En el equipo las palabras clave van en inglés (Feature, Given, When, Then) y el texto en español.</p>` },
-  { t: 'La estructura del proyecto', b: `<p>Es la misma estructura que usamos en el equipo. Cada archivo tiene una sola responsabilidad:</p>
-<pre class="tree">proyecto/
-├── cucumber.js                 configuración: dónde están features y steps
-├── features/
-│   ├── login.feature           QUÉ se prueba, en Gherkin
-│   ├── step_definitions/
-│   │   └── login.steps.js      CÓMO se ejecuta cada línea del feature
-│   └── support/
-│       └── world.js            World y hooks: abre y cierra el navegador
-└── pages/
-    └── LoginPage.js            localizadores y acciones de la pantalla</pre>` },
-  { t: 'Steps: de la frase al código', b: `<p>Cada paso del feature busca una step definition con el mismo texto. Lo que va entre comillas llega como parámetro:</p>
-<pre><code>Given('que estoy en la página de login', async function () {
-  await this.loginPage.abrir();
-});
-
-When('ingreso con {string} y {string}', async function (usuario, clave) {
-  await this.loginPage.login(usuario, clave);
-});
-
-Then('veo el inventario', async function () {
-  await expect(this.page).toHaveURL(/inventario/);
-});</code></pre>
-<p>Un step bien escrito se reutiliza en muchos escenarios.</p>` },
-  { t: 'El World y los hooks', b: `<p>El <b>World</b> es un objeto nuevo para cada escenario: guarda la página y los Page Objects, y es el <code>this</code> de los steps. Los hooks abren y cierran el navegador:</p>
-<pre><code>Before(async function () {
-  this.browser = await chromium.launch();
-  this.page = await this.browser.newPage();
-  this.loginPage = new LoginPage(this.page);
-});
-
-After(async function () {
-  await this.browser.close();
-});</code></pre>
-<p>Como cada escenario tiene su propio World, ninguno arrastra datos del anterior.</p>` },
-  { t: 'Scenario Outline y Background', b: `<p><b>Background</b> evita repetir la precondición en cada escenario. <b>Scenario Outline</b> ejecuta el mismo escenario con varios datos:</p>
-<pre><code class="gherkin">Background:
-  Given que estoy en la página de login
-
-Scenario Outline: Login con datos inválidos
-  When ingreso con "&lt;usuario&gt;" y "&lt;clave&gt;"
-  Then veo el error "&lt;mensaje&gt;"
-
-  Examples:
-    | usuario       | clave     | mensaje                      |
-    |               | secret123 | El usuario es obligatorio    |
-    | standard_user |           | La contraseña es obligatoria |</code></pre>` }
-];
+    When pido recuperar la contraseña de "standard_user"
+    Then veo el mensaje "Revisa tu correo"</code></pre>
+<p>En la siguiente reunión, Paula lee los features y encuentra 3 casos importantes que nadie había escrito.</p>`, p: 'Entre todos: escriban en voz alta un escenario de compra con Given, When y Then.' },
+  { t: 'Detrás de cada frase', b: `<p>Cada frase del feature se conecta con código de Playwright. Camila lo explica con una imagen: el feature es el «qué», los steps son el «cómo» y los Page Objects saben «dónde» está cada cosa.</p>
+<p>Cuando Paula escribe un escenario nuevo con frases que ya existen, el test funciona sin que nadie escriba una línea de código.</p>`, p: '¿Qué frases se repetirían en muchos escenarios de su app?' },
+  { t: 'Cada escenario con su propio navegador', b: `<p>Un escenario de compra empezó a fallar solo cuando se ejecutaba después del de logout. El segundo heredaba la sesión cerrada del primero.</p>
+<p>El equipo usa el <b>World</b>: cada escenario recibe un navegador y una página nuevos, y al terminar se cierran. Así ningún escenario arrastra lo que dejó el anterior.</p>`, p: '¿Les recuerda algo del módulo de organizar la suite?' },
+  { t: 'Un año después', b: `<p>La Tienda Andes tiene 300 escenarios. Paula los revisa antes de cada campaña, Diego ejecuta los que tocan su cambio y Camila dedica la mitad de su tiempo a explorar funcionalidades nuevas en vez de repetir casos.</p>
+<p>Es la misma estructura que usa nuestro equipo y la que van a usar en el proyecto final.</p>`, p: 'Vamos al laboratorio: escribimos juntos el feature y después sus steps.' }
+]};

@@ -435,15 +435,16 @@ function showClase(id) {
   if (!s || !c || (guest && L?.seccion !== id)) { toast(L ? 'La clase en vivo es de otra sección.' : 'El práctico se abre cuando el administrador inicia la clase.'); return go(L ? 'clase-' + L.seccion : 'inicio'); }
   renderTop();
   main.innerHTML = sectionHead(s, 'c') + `<section class="clase">
-    ${guest ? `<p class="lead">Clase en vivo: un resumen del módulo, un repaso general y dos laboratorios para hacer en conjunto. No cuentan para tu evaluación. Después de la clase sigue con «Estudio» y luego la «Evaluación».</p>`
-      : `<p class="lead">${c.intro} Orden sugerido: explica el resumen del módulo, conversen el repaso y hagan los dos laboratorios juntos. Después cada persona estudia sola y hace la evaluación. Las preguntas y ejercicios son distintos a los de la evaluación.</p>
+    ${guest ? `<p class="lead">Clase en vivo: un resumen del módulo, la historia de un caso real, un repaso general y dos laboratorios para hacer en conjunto. No cuentan para tu evaluación. Después de la clase sigue con «Estudio» y luego la «Evaluación».</p>`
+      : `<p class="lead">${c.intro} Orden sugerido: el resumen del módulo, la historia del caso (con su pregunta al grupo en cada capítulo), el repaso y los dos laboratorios juntos. Después cada persona estudia sola y hace la evaluación. Las preguntas y ejercicios son distintos a los de la evaluación.</p>
     ${window.Curso.setLive ? `<div class="live-ctl"></div>` : `<p class="small">Para activar la clase en vivo para todo el equipo, abre el curso desde el sitio publicado con tu cuenta de Google.</p>`}`}
     <h2>De qué trata este módulo</h2>
     <div class="cl-res"><p>${c.resumen}</p>
       <p class="cl-sub">Al terminar podrán:</p><ul class="cl-keys">${c.claves.map(k => `<li>${k}</li>`).join('')}</ul>
       <p class="cl-sub">Lecciones del módulo (las ven después en «Estudio»):</p><ol class="cl-less">${s.lessons.map(l => `<li>${l.t}</li>`).join('')}</ol></div>
-    <div class="cl-temah"><h2>El tema de la clase</h2>${c.tema ? '<button type="button" class="btn ghost sm" id="clPres">Presentar en pantalla completa</button>' : ''}</div>
-    <div class="cl-tema">${(c.tema || []).map((x, i) => `<article class="cl-part"><h3><span>${i + 1}</span>${x.t}</h3>${x.b}</article>`).join('')}</div>
+    ${c.historia ? `<div class="cl-temah"><div><h2>La historia de la clase</h2><p class="cl-tit">«${c.historia.titulo}»</p></div><button type="button" class="btn ghost sm" id="clPres">Presentar en pantalla completa</button></div>
+    <p class="small cl-cast">Un caso de la Tienda Andes contado de principio a fin. Personajes: <b>Camila</b>, QA del equipo; <b>Diego</b>, desarrollador; <b>Paula</b>, dueña del producto. El detalle de cada comando está en «Estudio».</p>
+    <div class="cl-tema">${c.historia.tema.map((x, i) => `<article class="cl-part"><h3><span>${i + 1}</span>${x.t}</h3>${x.b}${x.p ? `<p class="cl-ask"><b>Pregunta al grupo:</b> ${x.p}</p>` : ''}</article>`).join('')}</div>` : ''}
     <h2>Repaso general</h2>
     <ol class="cl-q">${c.preguntas.map(p => `<li><p>${p.q}</p>${guest ? '' : `<details><summary>Respuesta sugerida</summary><p>${p.g}</p></details>`}</li>`).join('')}</ol>
     <h2>Laboratorio en conjunto</h2>
@@ -470,7 +471,8 @@ function showClase(id) {
 /* modo presentación de la clase: una parte por pantalla, con flechas del teclado */
 function present(s, c) {
   const slides = [`<p class="pr-k">Sección ${s.id}</p><h2>${s.title}</h2><p>${c.resumen}</p><ul>${c.claves.map(k => `<li>${k}</li>`).join('')}</ul>`,
-    ...c.tema.map((x, i) => `<p class="pr-k">${i + 1} de ${c.tema.length}</p><h2>${x.t}</h2>${x.b}`),
+    `<p class="pr-k">La historia de la clase</p><h2>«${c.historia.titulo}»</h2><p>Un caso de la Tienda Andes. Personajes: <b>Camila</b>, QA del equipo; <b>Diego</b>, desarrollador; <b>Paula</b>, dueña del producto.</p>`,
+    ...c.historia.tema.map((x, i) => `<p class="pr-k">Capítulo ${i + 1} de ${c.historia.tema.length}</p><h2>${x.t}</h2>${x.b}${x.p ? `<p class="cl-ask"><b>Pregunta al grupo:</b> ${x.p}</p>` : ''}`),
     `<p class="pr-k">Para cerrar</p><h2>Repaso general</h2><ol>${c.preguntas.map(p => `<li>${p.q}</li>`).join('')}</ol><p class="small">Después vienen los laboratorios en conjunto.</p>`];
   const box = document.createElement('div'); box.className = 'pres'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Presentación de la clase');
   box.innerHTML = `<div class="pr-body" tabindex="-1"></div><div class="pr-bar"><button type="button" class="btn ghost sm" data-p="-1">Anterior</button><span class="pr-n"></span><button type="button" class="btn sm" data-p="1">Siguiente</button><button type="button" class="btn ghost sm pr-x">Salir</button></div>`;
