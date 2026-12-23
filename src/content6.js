@@ -646,4 +646,6 @@ for (const q of SECTIONS.find(s => s.id === 6).quiz) {
   if (!q.files) continue;
   q.files.forEach((f, i) => { f.sol = q.solFiles?.[f.name] ?? (i === 0 ? q.sol : f.start); });
 }
+// la clase en vivo (clase.js) reutiliza los archivos del proyecto
+globalThis.S6_BASE = { STEPS_HEAD, LOGIN_PAGE, WORLD_LOGIN };
 }

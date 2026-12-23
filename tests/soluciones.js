@@ -23,6 +23,13 @@ const EJERCICIOS = 28;
           txt: `S${s.id}Q${i + 1} ${lab.padEnd(5)} ${passed ? 'PASS' : 'FAIL'} | ${reqs.map(x => x === true ? '✓' : x === false ? '✗' : x).join(' ')} | ${(r.error || r.tests.filter(t => !t.ok).map(t => t.error).join(' | ')).slice(0, 160).replace(/\n/g, ' ')}` });
       }
     }
+    // laboratorio guiado de la clase: cada paso debe ejecutarse y pasar
+    for (const [sid, c] of Object.entries(CLASE)) for (const [i, st] of (c.guiado?.pasos || []).entries()) {
+      const r = st.files ? await Engine.executeBdd(st.files.map(f => ({ name: f.name, code: f.start })), APPS[c.guiado.app], root, null, { delay: 0 })
+                         : await Engine.execute(st.start, APPS[c.guiado.app], root, null, { delay: 0 });
+      const ok = Engine.H.allOk(r) && r.tests.length > 0;
+      res.push({ lab: 'guiado', bien: ok, txt: `Clase ${sid} paso ${i + 1} ${ok ? 'PASS' : 'FAIL'} | ${(r.error || r.tests.filter(t => !t.ok).map(t => t.error).join(' ') || '').toString().slice(0, 160)}` });
+    }
     return { res, resumen: SECTIONS.map(s => `S${s.id}: ${s.quiz.length} preguntas, ${s.quiz.filter(q => q.type === 'code').length} código`) };
   });
   for (const r of res) { if (!r.bien) fallas++; console.log(r.bien ? '     ' : 'FALLA', r.txt); }

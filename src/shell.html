@@ -169,6 +169,17 @@
 .cl-tit{margin:-6px 0 0;font-size:19px;font-weight:600;color:var(--acct)}
 .cl-cast{max-width:78ch;margin:6px 0 16px}
 .cl-ask{margin:14px 0 0!important;padding:10px 14px;border-radius:10px;background:color-mix(in srgb,var(--acct) 10%,transparent);border-left:3px solid var(--acct)}
+.gd-steps{list-style:none;margin:6px 0 14px;padding:0;display:flex;flex-wrap:wrap;gap:8px;counter-reset:g}
+.gd-steps li{counter-increment:g}
+.gd-steps button{font:600 14px var(--sans);padding:7px 14px;border-radius:99px;border:1px solid var(--line);background:var(--sea);color:var(--ink);cursor:pointer}
+.gd-steps button::before{content:counter(g) '. ';color:var(--acct)}
+.gd-steps button.on{background:var(--acc);color:var(--on,#fff);border-color:transparent}.gd-steps button.on::before{color:inherit}
+.gd-lab{margin-top:0}
+.gd-move{display:flex;justify-content:space-between;gap:12px;margin:14px 0 6px}
+.gd-k{margin:0 0 6px;color:var(--acct);font-weight:700;font-size:14px}
+.gd-newh{margin:14px 0 6px!important;font-weight:700;font-size:14px}
+.gd-same{margin:12px 0 0!important;color:var(--mut);font-size:14px}
+.task pre{background:var(--code);border-radius:10px;padding:12px 14px;margin:0 0 6px;overflow:auto}.task pre code{background:none!important;padding:0!important;font-size:13.5px}
 .cl-tema{display:grid;gap:16px;max-width:860px}
 .cl-part{border:1px solid var(--line);border-radius:var(--r);padding:18px 22px;background:var(--sea)}
 .cl-part h3{display:flex;align-items:center;gap:12px;margin:0 0 10px;font-size:19px}

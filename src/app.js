@@ -435,29 +435,53 @@ function showClase(id) {
   if (!s || !c || (guest && L?.seccion !== id)) { toast(L ? 'La clase en vivo es de otra sección.' : 'El práctico se abre cuando el administrador inicia la clase.'); return go(L ? 'clase-' + L.seccion : 'inicio'); }
   renderTop();
   main.innerHTML = sectionHead(s, 'c') + `<section class="clase">
-    ${guest ? `<p class="lead">Clase en vivo: un resumen del módulo, la historia de un caso real, un repaso general y dos laboratorios para hacer en conjunto. No cuentan para tu evaluación. Después de la clase sigue con «Estudio» y luego la «Evaluación».</p>`
-      : `<p class="lead">${c.intro} Orden sugerido: el resumen del módulo, la historia del caso (con su pregunta al grupo en cada capítulo), el repaso y los dos laboratorios juntos. Después cada persona estudia sola y hace la evaluación. Las preguntas y ejercicios son distintos a los de la evaluación.</p>
+    ${guest ? `<p class="lead">Clase en vivo: un resumen del módulo, un laboratorio guiado paso a paso, un repaso general y dos laboratorios para hacer por tu cuenta. No cuentan para tu evaluación. Después de la clase sigue con «Estudio» y luego la «Evaluación».</p>`
+      : `<p class="lead">${c.intro} Orden sugerido: el resumen del módulo, el laboratorio guiado (lo explicas paso a paso mientras lo ejecutan), el repaso y luego los dos laboratorios, que cada persona hace sola apoyándose en Estudio. Después cada persona estudia sola y hace la evaluación. Las preguntas y ejercicios son distintos a los de la evaluación.</p>
     ${window.Curso.setLive ? `<div class="live-ctl"></div>` : `<p class="small">Para activar la clase en vivo para todo el equipo, abre el curso desde el sitio publicado con tu cuenta de Google.</p>`}`}
     <h2>De qué trata este módulo</h2>
     <div class="cl-res"><p>${c.resumen}</p>
       <p class="cl-sub">Al terminar podrán:</p><ul class="cl-keys">${c.claves.map(k => `<li>${k}</li>`).join('')}</ul>
       <p class="cl-sub">Lecciones del módulo (las ven después en «Estudio»):</p><ol class="cl-less">${s.lessons.map(l => `<li>${l.t}</li>`).join('')}</ol></div>
-    ${c.historia ? `<div class="cl-temah"><div><h2>La historia de la clase</h2><p class="cl-tit">«${c.historia.titulo}»</p></div><button type="button" class="btn ghost sm" id="clPres">Presentar en pantalla completa</button></div>
-    <p class="small cl-cast">Un caso de la Tienda Andes contado de principio a fin. Personajes: <b>Camila</b>, QA del equipo; <b>Diego</b>, desarrollador; <b>Paula</b>, dueña del producto. El detalle de cada comando está en «Estudio».</p>
-    <div class="cl-tema">${c.historia.tema.map((x, i) => `<article class="cl-part"><h3><span>${i + 1}</span>${x.t}</h3>${x.b}${x.p ? `<p class="cl-ask"><b>Pregunta al grupo:</b> ${x.p}</p>` : ''}</article>`).join('')}</div>` : ''}
+    ${c.guiado ? `<div class="cl-temah"><div><h2>Laboratorio guiado</h2><p class="cl-tit">${c.guiado.titulo}</p></div><button type="button" class="btn ghost sm" id="clPres">Presentar en pantalla completa</button></div>
+    <p class="small cl-cast">Lo hacemos juntos en la clase. Cada paso explica un tema del módulo y deja el código listo en el editor: lean la explicación, ejecuten y miren qué hace el navegador. Pueden cambiar el código para probar; «Restaurar código inicial» lo devuelve al del paso.</p>
+    ${c.guiado.ctx ? `<div class="ctx gd-ctx"><b>Contexto</b><p>${c.guiado.ctx}</p></div>` : ''}
+    <ol class="gd-steps">${c.guiado.pasos.map((st, i) => `<li><button type="button" data-gd="${i}">${st.t}</button></li>`).join('')}</ol>
+    <div class="quiz wide gd-lab"><div class="qcard" id="gdCard"></div></div>
+    <div class="gd-move"><button type="button" class="btn ghost" id="gdPrev">Paso anterior</button><button type="button" class="btn" id="gdNext">Siguiente paso</button></div>` : ''}
     <h2>Repaso general</h2>
     <ol class="cl-q">${c.preguntas.map(p => `<li><p>${p.q}</p>${guest ? '' : `<details><summary>Respuesta sugerida</summary><p>${p.g}</p></details>`}</li>`).join('')}</ol>
-    <h2>Laboratorio en conjunto</h2>
+    <h2>${c.guiado ? 'Laboratorios para hacer solos' : 'Laboratorio en conjunto'}</h2>
+    ${c.guiado ? `<p class="small cl-cast">Ahora cada persona resuelve estos dos por su cuenta. Si te trabas, repasa las lecciones en <a href="#seccion-${s.id}">Estudio</a>.</p>` : ''}
     <div class="cl-ex">${c.ejercicios.map((e, i) => `<article class="cl-card"><h3>${i + 1}. ${e.t}</h3>${e.task}
       ${e.app ? `<button class="btn" data-lab="${i}">Abrir en el laboratorio</button>` : guest ? '<p class="small">Resuélvanlo en la pizarra con el grupo.</p>' : `<details><summary>Ver propuesta</summary><pre><code class="${/^Feature|Scenario/m.test(e.sol) ? 'gk' : ''}">${escH(e.sol)}</code></pre></details>`}</article>`).join('')}</div>
     <div id="clLab"></div></section>`;
   drawLiveCtl(id);
+  let gi = 0;
+  const gdDraw = i => {
+    const g = c.guiado; if (!g) return;
+    gi = Math.max(0, Math.min(i, g.pasos.length - 1));
+    const st = g.pasos[gi], card = $('#gdCard');
+    const q = { type: 'code', q: `Paso ${gi + 1}. ${st.t}`, task: `<p class="gd-k">Paso ${gi + 1} de ${g.pasos.length}</p>${st.b}${gdNew(g.pasos, gi)}`, app: g.app, _raw: st._raw,
+      reqs: [{ t: 'El código de este paso se ejecuta y el test pasa', f: () => true }], hint: 'Si cambiaste algo y dejó de funcionar, usa «Restaurar código inicial» para volver al código del paso.' };
+    if (st.files) q.files = st.files.map(f => ({ ...f, sol: f.start })); else Object.assign(q, { start: st.start, sol: st.start });
+    rCode(card, q, {}, {}, () => {});
+    highlightAll(card);
+    $$('[data-gd]').forEach((b, k) => { b.classList.toggle('on', k === gi); b.setAttribute('aria-current', k === gi ? 'step' : 'false'); });
+    $('#gdPrev').disabled = !gi; $('#gdNext').textContent = gi === g.pasos.length - 1 ? 'Ir a los laboratorios' : 'Siguiente paso';
+  };
+  if (c.guiado) {
+    gdDraw(0);
+    $$('[data-gd]').forEach(b => b.onclick = () => { gdDraw(+b.dataset.gd); $('.gd-steps').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    $('#gdPrev').onclick = () => { gdDraw(gi - 1); $('.gd-steps').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    $('#gdNext').onclick = () => { if (gi === c.guiado.pasos.length - 1) return $('.cl-ex').scrollIntoView({ behavior: 'smooth' }); gdDraw(gi + 1); $('.gd-steps').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  }
   const pres = $('#clPres');
   if (pres) pres.onclick = () => present(s, c);
   $$('.cl-ex pre code.gk').forEach(cd => { cd.innerHTML = hlG(cd.textContent); cd.closest('pre').dataset.hl = 1; });
   highlightAll(main); addCopy(main);
   $$('[data-lab]').forEach(b => b.onclick = () => {
     const e = c.ejercicios[+b.dataset.lab], slot = $('#clLab');
+    const gd = $('#gdCard'); if (gd) { gd.innerHTML = `<p class="small">El laboratorio guiado se cerró para abrir el ejercicio. <button type="button" class="linkbtn" id="gdBack">Volver al paso ${gi + 1}</button></p>`; $('#gdBack').onclick = () => { $('#clLab').innerHTML = ''; $$('[data-lab]').forEach(x => x.textContent = 'Abrir en el laboratorio'); gdDraw(gi); }; }
     $$('[data-lab]').forEach(x => x.textContent = 'Abrir en el laboratorio');
     b.textContent = 'Abierto abajo';
     slot.innerHTML = `<div class="quiz wide"><div class="qcard" id="clCard"></div></div>`;
@@ -468,12 +492,29 @@ function showClase(id) {
   });
 }
 
+/* las líneas que agrega un paso del laboratorio guiado respecto del anterior */
+function gdNew(pasos, i) {
+  const txt = st => st.files ? st.files[0].start : st.start;
+  if (!i) return `<p class="gd-newh">El código de partida</p><pre><code class="${pasos[0].files ? 'gherkin gk' : ''}">${escH(txt(pasos[0]))}</code></pre>`;
+  if (pasos[i].starter || pasos[i].nuevoG) return `<p class="gd-newh">Lo nuevo en este paso</p><pre><code class="${pasos[i].nuevoG ? 'gherkin gk' : ''}">${pasos[i].nuevoG ? escH(pasos[i].nuevoG) : escH(pasos[i].starter)}</code></pre>`;
+  // diferencia por líneas (subsecuencia común más larga): las líneas del paso que no estaban, en su orden
+  const A = txt(pasos[i - 1]).split('\n').map(l => l.trim()), B = txt(pasos[i]).split('\n'), Bt = B.map(l => l.trim());
+  const L = Array.from({ length: A.length + 1 }, () => new Array(B.length + 1).fill(0));
+  for (let x = A.length - 1; x >= 0; x--) for (let y = B.length - 1; y >= 0; y--) L[x][y] = A[x] === Bt[y] ? L[x + 1][y + 1] + 1 : Math.max(L[x + 1][y], L[x][y + 1]);
+  const added = []; let x = 0, y = 0;
+  while (y < B.length) { if (x < A.length && A[x] === Bt[y]) { x++; y++; } else if (x < A.length && L[x + 1][y] >= L[x][y + 1]) x++; else { added.push(B[y]); y++; } }
+  while (added.length && !added[0].trim()) added.shift();
+  for (let k = added.length - 1; k >= 0 && (!added[k].trim() || /^[})\]]+[;)]*$/.test(added[k].trim())); k--) added.pop();
+  if (!added.some(l => l.trim())) return '<p class="gd-same">En este paso no cambia el código: es para leerlo y entenderlo.</p>';
+  const pad = Math.min(...added.filter(l => l.trim()).map(l => l.match(/^\s*/)[0].length));
+  return `<p class="gd-newh">Lo nuevo en este paso</p><pre><code class="${pasos[i].files ? 'gherkin gk' : ''}">${escH(added.map(l => l.slice(pad)).join('\n'))}</code></pre>`;
+}
 /* modo presentación de la clase: una parte por pantalla, con flechas del teclado */
 function present(s, c) {
   const slides = [`<p class="pr-k">Sección ${s.id}</p><h2>${s.title}</h2><p>${c.resumen}</p><ul>${c.claves.map(k => `<li>${k}</li>`).join('')}</ul>`,
-    `<p class="pr-k">La historia de la clase</p><h2>«${c.historia.titulo}»</h2><p>Un caso de la Tienda Andes. Personajes: <b>Camila</b>, QA del equipo; <b>Diego</b>, desarrollador; <b>Paula</b>, dueña del producto.</p>`,
-    ...c.historia.tema.map((x, i) => `<p class="pr-k">Capítulo ${i + 1} de ${c.historia.tema.length}</p><h2>${x.t}</h2>${x.b}${x.p ? `<p class="cl-ask"><b>Pregunta al grupo:</b> ${x.p}</p>` : ''}`),
-    `<p class="pr-k">Para cerrar</p><h2>Repaso general</h2><ol>${c.preguntas.map(p => `<li>${p.q}</li>`).join('')}</ol><p class="small">Después vienen los laboratorios en conjunto.</p>`];
+    ...(c.guiado.ctx ? [`<p class="pr-k">Laboratorio guiado</p><h2>${c.guiado.titulo}</h2><p>${c.guiado.ctx}</p>`] : []),
+    ...c.guiado.pasos.map((st, i) => `<p class="pr-k">Laboratorio guiado · paso ${i + 1} de ${c.guiado.pasos.length}</p><h2>${st.t}</h2>${st.b}${gdNew(c.guiado.pasos, i)}`),
+    `<p class="pr-k">Para cerrar</p><h2>Repaso general</h2><ol>${c.preguntas.map(p => `<li>${p.q}</li>`).join('')}</ol><p class="small">Después, cada persona hace los dos laboratorios por su cuenta.</p>`];
   const box = document.createElement('div'); box.className = 'pres'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Presentación de la clase');
   box.innerHTML = `<div class="pr-body" tabindex="-1"></div><div class="pr-bar"><button type="button" class="btn ghost sm" data-p="-1">Anterior</button><span class="pr-n"></span><button type="button" class="btn sm" data-p="1">Siguiente</button><button type="button" class="btn ghost sm pr-x">Salir</button></div>`;
   document.body.append(box); document.body.classList.add('presenting');
