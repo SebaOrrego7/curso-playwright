@@ -628,7 +628,9 @@ function cleanGroups(g) {
   for (const [k, v] of pairs(g?.miembros)) if (typeof v === 'string' && ids.has(v) && k.length <= 128) miembros[k] = v;
   return { lista, miembros };
 }
-const gChip = (g, extra = '') => g ? `<span class="gchip"${extra} style="--g:${g.color}">${escH(g.nombre)}</span>` : '';
+// texto blanco u oscuro según qué tan claro sea el color del grupo
+const gInk = c => { const n = parseInt(c.slice(1), 16), l = (0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255; return l > 0.62 ? '#111' : '#fff'; };
+const gChip = (g, extra = '') => g ? `<span class="gchip"${extra} style="--g:${g.color};--gi:${gInk(g.color)}">${escH(g.nombre)}</span>` : '';
 
 async function showTeam(rows, modo) {
   const C = window.Curso, frame = html => `<p class="crumb"><a href="#inicio">‹ Inicio</a></p><h1>Avance del equipo</h1>${html}`;
@@ -657,6 +659,8 @@ async function showTeam(rows, modo) {
   rows.forEach(r => { r.grupo = gOf(r) || null; });
   if (teamG && teamG !== '-' && !groups.lista.some(g => g.id === teamG)) teamG = '';
   const view = rows.filter(r => !teamG || (teamG === '-' ? !r.grupo : r.grupo?.id === teamG));
+  // con grupos, la tabla va agrupada: primero cada grupo en su orden y al final quienes no tienen
+  if (groups.lista.length) { const gi = r => r.grupo ? groups.lista.indexOf(r.grupo) : groups.lista.length; view.sort((a, b) => gi(a) - gi(b)); }
   const fmtD = d => d ? d.toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '–';
   const cell = (r, s) => {
     const ok = r.aprobadas.includes(s.id), best = r.mejor[s.id];
@@ -671,7 +675,9 @@ async function showTeam(rows, modo) {
     : isSup(r) ? '<span class="role sup">Super admin</span>' : admins.includes(r.correo) ? '<span class="role">Admin</span>' : '';
   const roleBtn = (r, i) => !sup || !r.correo || fake(r) || isSup(r) ? '' : `<button class="linkbtn" data-role="${i}">${admins.includes(r.correo) ? 'Quitar admin' : 'Hacer admin'}</button>`;
   const n = f => rows.filter(f).length, none = n(r => !r.grupo);
-  const fchip = (id, label, count, color) => `<button type="button" class="gchip gf" data-gf="${id}" aria-pressed="${teamG === id}" style="--g:${color}">${label}<b>${count}</b></button>`;
+  const fchip = (id, label, count, color) => `<button type="button" class="gchip gf" data-gf="${id}" aria-pressed="${teamG === id}" style="--g:${color};--gi:${color.startsWith('#') ? gInk(color) : 'var(--sea)'}">${label}<b>${count}</b></button>`;
+  const cols = SECTIONS.length + (sup ? 5 : 3);
+  const gHead = (r, i) => !groups.lista.length || (i && view[i - 1].grupo === r.grupo) ? '' : (c => `<tr class="ghead"><th colspan="${cols}">${r.grupo ? gChip(r.grupo, ' data-solid') : '<span class="gchip gnone">Sin grupo</span>'}<small>${c} ${c === 1 ? 'persona' : 'personas'}</small></th></tr>`)(view.filter(x => x.grupo === r.grupo).length);
   const groupBar = () => groups.lista.length ? `<div class="gbar" role="group" aria-label="Filtrar por grupo">${fchip('', 'Todos', rows.length, 'var(--mut)')}${groups.lista.map(g => fchip(g.id, escH(g.nombre), n(r => r.grupo?.id === g.id), g.color)).join('')}${none ? fchip('-', 'Sin grupo', none, 'var(--dim)') : ''}</div>` : '';
   const gSel = (r, i) => !sup || !groups.lista.length ? '' : `<select class="gsel" data-gs="${i}" aria-label="Grupo de ${escH(r.nombre || r.correo || 'esta persona')}"><option value="">Sin grupo</option>${groups.lista.map(g => `<option value="${g.id}"${r.grupo?.id === g.id ? ' selected' : ''}>${escH(g.nombre)}</option>`).join('')}</select>`;
   const nextCol = GCOL.find(c => !groups.lista.some(g => g.color === c)) || GCOL[groups.lista.length % GCOL.length];
@@ -688,7 +694,7 @@ async function showTeam(rows, modo) {
     ${groupBar()}
     <p class="small">Haz clic en el nombre de una persona para ver su avance detallado: lecciones, intentos, respuestas y su código.</p>
     <div class="tscroll"><table class="cmp tteam"><thead><tr><th>Persona</th>${SECTIONS.map(s => `<th title="${escH(s.title)}">S${s.id}</th>`).join('')}${sup ? '<th title="Tiempo con el curso abierto y en uso">Tiempo total</th><th>Últimos 7 días</th>' : ''}<th>Última actividad</th><th><span class="sr">Acciones</span></th></tr></thead>
-    <tbody>${view.map((r, i) => `<tr><th>${gChip(r.grupo, ' data-row')}<button class="linkbtn who" data-who="${i}">${escH(r.nombre || 'Sin nombre')}</button>${role(r)}<small>${escH(r.correo || '')}</small></th>${SECTIONS.map(s => cell(r, s)).join('')}${sup ? `<td class="when" title="${SECTIONS.map(s => `S${s.id}: ${fmtT(r.tiempo.sec[s.id])}`).join(' · ')}">${fmtT(r.tiempo.total)}</td><td class="when">${fmtT(r.tiempo.semana)}</td>` : ''}<td class="when">${fmtD(r.actualizado)}</td><td class="acts"><button class="linkbtn" data-reset="${i}">Reiniciar</button>${roleBtn(r, i)}${gSel(r, i)}</td></tr>`).join('') || `<tr><td colspan="${SECTIONS.length + (sup ? 5 : 3)}">${rows.length ? 'Nadie en este grupo.' : 'Todavía nadie ha iniciado sesión.'}</td></tr>`}</tbody></table></div>
+    <tbody>${view.map((r, i) => `${gHead(r, i)}<tr><th><button class="linkbtn who" data-who="${i}">${escH(r.nombre || 'Sin nombre')}</button>${role(r)}<small>${escH(r.correo || '')}</small></th>${SECTIONS.map(s => cell(r, s)).join('')}${sup ? `<td class="when" title="${SECTIONS.map(s => `S${s.id}: ${fmtT(r.tiempo.sec[s.id])}`).join(' · ')}">${fmtT(r.tiempo.total)}</td><td class="when">${fmtT(r.tiempo.semana)}</td>` : ''}<td class="when">${fmtD(r.actualizado)}</td><td class="acts"><button class="linkbtn" data-reset="${i}">Reiniciar</button>${roleBtn(r, i)}${gSel(r, i)}</td></tr>`).join('') || `<tr><td colspan="${SECTIONS.length + (sup ? 5 : 3)}">${rows.length ? 'Nadie en este grupo.' : 'Todavía nadie ha iniciado sesión.'}</td></tr>`}</tbody></table></div>
     ${sup ? groupAdmin() : ''}
     ${sup ? `<h2 class="team-h2">Administradores</h2>${admins.length ? `<ul class="adm-list">${admins.map((m, i) => `<li><span>${escH(m)}${rows.some(r => r.correo === m) ? '' : ' <small>no aparece en la tabla</small>'}</span><button class="linkbtn" data-unrole="${i}">Quitar admin</button></li>`).join('')}</ul>` : '<p class="small">Además de ti, nadie tiene el rol de administrador.</p>'}` : ''}
     <h2 class="team-h2">Cómo avanza el equipo por sección</h2>

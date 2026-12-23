@@ -402,14 +402,14 @@ Object.assign(casos, {
     await fila('Ana').locator('.gsel').selectOption(g1.id); await espera(() => docs['config/grupos'].miembros['u-ana'] === g1.id, 'ana en g1');
     await p.waitForFunction(() => !document.querySelector('.gsel[disabled]'));
     await fila('Bea').locator('.gsel').selectOption(g1.id); await espera(() => docs['config/grupos'].miembros['u-bea'] === g1.id, 'bea en g1');
-    await p.waitForFunction(() => !document.querySelector('.gsel[disabled]') && document.querySelectorAll('.tteam .gchip').length === 2);
+    await p.waitForFunction(() => !document.querySelector('.gsel[disabled]') && document.querySelectorAll('.tteam .ghead').length === 2 && document.querySelector('.ghead .gchip[data-solid]'));
     assert.equal((await p.locator('.gbar .gchip', { hasText: 'Grupo 1' }).innerText()).replace(/\s/g, ''), 'Grupo12');
     assert.ok((await p.locator('.gbar').innerHTML()).includes('&lt;b&gt;'), 'nombre escapado');
-    await p.click('.gbar [data-gf="' + g1.id + '"]'); await p.waitForFunction(() => document.querySelectorAll('.tteam tbody tr').length === 2);
-    await p.click('.gbar [data-gf="-"]'); await p.waitForFunction(() => document.querySelectorAll('.tteam tbody tr').length === 2);
+    await p.click('.gbar [data-gf="' + g1.id + '"]'); await p.waitForFunction(() => document.querySelectorAll('.tteam tbody tr:not(.ghead)').length === 2);
+    await p.click('.gbar [data-gf="-"]'); await p.waitForFunction(() => document.querySelectorAll('.tteam tbody tr:not(.ghead)').length === 2);
     assert.match(await p.locator('.tteam tbody').innerText(), /Ciro/);
     await p.click('.gbar [data-gf="' + g2.id + '"]'); await p.waitForSelector('text=Nadie en este grupo.');
-    await p.click('.gbar [data-gf=""]'); await p.waitForFunction(() => document.querySelectorAll('.tteam tbody tr').length === 4);
+    await p.click('.gbar [data-gf=""]'); await p.waitForFunction(() => document.querySelectorAll('.tteam tbody tr:not(.ghead)').length === 4);
     // renombrar y cambiar color
     const li = p.locator(`.glist li[data-gid="${g1.id}"]`);
     await li.locator('[type=text]').fill('Mañana'); await li.locator('[type=color]').fill('#123456'); await li.locator('[data-gsave]').click();
