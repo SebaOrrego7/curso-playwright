@@ -442,6 +442,8 @@ function showClase(id) {
     <div class="cl-res"><p>${c.resumen}</p>
       <p class="cl-sub">Al terminar podrán:</p><ul class="cl-keys">${c.claves.map(k => `<li>${k}</li>`).join('')}</ul>
       <p class="cl-sub">Lecciones del módulo (las ven después en «Estudio»):</p><ol class="cl-less">${s.lessons.map(l => `<li>${l.t}</li>`).join('')}</ol></div>
+    <div class="cl-temah"><h2>El tema de la clase</h2>${c.tema ? '<button type="button" class="btn ghost sm" id="clPres">Presentar en pantalla completa</button>' : ''}</div>
+    <div class="cl-tema">${(c.tema || []).map((x, i) => `<article class="cl-part"><h3><span>${i + 1}</span>${x.t}</h3>${x.b}</article>`).join('')}</div>
     <h2>Repaso general</h2>
     <ol class="cl-q">${c.preguntas.map(p => `<li><p>${p.q}</p>${guest ? '' : `<details><summary>Respuesta sugerida</summary><p>${p.g}</p></details>`}</li>`).join('')}</ol>
     <h2>Laboratorio en conjunto</h2>
@@ -449,6 +451,8 @@ function showClase(id) {
       ${e.app ? `<button class="btn" data-lab="${i}">Abrir en el laboratorio</button>` : guest ? '<p class="small">Resuélvanlo en la pizarra con el grupo.</p>' : `<details><summary>Ver propuesta</summary><pre><code class="${/^Feature|Scenario/m.test(e.sol) ? 'gk' : ''}">${escH(e.sol)}</code></pre></details>`}</article>`).join('')}</div>
     <div id="clLab"></div></section>`;
   drawLiveCtl(id);
+  const pres = $('#clPres');
+  if (pres) pres.onclick = () => present(s, c);
   $$('.cl-ex pre code.gk').forEach(cd => { cd.innerHTML = hlG(cd.textContent); cd.closest('pre').dataset.hl = 1; });
   highlightAll(main); addCopy(main);
   $$('[data-lab]').forEach(b => b.onclick = () => {
@@ -461,6 +465,25 @@ function showClase(id) {
     highlightAll(slot);
     slot.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
+}
+
+/* modo presentación de la clase: una parte por pantalla, con flechas del teclado */
+function present(s, c) {
+  const slides = [`<p class="pr-k">Sección ${s.id}</p><h2>${s.title}</h2><p>${c.resumen}</p><ul>${c.claves.map(k => `<li>${k}</li>`).join('')}</ul>`,
+    ...c.tema.map((x, i) => `<p class="pr-k">${i + 1} de ${c.tema.length}</p><h2>${x.t}</h2>${x.b}`),
+    `<p class="pr-k">Para cerrar</p><h2>Repaso general</h2><ol>${c.preguntas.map(p => `<li>${p.q}</li>`).join('')}</ol><p class="small">Después vienen los laboratorios en conjunto.</p>`];
+  const box = document.createElement('div'); box.className = 'pres'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Presentación de la clase');
+  box.innerHTML = `<div class="pr-body" tabindex="-1"></div><div class="pr-bar"><button type="button" class="btn ghost sm" data-p="-1">Anterior</button><span class="pr-n"></span><button type="button" class="btn sm" data-p="1">Siguiente</button><button type="button" class="btn ghost sm pr-x">Salir</button></div>`;
+  document.body.append(box); document.body.classList.add('presenting');
+  let i = 0; const body = $('.pr-body', box);
+  const draw = () => { body.innerHTML = slides[i]; highlightAll(body); body.scrollTop = 0; $('.pr-n', box).textContent = `${i + 1} / ${slides.length}`; $('[data-p="-1"]', box).disabled = !i; $('[data-p="1"]', box).textContent = i === slides.length - 1 ? 'Ir a los laboratorios' : 'Siguiente'; body.focus({ preventScroll: true }); };
+  const close = () => { document.removeEventListener('keydown', key); box.remove(); document.body.classList.remove('presenting'); document.exitFullscreen?.().catch(() => {}); };
+  const move = d => { if (i + d >= slides.length) { close(); $('.cl-ex')?.scrollIntoView({ behavior: 'smooth' }); return; } i = Math.max(0, i + d); draw(); };
+  const key = e => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight' || e.key === 'PageDown') move(1); else if (e.key === 'ArrowLeft' || e.key === 'PageUp') move(-1); };
+  box.onclick = e => { const b = e.target.closest('[data-p]'); if (b) move(+b.dataset.p); else if (e.target.closest('.pr-x')) close(); };
+  document.addEventListener('keydown', key);
+  box.requestFullscreen?.().catch(() => {});
+  draw();
 }
 
 /* ---------- certificado (se imprime o guarda como PDF desde el navegador) ---------- */
