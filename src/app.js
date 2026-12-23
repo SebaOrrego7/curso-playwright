@@ -339,7 +339,7 @@ function setTitle(h) {
 }
 /* deja el foco en un título para que el teclado y los lectores de pantalla sigan desde ahí */
 function focusOn(el) { if (el) { el.tabIndex = -1; el.focus({ preventScroll: true }); } }
-addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); if (!main.contains(document.activeElement)) focusOn($('h1', main)); });
+addEventListener('hashchange', () => { clOpen = null; route(); window.scrollTo(0, 0); if (!main.contains(document.activeElement)) focusOn($('h1', main)); });
 window.Curso = {
   get S() { return S; },
   replace(next) { S = cleanState(next); lessonIdx = {}; store(); route(); },
@@ -429,6 +429,7 @@ function drawLiveCtl(id) {
     catch (er) { console.warn(er); toast('No se pudo cambiar: pega la regla nueva de Firestore.'); drawLiveCtl(id); }
   };
 }
+let clAt = {}, clOpen = null;   // paso del laboratorio guiado por sección y ejercicio abierto: redibujar la página (otro lenguaje, un guardado) no los pierde
 function showClase(id) {
   const s = sec(id), c = CLASE[id] && Lang.view(CLASE[id]);
   const L = window.Curso.live, guest = !S.admin;
@@ -457,9 +458,11 @@ function showClase(id) {
     <div id="clLab"></div></section>`;
   drawLiveCtl(id);
   let gi = 0;
+  const clShut = () => { clOpen = null; $('#clLab').innerHTML = ''; $$('[data-lab]').forEach(x => x.textContent = 'Abrir en el laboratorio'); };
   const gdDraw = i => {
     const g = c.guiado; if (!g) return;
-    gi = Math.max(0, Math.min(i, g.pasos.length - 1));
+    clShut();   // un solo laboratorio a la vez
+    gi = clAt[id] = Math.max(0, Math.min(i, g.pasos.length - 1));
     const st = g.pasos[gi], card = $('#gdCard');
     const q = { type: 'code', q: `Paso ${gi + 1}. ${st.t}`, task: `<p class="gd-k">Paso ${gi + 1} de ${g.pasos.length}</p>${st.b}${gdNew(g.pasos, gi)}`, app: g.app, _raw: st._raw,
       reqs: [{ t: 'El código de este paso se ejecuta y el test pasa', f: () => true }], hint: 'Si cambiaste algo y dejó de funcionar, usa «Restaurar código inicial» para volver al código del paso.' };
@@ -470,7 +473,7 @@ function showClase(id) {
     $('#gdPrev').disabled = !gi; $('#gdNext').textContent = gi === g.pasos.length - 1 ? 'Ir a los laboratorios' : 'Siguiente paso';
   };
   if (c.guiado) {
-    gdDraw(0);
+    const open = clOpen; gdDraw(clAt[id] || 0); clOpen = open;
     $$('[data-gd]').forEach(b => b.onclick = () => { gdDraw(+b.dataset.gd); $('.gd-steps').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     $('#gdPrev').onclick = () => { gdDraw(gi - 1); $('.gd-steps').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     $('#gdNext').onclick = () => { if (gi === c.guiado.pasos.length - 1) return $('.cl-ex').scrollIntoView({ behavior: 'smooth' }); gdDraw(gi + 1); $('.gd-steps').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
@@ -479,17 +482,19 @@ function showClase(id) {
   if (pres) pres.onclick = () => present(s, c);
   $$('.cl-ex pre code.gk').forEach(cd => { cd.innerHTML = hlG(cd.textContent); cd.closest('pre').dataset.hl = 1; });
   highlightAll(main); addCopy(main);
-  $$('[data-lab]').forEach(b => b.onclick = () => {
+  const openEx = (b, go = true) => {
     const e = c.ejercicios[+b.dataset.lab], slot = $('#clLab');
-    const gd = $('#gdCard'); if (gd) { gd.innerHTML = `<p class="small">El laboratorio guiado se cerró para abrir el ejercicio. <button type="button" class="linkbtn" id="gdBack">Volver al paso ${gi + 1}</button></p>`; $('#gdBack').onclick = () => { $('#clLab').innerHTML = ''; $$('[data-lab]').forEach(x => x.textContent = 'Abrir en el laboratorio'); gdDraw(gi); }; }
+    const gd = $('#gdCard'); if (gd) { gd.innerHTML = `<p class="small">El laboratorio guiado se cerró para abrir el ejercicio. <button type="button" class="linkbtn" id="gdBack">Volver al paso ${gi + 1}</button></p>`; $('#gdBack').onclick = () => gdDraw(gi); }
+    clOpen = +b.dataset.lab;
     $$('[data-lab]').forEach(x => x.textContent = 'Abrir en el laboratorio');
     b.textContent = 'Abierto abajo';
     slot.innerHTML = `<div class="quiz wide"><div class="qcard" id="clCard"></div></div>`;
     const q = { type: 'code', q: 'Laboratorio de la clase: ' + e.t, task: e.task, app: e.app, start: e.start, sol: e.sol, _raw: e._raw, reqs: [{ t: 'El test pasa y verifica un resultado con expect', f: (r, H) => H.code(r, /\bexpect\(/) }], hint: S.admin ? 'La propuesta completa está en «Ver solución».' : 'Pregúntale al instructor o resuélvanlo en conjunto.' };
     rCode($('#clCard'), q, {}, {}, () => {});
     highlightAll(slot);
-    slot.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
+    if (go) slot.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  $$('[data-lab]').forEach(b => { b.onclick = () => openEx(b); if (clOpen === +b.dataset.lab) openEx(b, false); });
 }
 
 /* las líneas que agrega un paso del laboratorio guiado respecto del anterior */
@@ -520,11 +525,19 @@ function present(s, c) {
   document.body.append(box); document.body.classList.add('presenting');
   let i = 0; const body = $('.pr-body', box);
   const draw = () => { body.innerHTML = slides[i]; highlightAll(body); body.scrollTop = 0; $('.pr-n', box).textContent = `${i + 1} / ${slides.length}`; $('[data-p="-1"]', box).disabled = !i; $('[data-p="1"]', box).textContent = i === slides.length - 1 ? 'Ir a los laboratorios' : 'Siguiente'; body.focus({ preventScroll: true }); };
-  const close = () => { document.removeEventListener('keydown', key); box.remove(); document.body.classList.remove('presenting'); document.exitFullscreen?.().catch(() => {}); };
+  const close = () => {
+    if (!box.isConnected) return;
+    document.removeEventListener('keydown', key); document.removeEventListener('fullscreenchange', full); removeEventListener('hashchange', close);
+    box.remove(); document.body.classList.remove('presenting');
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    $('#clPres')?.focus({ preventScroll: true });
+  };
+  let wasFull = false;   // Escape en pantalla completa lo atiende el navegador: al salir de ella también termina la presentación
+  const full = () => { if (document.fullscreenElement === box) wasFull = true; else if (wasFull) close(); };
   const move = d => { if (i + d >= slides.length) { close(); $('.cl-ex')?.scrollIntoView({ behavior: 'smooth' }); return; } i = Math.max(0, i + d); draw(); };
   const key = e => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight' || e.key === 'PageDown') move(1); else if (e.key === 'ArrowLeft' || e.key === 'PageUp') move(-1); };
   box.onclick = e => { const b = e.target.closest('[data-p]'); if (b) move(+b.dataset.p); else if (e.target.closest('.pr-x')) close(); };
-  document.addEventListener('keydown', key);
+  document.addEventListener('keydown', key); document.addEventListener('fullscreenchange', full); addEventListener('hashchange', close);
   box.requestFullscreen?.().catch(() => {});
   draw();
 }
@@ -668,7 +681,7 @@ function teamRow(d) {
   try {
     const txt = v => typeof v === 'string' ? v.trim().slice(0, 200) : '', x = isObj(d.resumen) ? d.resumen : {};
     r.nombre = txt(d.nombre); r.correo = txt(d.correo).toLowerCase();
-    if (d.actualizado instanceof Date && !isNaN(d.actualizado)) r.actualizado = d.actualizado;
+    if (d.actualizado instanceof Date && d.actualizado <= Date.now() + 864e5) r.actualizado = d.actualizado;   // una fecha del futuro es falsa
     r.aprobadas = SECTIONS.map(s => s.id).filter(id => Array.isArray(x.aprobadas) && x.aprobadas.includes(id));
     for (const s of SECTIONS) { const b = isObj(x.mejor) ? x.mejor[s.id] : undefined; if (typeof b === 'number' && b >= 0) r.mejor[s.id] = Math.min(b, 1); }
     for (const s of SECTIONS) { const n = isObj(x.intentos) ? x.intentos[s.id] : undefined; if (Number.isInteger(n) && n > 0) r.intentos[s.id] = Math.min(n, 999); }
@@ -704,10 +717,11 @@ function cleanGroups(g) {
 const gInk = c => { const n = parseInt(c.slice(1), 16), l = (0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255; return l > 0.62 ? '#111' : '#fff'; };
 const gChip = (g, extra = '') => g ? `<span class="gchip"${extra} style="--g:${g.color};--gi:${gInk(g.color)}">${escH(g.nombre)}</span>` : '';
 
-async function showTeam(rows, modo) {
+// known: roles y grupos ya leídos. Filtrar o volver del detalle no los pide otra vez al servidor
+async function showTeam(rows, modo, known) {
   const C = window.Curso, frame = html => `<p class="crumb"><a href="#inicio">‹ Inicio</a></p><h1>Avance del equipo</h1>${html}`;
   renderTop();
-  let admins = [];
+  let admins = known?.admins || [];
   if (!rows || rows === true) {
     main.innerHTML = `<section class="team">${frame('<p class="lead loading"><span class="spin" aria-hidden="true"></span>Cargando el avance del equipo…</p>')}</section>`;
     const at = main.firstElementChild;
@@ -722,10 +736,14 @@ async function showTeam(rows, modo) {
     if (!at.isConnected) return;
   }
   const at = main.firstElementChild;
-  try { admins = (await C.fetchAdmins?.()) || []; } catch (e) { console.warn(e); }
-  let groups = { lista: [], miembros: {} }, gOk = true;
-  try { groups = cleanGroups(await C.fetchGroups?.()); } catch (e) { console.warn(e); gOk = false; }
+  let groups = known?.groups || { lista: [], miembros: {} }, gErr = known?.gErr || '';
+  if (!known) {
+    const [a, g] = await Promise.allSettled([C.fetchAdmins?.(), C.fetchGroups?.()]);
+    if (a.status === 'fulfilled') admins = a.value || []; else console.warn(a.reason);
+    if (g.status === 'fulfilled') groups = cleanGroups(g.value); else { console.warn(g.reason); gErr = g.reason?.code || 'error'; }
+  }
   if (!at.isConnected) return;
+  known = { admins, groups, gErr };
   rows.sort((a, b) => b.aprobadas.length - a.aprobadas.length || (b.actualizado || 0) - (a.actualizado || 0));
   const gOf = r => groups.lista.find(g => g.id === groups.miembros[r.id]);
   rows.forEach(r => { r.grupo = gOf(r) || null; });
@@ -755,7 +773,7 @@ async function showTeam(rows, modo) {
   const nextCol = GCOL.find(c => !groups.lista.some(g => g.color === c)) || GCOL[groups.lista.length % GCOL.length];
   const groupAdmin = () => `<h2 class="team-h2">Grupos</h2>
     <p class="small">Crea grupos con el nombre y color que quieras y asígnalos a cada persona con el selector de su fila. Luego filtra la tabla tocando un grupo arriba. Solo tú puedes crearlos y asignarlos; los admins los ven.</p>
-    ${gOk ? '' : '<p class="small warnbox">No se pudieron leer los grupos. Si es la primera vez, pega en Firestore las reglas nuevas del README (bloque «config/grupos»).</p>'}
+    ${!gErr ? '' : `<p class="small warnbox">No se pudieron leer los grupos. ${gErr === 'permission-denied' ? 'Pega en Firestore las reglas nuevas del README (bloque «config/grupos»).' : 'Revisa tu conexión y vuelve a abrir esta página.'}</p>`}
     <datalist id="gpal">${GCOL.map(c => `<option value="${c}">`).join('')}</datalist>
     <ul class="glist">${groups.lista.map(g => `<li data-gid="${g.id}"><input type="color" list="gpal" value="${g.color}" aria-label="Color de ${escH(g.nombre)}"><input type="text" maxlength="40" value="${escH(g.nombre)}" aria-label="Nombre del grupo"><span class="gcount">${n(r => r.grupo?.id === g.id)} ${n(r => r.grupo?.id === g.id) === 1 ? 'persona' : 'personas'}</span><button type="button" class="linkbtn" data-gsave>Guardar</button><button type="button" class="linkbtn" data-gdel>Borrar</button></li>`).join('')}
     <li class="gnew"><input type="color" list="gpal" value="${nextCol}" aria-label="Color del grupo nuevo"><input type="text" maxlength="40" placeholder="Nombre del grupo nuevo, por ejemplo Grupo 1" aria-label="Nombre del grupo nuevo"><button type="button" class="btn sm" data-gadd>Crear grupo</button></li></ul>`;
@@ -774,13 +792,13 @@ async function showTeam(rows, modo) {
     <h2 class="team-h2">Preguntas y ejercicios que más falla el equipo</h2>
     ${hardest(view)}`);
   $('#teamRe').onclick = () => showTeam(true);
-  $$('[data-who]').forEach(b => b.onclick = () => showStudent(view[+b.dataset.who], () => showTeam(rows, modo)));
+  $$('[data-who]').forEach(b => b.onclick = () => showStudent(view[+b.dataset.who], () => showTeam(rows, modo, known)));
   $('#teamCsv').onclick = () => teamCsv(view, sup);
   if (sup) at.querySelector('.team-act').insertAdjacentHTML('beforeend', '<p class="small">Como super admin puedes dar o quitar el rol de administrador. El rol se da al correo que ves en la fila. Un admin ve todas las secciones, las soluciones, este panel y la clase en vivo, pero no puede cambiar roles.</p>');
   const setRole = async (b, mail, on) => {
     if (on && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = `¿Hacer admin a ${mail}? Confirmar`; return; }
     b.disabled = true; b.innerHTML = '<span class="spin" aria-hidden="true"></span>Guardando…';
-    try { await C.setAdminRole(mail, on); toast(on ? `${mail} ahora es administrador.` : `${mail} ya no es administrador.`); if (at.isConnected) showTeam(rows); }
+    try { await C.setAdminRole(mail, on); toast(on ? `${mail} ahora es administrador.` : `${mail} ya no es administrador.`); if (at.isConnected) showTeam(rows, modo); }
     catch (e) { console.warn(e); b.disabled = false; b.textContent = 'No se pudo: pega las reglas nuevas'; }
   };
   $$('[data-role]').forEach(b => b.onclick = () => { const m = view[+b.dataset.role].correo; setRole(b, m, !admins.includes(m)); });
@@ -789,15 +807,19 @@ async function showTeam(rows, modo) {
     const r = view[+b.dataset.reset], who = r.nombre || r.correo || 'esta persona';
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = `¿Borrar todo el progreso de ${who}? Confirmar`; return; }
     b.disabled = true; b.textContent = 'Reiniciando…';
-    try { await C.resetUser(r.id); toast(`Se reinició el progreso de ${who}.`); Object.assign(r, { aprobadas: [], mejor: {}, fallas: {}, tiempo: { total: 0, semana: 0, sec: {} }, actualizado: new Date() }); if (at.isConnected) showTeam(rows); }
+    try { await C.resetUser(r.id); toast(`Se reinició el progreso de ${who}.`); Object.assign(r, { aprobadas: [], mejor: {}, intentos: {}, fallas: {}, tiempo: { total: 0, semana: 0, sec: {} }, actualizado: new Date() }); if (at.isConnected) showTeam(rows, modo, known); }
     catch (e) { b.textContent = 'No se pudo: actualiza las reglas de Firestore'; console.warn(e); }
   });
-  $$('[data-gf]').forEach(b => b.onclick = () => { teamG = b.dataset.gf; showTeam(rows, modo); });
+  $$('[data-gf]').forEach(b => b.onclick = () => { teamG = b.dataset.gf; showTeam(rows, modo, known); });
   const saveG = async (change, done, b) => {
     if (b) { b.disabled = true; b.innerHTML = '<span class="spin" aria-hidden="true"></span>Guardando…'; }
-    try { await C.saveGroups(g => { const c = cleanGroups(g); change(c); return cleanGroups(c); }); if (done) toast(done); if (at.isConnected) showTeam(rows, modo); }
-    catch (e) { console.warn(e); toast('No se pudo guardar el grupo. Revisa que pegaste las reglas nuevas del README (bloque «config/grupos»).', 9000); if (at.isConnected) showTeam(rows, modo); }
+    try { const g = await C.saveGroups(g => { const c = cleanGroups(g); change(c); return cleanGroups(c); }); if (done) toast(done); if (at.isConnected) showTeam(rows, modo, { admins, groups: cleanGroups(g) }); }
+    catch (e) {
+      console.warn(e); if (at.isConnected) showTeam(rows, modo, known);
+      toast('No se pudo guardar el grupo. ' + (e.code === 'permission-denied' ? 'Revisa que pegaste las reglas nuevas del README (bloque «config/grupos»).' : 'Revisa tu conexión e inténtalo otra vez.'), 9000);
+    }
   };
+  const taken = (nombre, id) => groups.lista.some(g => g.id !== id && g.nombre.toLowerCase() === nombre.toLowerCase()) && (toast(`Ya hay un grupo llamado «${nombre}».`), true);
   $$('[data-gs]').forEach(s => s.onchange = () => {
     const r = view[+s.dataset.gs], v = s.value; s.disabled = true;
     saveG(g => { if (v) g.miembros[r.id] = v; else delete g.miembros[r.id]; }, null);
@@ -805,6 +827,7 @@ async function showTeam(rows, modo) {
   $$('.glist [data-gsave]').forEach(b => b.onclick = () => {
     const li = b.closest('li'), id = li.dataset.gid, nombre = li.querySelector('[type=text]').value.trim(), color = li.querySelector('[type=color]').value;
     if (!nombre) { toast('El grupo necesita un nombre.'); return; }
+    if (taken(nombre, id)) return;
     saveG(g => { const x = g.lista.find(x => x.id === id); if (x) Object.assign(x, { nombre, color }); }, `Grupo «${nombre}» guardado.`, b);
   });
   $$('.glist [data-gdel]').forEach(b => b.onclick = () => {
@@ -818,6 +841,7 @@ async function showTeam(rows, modo) {
     const add = () => {
       const nombre = name.value.trim(), color = li.querySelector('[type=color]').value;
       if (!nombre) { toast('Escribe el nombre del grupo.'); name.focus(); return; }
+      if (taken(nombre)) { name.focus(); return; }
       if (groups.lista.length >= 30) { toast('Puedes tener hasta 30 grupos.'); return; }
       const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
       saveG(g => { g.lista.push({ id, nombre, color }); }, `Grupo «${nombre}» creado. Asígnalo con el selector de cada fila.`, addB);
@@ -882,15 +906,21 @@ async function showStudent(r, back) {
 function explainError(m) {
   if (!m) return '';
   const L = [
-    [/strict mode violation|coincide con \d+ elementos|encontró \d+ elementos/i, 'Tu localizador encuentra <b>más de un elemento</b>. Hazlo más específico: agrega <code>exact: true</code>, filtra el contenedor con <code>.filter({ hasText: … })</code> o busca dentro de una fila o tarjeta.'],
     [/Falta await/i, 'A una línea le falta <code>await</code> adelante. Toda acción (<code>click</code>, <code>fill</code>…) y todo <code>expect</code> sobre la página lo necesitan.'],
+    [/función flecha/i, 'Ese step usa una función flecha (<code>=></code>) y ahí <code>this</code> no existe. Escríbelo con <code>async function () { … }</code>.'],
+    [/strict mode violation|coincide con \d+ elementos|encontró \d+ elementos/i, 'Tu localizador encuentra <b>más de un elemento</b>. Hazlo más específico: agrega <code>exact: true</code>, filtra el contenedor con <code>.filter({ hasText: … })</code> o busca dentro de una fila o tarjeta.'],
     [/Error de sintaxis/i, 'El código no se puede leer. Revisa la línea que indica el error: suele faltar un paréntesis, una llave, una coma o unas comillas.'],
+    [/Error en el \.feature|El \.feature no tiene/i, 'El archivo <code>.feature</code> no se puede leer. Debe partir con <code>Feature:</code>, seguir con un <code>Scenario:</code> y cada paso empieza con <code>Given</code>, <code>When</code>, <code>Then</code> o <code>And</code>, con mayúscula.'],
+    [/Paso (sin definir|ambiguo)/i, 'Una línea del feature no tiene un step que coincida, o coincide con dos. El texto del feature y el del step deben ser iguales, con <code>{string}</code> o <code>{int}</code> donde va el dato.'],
+    [/is not a function/i, 'Llamas a un método que no existe. Revisa cómo está escrito (mayúsculas incluidas) y, si es de una page, que la clase lo tenga con ese nombre.'],
+    [/no es un &lt;select>|no es un <select>|es un <select>|no se puede usar fill/i, 'Esa acción no sirve para ese elemento. <code>fill</code> es para campos de texto, <code>selectOption</code> para listas desplegables y <code>check</code> para casillas.'],
     [/ReferenceError|is not defined|no está definid/i, 'Usas un nombre que no existe. Revisa que esté bien escrito (mayúsculas incluidas) y que lo hayas importado o declarado.'],
     [/URL esperada|toHaveURL/i, 'La página no está donde esperabas. Revisa que el paso anterior (por ejemplo, el clic en «Ingresar») haya funcionado, y que la ruta de <code>toHaveURL</code> sea la correcta.'],
+    [/(Texto|Cantidad|Valor|Título) (esperad|recibid)|Esperado:|Recibido:/i, 'El elemento está, pero la página muestra algo distinto a lo que verifica tu <code>expect</code>. Compara el valor esperado con el recibido: a veces es un espacio, una tilde o un número distinto.'],
+    [/el elemento (está|existe|sigue|no es visible)/i, 'El elemento está en la página, pero no en el estado que esperas (visible, habilitado, marcado). Revisa si falta un paso antes o si la verificación debía ser la contraria.'],
     [/Timeout|Timed out|esperando/i, 'Playwright esperó y <b>no encontró</b> lo que buscabas. Revisa el texto exacto del localizador (mayúsculas, tildes) con la mira del navegador, y que estés en la página correcta.'],
-    [/Expected|Received|esperad[oa]|recibid[oa]/i, 'La página muestra algo distinto a lo que verifica tu <code>expect</code>. Compara el valor esperado con el recibido: a veces es un espacio, una tilde o un número distinto.'],
     [/No se encontró ningún test/i, 'Tu código necesita un <code>test(\'nombre\', async ({ page }) => { … })</code> que envuelva los pasos.'],
-    [/undefined|ambigu/i, 'Una línea del feature no tiene un step que coincida, o coincide con dos. El texto del feature y el del step deben ser iguales, con <code>{string}</code> o <code>{int}</code> donde va el dato.']
+    [/undefined/i, 'Usas algo que todavía no existe. Revisa que lo hayas creado antes (por ejemplo, la page en el hook <code>Before</code>) y que el nombre sea el mismo.']
   ];
   const hit = L.find(([re]) => re.test(m));
   return hit ? hit[1] : '';
@@ -1586,7 +1616,7 @@ function myAnswer(id, q, r) {
   if (!r || !r.done) return '';
   const pre = c => `<pre><code>${escH(c)}</code></pre>`;
   if ((q.type === 'mc' || q.type === 'multi') && r.sel) return `<ul class="rv-opts">${r.sel.map(i => `<li>${q.opts[i] ?? ''}</li>`).join('')}</ul>`;
-  if (q.type === 'bug' && r.sel) { const raw = q._raw?.lines || q.lines; return `<ul class="rv-opts">${r.sel.map(i => `<li><code>${escH(raw[i] ?? '')}</code></li>`).join('')}</ul>`; }
+  if (q.type === 'bug' && r.sel) { return `<ul class="rv-opts">${r.sel.map(i => `<li><code>${i < 0 ? 'Una línea que solo existe en TypeScript' : escH(q.lines[q._map ? q._map.indexOf(i) : i] ?? '')}</code></li>`).join('')}</ul>`; }
   if (q.type === 'blanks' && r.vals) { let n = 0; return `<pre><code>${q.code.split(/\[\[(.+?)\]\]/).map((p, i) => i % 2 ? `<mark class="${''}">${escH(r.vals[n++] || '___')}</mark>` : escH(p)).join('')}</code></pre>`; }
   if (q.type === 'order' && r.cur) { const raw = q._raw?.items || q.items; return pre(r.cur.map(i => raw[i]).join('\n')); }
   if (q.type === 'code') { const b = id + '-' + q.q, k = Lang.isTS() ? b + '@ts' : b; const c = q.files ? q.files.map(f => S.drafts[k + '::' + f.name] !== undefined ? `<p class="small">${escH(f.label || f.name)}</p>` + pre(S.drafts[k + '::' + f.name]) : '').join('') : S.drafts[k] !== undefined ? pre(S.drafts[k]) : ''; return c || '<p class="small">Tu código no está guardado en este lenguaje.</p>'; }

@@ -423,6 +423,38 @@ Object.assign(casos, {
     const e = await entrar('eva@x.cl'); await ir(e, '#equipo'); await e.waitForSelector('.tteam .gchip');
     assert.deepEqual([await e.locator('.gsel').count(), await e.locator('.glist').count(), await e.locator('.gbar').count()], [0, 0, 1]);
   },
+  async gruposCache() { // QA 23-dic: filtrar no vuelve a leer del servidor ni pierde los grupos sin conexión; sin nombres repetidos ni fechas del futuro
+    docs['config/grupos'] = { lista: [{ id: 'g1', nombre: 'Uno', color: '#dc2626' }], miembros: { 'u-ana': 'g1' } };
+    for (const n of ['ana', 'bea']) docs['progreso/u-' + n] = { nombre: n, correo: n + '@x.cl', foto: '', estado: '{}', resumen: { aprobadas: [] }, actualizado: { __t: n === 'bea' ? 4e12 : Date.now() } };
+    docs['progreso/u-raro'] = { nombre: 'raro', correo: 'raro@x.cl', resumen: 'texto', actualizado: 'ayer' };
+    const p = await entrar(SUPER, '#equipo'); await p.waitForSelector('.gbar');
+    assert.ok(Array.isArray(docs['resumen/u-raro'].resumen.aprobadas), 'un documento malformado no impide crear los resúmenes');
+    assert.equal(await p.locator('.tteam tr', { hasText: 'bea@x.cl' }).locator('.when').last().innerText(), '–');
+    falla = 'offline'; await p.click('.gbar [data-gf="g1"]'); await p.waitForFunction(() => document.querySelectorAll('.tteam tbody tr:not(.ghead)').length === 1);
+    assert.equal(await p.locator('.warnbox').count(), 0); await p.click('.gbar [data-gf=""]');
+    await p.locator('.tteam tr', { hasText: 'bea@x.cl' }).locator('.gsel').selectOption('g1'); await p.waitForFunction(() => /Revisa tu conexión/.test(document.querySelector('#toast').textContent));
+    assert.equal(await p.locator('.gbar .gchip').count(), 3, 'un guardado fallido conserva los grupos'); falla = null;
+    await p.fill('.gnew [type=text]', 'uno'); await p.click('[data-gadd]'); await p.waitForFunction(() => /Ya hay un grupo/.test(document.querySelector('#toast').textContent)); assert.equal(docs['config/grupos'].lista.length, 1);
+  },
+  async claseGuiada() { // QA 23-dic: el paso se conserva al redibujar, hay un solo laboratorio y la presentación se cierra al salir de la página
+    const p = await entrar(SUPER, '#clase-4'), paso = () => p.$$eval('[data-gd]', e => e.findIndex(x => x.classList.contains('on')));
+    await p.click('[data-gd="3"]'); await L(p, 'js'); assert.equal(await paso(), 3); await p.evaluate(() => Curso.refresh()); assert.equal(await paso(), 3);
+    await p.click('[data-lab="1"]'); await L(p, 'ts'); assert.ok(await p.isVisible('#clCard .ed-ta'), 'el ejercicio abierto sigue abierto'); assert.equal(await p.locator('#run').count(), 1);
+    await p.click('[data-gd="2"]'); assert.deepEqual([await p.locator('#run').count(), await p.locator('#gdCard #run').count(), await p.locator('text=Abierto abajo').count()], [1, 1, 0]);
+    await p.click('#clPres'); await p.waitForSelector('.pres'); await p.click('.pr-x'); assert.equal(await p.evaluate(() => document.activeElement.id), 'clPres');
+    await p.click('#clPres'); await ir(p, '#seccion-1'); assert.equal(await p.locator('.pres').count(), 0); assert.ok(!await p.evaluate(() => document.body.classList.contains('presenting')));
+  },
+  async pistas() { // QA 23-dic: «Qué revisar» explica el error que de verdad ocurrió
+    const p = await entrar(SUPER, '#clase-1'), T = b => `test('t', async ({ page }) => {\n  await page.goto('/login');\n  ${b}\n});`;
+    await p.evaluate(() => { const e = Engine.execute, b = Engine.executeBdd; Engine.execute = (a, c, d, u) => e(a, c, d, u, { delay: 0 }); Engine.executeBdd = (a, c, d, u) => b(a, c, d, u, { delay: 0 }); });
+    const pista = async code => { await p.fill('.ed-ta', code); await p.click('#run'); await p.waitForFunction(() => !document.querySelector('#run.busy') && document.querySelector('.rmsg')); return p.innerText('.why'); };
+    assert.match(await pista(T("await expect(page.getByRole('heading')).toHaveText('Otro');")), /algo distinto/);
+    assert.match(await pista(T("await expect(page.getByRole('button')).toBeDisabled();")), /estado que esperas/);
+    assert.match(await pista(T("await page.getByRole('button', { name: 'Zzz' }).click();")), /no encontró/);
+    assert.match(await pista(T("await page.getByLabel('Usuario').escribir('a');")), /método que no existe/);
+    await ir(p, '#clase-6'); assert.match(await pista("Scenario: Login\n  Given que estoy en la página de login"), /Feature:/);
+    assert.match(await pista("Feature: X\n\nScenario: Login\n  Given que vuelo a la luna"), /no tiene un step/);
+  },
   async semana() { // R3-02: los últimos 7 días se suman al abrir el panel; valores falsos o antiguos no lo rompen
     const dia = n => new Date(Date.now() - n * 864e5).toLocaleDateString('en-CA', { timeZone: 'America/Santiago' }), fila = (n, tiempo, hace = 0) => { docs['progreso/' + n] = { nombre: n, correo: n + '@x.cl', foto: '', estado: '{}', resumen: { aprobadas: [], mejor: {}, vistas: {}, fallas: {}, tiempo }, reinicio: null, actualizado: { __t: Date.now() - hace * 864e5 } }; };
     fila('reciente', { total: 3600, sec: {}, dias: { [dia(0)]: 600, [dia(6)]: 300, [dia(7)]: 900 } }); fila('dejo', { total: 600, sec: {}, dias: { [dia(21)]: 600 } }, 21);

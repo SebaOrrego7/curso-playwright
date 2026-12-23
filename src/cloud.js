@@ -171,7 +171,7 @@ async function start() {
   const row = d => { const v = d.data(); return { nombre: v.nombre, correo: v.correo, resumen: v.resumen, actualizado: v.actualizado?.toDate?.() || null, id: d.id }; };
   const FLAG = F.doc(db, 'config', 'resumen');
   // el resumen guardado junto al progreso, más los intentos (que los resúmenes antiguos no traen)
-  const full = v => { const r = v.resumen && typeof v.resumen === 'object' ? v.resumen : {}; let n = {}; try { n = summary(readCloud(v)).intentos; } catch {} return { aprobadas: [], mejor: {}, vistas: {}, fallas: {}, ...r, intentos: n }; };
+  const full = v => { const r = v.resumen && typeof v.resumen === 'object' ? v.resumen : {}; let n = {}; try { n = summary(readCloud(v)).intentos; } catch {} return { mejor: {}, vistas: {}, fallas: {}, ...r, aprobadas: Array.isArray(r.aprobadas) ? r.aprobadas.slice(0, 6) : [], intentos: n }; };
   // El panel lee la colección liviana «resumen». La primera vez (o con «Rehacer resúmenes») lee el progreso completo y crea los resúmenes.
   C.fetchTeam = async (rebuild) => {
     let rules = true;
@@ -186,7 +186,7 @@ async function start() {
       try {
         for (let i = 0; i < docs.length; i += 400) {
           const b = F.writeBatch(db);
-          docs.slice(i, i + 400).forEach(d => { const v = d.data(); b.set(F.doc(db, 'resumen', d.id), { nombre: String(v.nombre || '').slice(0, 120), correo: String(v.correo || ''), foto: String(v.foto || '').slice(0, 500), resumen: full(v), actualizado: v.actualizado || F.serverTimestamp() }); });
+          docs.slice(i, i + 400).forEach(d => { const v = d.data(); b.set(F.doc(db, 'resumen', d.id), { nombre: String(v.nombre || '').slice(0, 120), correo: String(v.correo || '').slice(0, 320), foto: String(v.foto || '').slice(0, 500), resumen: full(v), actualizado: v.actualizado?.toDate ? v.actualizado : F.serverTimestamp() }); });
           await b.commit();
         }
         await F.setDoc(FLAG, { listo: true, actualizado: F.serverTimestamp() });

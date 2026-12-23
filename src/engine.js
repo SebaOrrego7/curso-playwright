@@ -442,7 +442,7 @@ const Engine = (() => {
           let k = 0; const pass = name === 'toHaveText' ? ts.length === exp.length && exp.every((x, i) => ok(x, ts[i])) : (ts.forEach(t => { if (k < exp.length && ok(exp[k], t)) k++; }), k === exp.length); return { pass, received: ts, why: `Recibido: ${JSON.stringify(ts)}` }; }
         return { pass: ok(exp, txt), el, received: txt, why: `Texto esperado: ${fmt(exp)}\nTexto recibido: '${txt}'` };
       }
-      case 'toHaveValue': return { pass: exp instanceof RegExp ? exp.test(c.value) : c.value === exp, el: c, received: c.value, why: `Valor recibido: '${c.value ?? ''}'` };
+      case 'toHaveValue': return { pass: exp instanceof RegExp ? exp.test(c.value) : c.value === exp, el: c, received: c.value, why: `Valor esperado: ${fmt(exp)}\nValor recibido: '${c.value ?? ''}'` };
       case 'toBeChecked': { const want = args[0]?.checked ?? true; return { pass: c.checked === want, el: c, why: `checked = ${c.checked}` }; }
       case 'toBeEnabled': { const want = args[0]?.enabled ?? true; return { pass: !c.disabled === want, el: c, why: c.disabled ? 'el elemento está deshabilitado' : 'el elemento está habilitado' }; }
       case 'toBeDisabled': return { pass: !!c.disabled, el: c, why: 'el elemento está habilitado' };
@@ -961,6 +961,7 @@ const Engine = (() => {
       if (inicio && !/^(given|when|then|and|but|dad[oa]s?|cuando|entonces|pero)\s/i.test(line)) return;
       f.errors.push(`Línea ${ln}: no entiendo «${line}». ` + (es ? 'Los pasos empiezan con Dado, Cuando, Entonces, Y o Pero.' : 'Los pasos empiezan con Given, When, Then, And o But.'));
     });
+    if (f.scenarios.length && !/^\s*(Feature|Característica|Caracteristica|Funcionalidad|Necesidad del negocio)\s*:/im.test(src)) f.errors.push('Falta la línea ' + (es ? 'Característica:' : 'Feature:') + ' con el nombre de la funcionalidad, antes de los escenarios.');
     const out = [];
     for (const sc of f.scenarios) {
       if (!sc.outline) { out.push(sc); continue; }
