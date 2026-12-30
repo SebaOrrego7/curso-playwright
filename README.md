@@ -22,6 +22,7 @@ El contenido está en `src/` y `index.html` se genera a partir de esos archivos:
 | `content1.js` … `content6.js` | Lecciones y preguntas de cada sección |
 | `extra.js`, `more.js` | Preguntas y ejercicios adicionales |
 | `ctx.js` | Párrafo de contexto de cada ejercicio de código |
+| `avanzado.js` | Temas de Avanzado (se abren al aprobar las 6 secciones): lecciones y laboratorio o práctica |
 | `lang.js`, `tsstrip.js` | Muestra el código en TypeScript o JavaScript; quita los tipos antes de ejecutar |
 | `app.js` | Interfaz: navegación, evaluaciones, editor y navegador |
 | `palettes.js` | Colores, modo claro/oscuro y animaciones |

@@ -176,6 +176,94 @@ const APPS = {
     }
   },
 
+  // Avanzado: el código llega a un Mailpit de práctica
+  recuperar: {
+    title: p => (p === '/codigo' ? 'Ingresa el código' : p === '/listo' ? 'Contraseña actualizada' : 'Recuperar contraseña') + ' | Tienda Andes',
+    // en la bandeja ya hay un correo viejo, de otra ejecución: su código venció
+    state: () => ({ para: '', codigos: {}, n: 1, mails: [{ ID: 'viejo-1', to: 'burns@playlab.cl', code: '111111', at: '2026-12-01T09:00:00.000Z' }] }),
+    routes: {
+      '/recuperar': () => `
+        <header class="a-top"><b>Tienda Andes</b></header>
+        <main class="a-main narrow"><h1>Recuperar contraseña</h1>
+          <form data-submit="enviar" class="a-form" onsubmit="return false">
+            <label for="rc">Correo electrónico</label><input id="rc" type="email" autocomplete="off">
+            <button type="submit" class="a-btn">Enviar código</button><p role="alert" class="a-err" hidden></p></form></main>`,
+      '/codigo': s => `
+        <header class="a-top"><b>Tienda Andes</b></header>
+        <main class="a-main narrow"><h1>Ingresa el código</h1>
+          <p class="a-muted">Enviamos un código de 6 dígitos a ${esc(s.para || 'tu correo')}.</p>
+          <form data-submit="cambiar" class="a-form" onsubmit="return false">
+            <label for="cod">Código</label><input id="cod" type="text" autocomplete="off">
+            <label for="cl">Contraseña nueva</label><input id="cl" type="password">
+            <button type="submit" class="a-btn">Cambiar contraseña</button><p role="alert" class="a-err" hidden></p></form></main>`,
+      '/listo': () => `
+        <header class="a-top"><b>Tienda Andes</b></header>
+        <main class="a-main narrow"><h1>Todo listo</h1><p role="status" class="a-ok">Tu contraseña se actualizó</p></main>`
+    },
+    acts: {
+      enviar(form, c) {
+        const v = form.querySelector('#rc').value.trim(), err = c.$('[role=alert]'); err.hidden = true;
+        if (!/^\S+@\S+\.\S+$/.test(v)) return c.later(200, () => { err.textContent = 'Ingresa un correo válido'; err.hidden = false; });
+        const s = c.state, code = String(Math.floor(100000 + Math.random() * 900000));
+        s.para = v; s.codigos[v] = code;
+        c.later(2500, () => s.mails.unshift({ ID: 'msg-' + s.n++, to: v, code, at: new Date().toISOString() }));   // el correo tarda más que la página
+        c.later(300, () => c.go('/codigo'));
+      },
+      cambiar(form, c) {
+        const s = c.state, cod = form.querySelector('#cod').value.trim(), cl = form.querySelector('#cl').value, err = c.$('[role=alert]'); err.hidden = true;
+        const m = s.mails.some(x => x.to === s.para && x.code === cod);
+        const e = cod && cod === s.codigos[s.para] ? cl.length < 8 ? 'La contraseña debe tener al menos 8 caracteres' : '' : m ? 'El código venció. Usa el último que te enviamos' : 'Código incorrecto';
+        c.later(300, () => { if (!e) return c.go('/listo'); err.textContent = e; err.hidden = false; });
+      }
+    },
+    hosts: {
+      'http://localhost:8025': (r, c) => {   // misma forma que la API de Mailpit
+        const texto = m => `Hola:\n\nTu código para recuperar la contraseña es ${m.code}.\nVence en 10 minutos.\n\nPedido N° 2026-${m.ID}`;
+        const fila = m => ({ ID: m.ID, From: { Name: 'Tienda Andes', Address: 'no-responder@tienda-andes.cl' }, To: [{ Name: '', Address: m.to }], Subject: 'Tu código de recuperación', Created: m.at, Snippet: texto(m).slice(0, 80) });
+        const L = c.state.mails, lista = x => ({ status: 200, body: { total: L.length, messages_count: x.length, start: 0, messages: x.map(fila) } });
+        if (r.method === 'DELETE' && r.path === '/api/v1/messages') { L.length = 0; return { status: 200, body: 'ok' }; }
+        if (r.method !== 'GET') return { status: 404, body: 'Not found' };
+        if (r.path === '/api/v1/messages') return lista(L);
+        if (r.path === '/api/v1/search') {
+          const q = (r.query.get('query') || '').trim(); if (!q) return { status: 400, body: 'Error: no search query' };
+          const to = q.match(/(?:^|\s)to:"?([^"\s]+)"?/)?.[1], libre = q.replace(/(?:^|\s)to:"?[^"\s]+"?/, '').replace(/"/g, '').trim().toLowerCase();
+          return lista(L.filter(m => (!to || m.to.includes(to)) && (!libre || (fila(m).Subject + ' ' + texto(m) + ' ' + m.to).toLowerCase().includes(libre.replace(/^subject:/, '')))));
+        }
+        const id = r.path.match(/^\/api\/v1\/message\/([\w-]+)$/)?.[1], m = id === 'latest' ? L[0] : L.find(x => x.ID === id);
+        return m ? { status: 200, body: { ...fila(m), Text: texto(m), HTML: `<p>${texto(m).replace(/\n+/g, '</p><p>')}</p>` } } : { status: 404, body: 'Not found' };
+      }
+    }
+  },
+
+  // Avanzado: una página que pide sus datos a una API
+  catalogo: {
+    title: () => 'Catálogo | Mega Tech',
+    state: () => ({ n: 4, items: [{ id: 1, nombre: 'Teclado mecánico RGB', precio: 59990, stock: 12 }, { id: 2, nombre: 'Mouse inalámbrico', precio: 14990, stock: 40 }, { id: 3, nombre: 'Monitor 24 pulgadas', precio: 129990, stock: 3 }] }),
+    routes: {
+      '/catalogo': () => `
+        <header class="a-top"><b>Mega Tech</b></header>
+        <main class="a-main"><h1>Catálogo</h1><div id="cat"><p role="status" class="a-wait"><span class="a-spin"></span>Cargando…</p></div></main>`
+    },
+    after(c) { if (c.path === '/catalogo') catalogoCarga(c); },
+    acts: { reintentar(_, c) { c.$('#cat').innerHTML = '<p role="status" class="a-wait"><span class="a-spin"></span>Cargando…</p>'; catalogoCarga(c); } },
+    api(r, c) {
+      const s = c.state, id = r.path.match(/^\/api\/productos(?:\/(\d+))?$/); if (!id) return null;
+      if (!id[1] && r.method === 'GET') return { status: 200, body: s.items };
+      const p = s.items.find(x => x.id === +id[1]);
+      if (r.method === 'GET') return p ? { status: 200, body: p } : { status: 404, body: { error: 'Producto no encontrado' } };
+      if (r.headers.authorization !== 'Bearer token-qa') return { status: 401, body: { error: 'Falta el token o no es válido' } };
+      if (!id[1] && r.method === 'POST') {
+        const b = r.body || {};
+        if (typeof b.nombre !== 'string' || !b.nombre.trim()) return { status: 400, body: { error: 'El nombre es obligatorio' } };
+        if (typeof b.precio !== 'number' || b.precio <= 0) return { status: 400, body: { error: 'El precio debe ser mayor que 0' } };
+        const x = { id: s.n++, nombre: b.nombre.trim(), precio: b.precio, stock: Number.isInteger(b.stock) ? b.stock : 0 }; s.items.push(x);
+        return { status: 201, body: x };
+      }
+      if (r.method === 'DELETE') { if (!p) return { status: 404, body: { error: 'Producto no encontrado' } }; s.items.splice(s.items.indexOf(p), 1); return { status: 204 }; }
+      return { status: 404, body: { error: 'No existe' } };
+    }
+  },
+
   tareas: {
     title: () => 'Mis tareas',
     state: () => ({ items: ['Preparar datos de prueba', 'Actualizar matriz de casos'] }),
@@ -210,4 +298,13 @@ const APPS = {
 function tareasCount(c) {
   const n = c.$$('.a-todos input:not(:checked)').length;
   c.$('[data-testid=pendientes]').textContent = `${n} pendiente${n === 1 ? '' : 's'}`;
+}
+
+function catalogoCarga(c) {
+  c.pide('GET', '/api/productos', r => {
+    const box = c.$('#cat'); if (!box) return;
+    if (r.status !== 200 || !Array.isArray(r.body)) box.innerHTML = '<p role="alert" class="a-err">No pudimos cargar el catálogo</p><p><button class="a-btn" data-act="reintentar">Reintentar</button></p>';
+    else if (!r.body.length) box.innerHTML = '<p class="a-muted">Todavía no hay productos</p>';
+    else box.innerHTML = `<table class="a-table"><thead><tr><th>Producto</th><th>Precio</th><th>Stock</th></tr></thead><tbody>${r.body.map(p => `<tr><td>${esc(p.nombre)}</td><td>${clp(p.precio)}</td><td>${p.stock === 0 ? 'Agotado' : esc(p.stock)}</td></tr>`).join('')}</tbody></table>`;
+  });
 }

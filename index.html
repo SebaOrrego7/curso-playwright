@@ -324,6 +324,18 @@ a.rrow[href]:hover{background:var(--sea2)}
 .rrow.ok .rs{color:var(--ok)}.rrow.fail .rs{color:var(--bad)}
 .rrow.lock{opacity:.55}.rrow.lock b{color:var(--mut)}
 .runner-foot{display:flex;gap:18px;flex-wrap:wrap;padding:14px 18px;color:var(--dim);font-size:14px;font-family:var(--mono)}
+/* avanzado */
+.lnav[hidden]{display:none}
+.adv-home{display:flex;align-items:center;justify-content:space-between;gap:16px 32px;flex-wrap:wrap;margin:0 0 40px;padding:22px 24px;border:1px solid var(--line);border-radius:16px;background:var(--sea2)}
+.adv-home h2{font-weight:400;font-size:24px;margin:0 0 4px}.adv-home p{margin:0;color:var(--mut);max-width:62ch}
+.adv-home.lock{background:none;border-style:dashed}
+.adv{padding-bottom:48px}.adv>.lead{max-width:68ch;margin-bottom:24px}
+.adv-card{color:var(--ink);text-decoration:none;transition:border-color .2s}
+.adv-card:hover,.adv-card:focus-visible{border-color:var(--acct)}
+.adv-card h2{margin:0;font-size:19px;font-weight:600}
+.adv-meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;margin-top:auto;padding-top:8px;color:var(--mut);font-size:14px}
+.adv-ok{color:var(--ok);font-weight:600}
+.adv-pc{max-width:820px;padding-bottom:40px}.adv-pc .practica h2{font-size:22px;margin:0 0 4px}
 .how{border-top:1px solid var(--line);padding-top:36px}
 .how h2{font-weight:400;font-size:28px;margin:0 0 20px}
 .steps{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;counter-reset:s}
@@ -815,7 +827,7 @@ dialog input{width:100%;font:16px var(--sans);padding:12px 14px;border-radius:8p
 </div></header>
 <div id="liveBar" class="livebar" role="status" hidden></div>
 <main id="main"></main>
-<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.23-06bd5</span></p></footer>
+<footer class="foot"><div class="foot-in"><span id="saveNote">Tu progreso se guarda en este navegador.</span><span class="foot-links"><a class="linkbtn" href="#referencia">Hoja de referencia</a><button class="linkbtn" id="admOpen">Acceso administrador</button></span></div><p class="copy">© 2026 Creado por Sebastián Orrego y Claude :) · <span class="ver" title="Versión del curso">v2026.12.30-3a181</span></p></footer>
 <dialog id="adm" aria-labelledby="admT">
   <div id="admIn">
     <h2 id="admT">Acceso administrador</h2>
@@ -1278,8 +1290,101 @@ const Engine = (() => {
   }
 
   /* ---------- Page ---------- */
+  /* ---------- API: fixture request y rutas simuladas ----------
+     def.api(req, ctx) responde los endpoints de la app; def.hosts['http://…'] los de otro servidor (por ejemplo, Mailpit). */
+  const FRASE = { 200: 'OK', 201: 'Created', 204: 'No Content', 400: 'Bad Request', 401: 'Unauthorized', 404: 'Not Found', 500: 'Internal Server Error', 503: 'Service Unavailable' };
+  function respuesta(url, r) {
+    const st = r.status ?? 200, txt = r.body === undefined ? '' : typeof r.body === 'string' ? r.body : JSON.stringify(r.body);
+    return { __resp: true, url: () => url, status: () => st, ok: () => st >= 200 && st < 300, statusText: () => FRASE[st] || '', headers: () => ({ 'content-type': typeof r.body === 'string' ? 'text/plain' : 'application/json' }),
+      text: async () => txt, json: async () => { try { return JSON.parse(txt); } catch { throw new PWError(`response.json(): la respuesta no es JSON (estado ${st}).`); } } };
+  }
+  function servir(app, method, url, o = {}) {
+    let u; try { u = new URL(url, BASE); } catch { throw new PWError(`URL inválida: ${url}`); }
+    for (const [k, v] of Object.entries(o.params || {})) u.searchParams.set(k, v);
+    const fn = u.origin === BASE ? app.def.api : app.def.hosts?.[u.origin];
+    if (!fn) throw new PWError(`connect ECONNREFUSED ${u.origin}. En este laboratorio ${u.origin === BASE ? 'la app no tiene API' : 'solo responden: ' + [BASE, ...Object.keys(app.def.hosts || {})].join(', ')}.`);
+    const headers = Object.fromEntries(Object.entries(o.headers || {}).map(([k, v]) => [k.toLowerCase(), String(v)]));
+    return { url: u.href, r: fn({ method, path: u.pathname, query: u.searchParams, body: copia(o.data), headers }, app.ctx()) || { status: 404, body: { error: 'No existe' } } };
+  }
+  function makeRequest(run) {
+    const req = {};
+    for (const m of ['get', 'post', 'put', 'patch', 'delete']) req[m] = (url, o = {}) => run.action(`request.${m}(${fmt(url)}${Object.keys(o).length ? ', ' + fmt(o) : ''})`, { type: 'api', method: m.toUpperCase() }, async e => {
+      if (typeof url !== 'string') throw new PWError(`request.${m}() necesita una URL de texto`);
+      run.tick(120);
+      const x = servir(run.app, m.toUpperCase(), url, o);
+      e.path = new URL(x.url).pathname; e.data = copia(o.data); e.status_ = x.r.status ?? 200; e.body = copia(x.r.body);
+      return respuesta(x.url, x.r);
+    });
+    return new Proxy(req, { get: (t, k) => { if (typeof k === 'string' && k !== 'then' && !(k in t)) throw new PWError(`request.${k}() no existe o no está soportado en el laboratorio. Usa get, post, put, patch o delete.`); return t[k]; } });
+  }
+  // la app pide datos: primero se revisan las rutas simuladas con page.route, después responde la API de la app
+  function pedir(app, method, path, cb) {
+    const run = app.run, url = BASE + path, hoja = app.path, fin = r => { if (app.path === hoja) cb(r); };
+    const real = () => servir(app, method, path).r;
+    const ruta = (run.rutas || []).find(x => urlGlob(url, x.u));
+    if (!ruta) return run.later(500, () => fin(real()));
+    let listo = false;
+    const una = (desc, f, ms = 50) => {
+      const e = run.log({ desc, type: 'ruta', path, status: 'ok', awaited: true });
+      if (listo) { e.status = 'fail'; throw new PWError('Route is already handled! Esa ruta ya se respondió: llama una sola vez a fulfill, abort o continue.'); }
+      listo = true; f(e); run.later(ms, () => fin(e.resp));
+    };
+    const route = {
+      request: () => ({ url: () => url, method: () => method, postDataJSON: () => null, headers: () => ({}) }),
+      fulfill: async (o = {}) => una(`route.fulfill(${fmt(Object.fromEntries(Object.entries(o).filter(([k]) => k !== 'response')))})`, e => {
+        const base = o.response?.__resp ? { status: o.response.status() } : {};
+        let body = o.json !== undefined ? copia(o.json) : o.body; if (o.json === undefined && typeof body === 'string') try { body = JSON.parse(body); } catch {}
+        e.resp = { ...base, status: o.status ?? base.status ?? 200, body };
+      }),
+      abort: async () => una('route.abort()', e => { e.resp = { status: 0, error: true }; }),
+      continue: async () => una('route.continue()', e => { e.resp = real(); }, 500),
+      fetch: async () => { run.log({ desc: 'route.fetch()', type: 'ruta', status: 'ok', awaited: true }); return respuesta(url, real()); }
+    };
+    // mientras el código del alumno prepara la respuesta, el reloj del test espera
+    run.activas++;
+    (async () => ruta.f(route, route.request()))().catch(err => run.cancelar(err)).finally(() => { run.activas--; });
+  }
+
+  /* ---------- zod: solo lo que usa el curso ---------- */
+  function makeZod() {
+    const tipo = v => v === null ? 'null' : v === undefined ? 'undefined' : Array.isArray(v) ? 'array' : typeof v === 'number' && Number.isNaN(v) ? 'NaN' : typeof v;
+    class ZodError extends PWError { constructor(is) { super('ZodError: la respuesta no cumple el contrato.\n' + is.map(i => `  • ${i.path.length ? i.path.join('.') : '(raíz)'}: ${i.message}`).join('\n'), 'ZodError'); this.issues = is; } }
+    const hacer = (base, checks = [], o = {}) => {
+      const run = (v, path) => {
+        if (v === undefined && o.opcional || v === null && o.nulo) return [];
+        const is = base.f(v, path); if (is.length) return is;
+        return checks.filter(c => !c.f(v)).map(c => ({ path, message: c.m }));
+      };
+      const con = (f, m) => hacer(base, [...checks, { f, m }], o), t = {
+        __zod: run,
+        optional: () => hacer(base, checks, { ...o, opcional: true }), nullable: () => hacer(base, checks, { ...o, nulo: true }),
+        refine: (f, m) => con(f, typeof m === 'string' ? m : m?.message || 'no cumple la regla'),
+        safeParse: v => { const is = run(v, []); return is.length ? { success: false, error: new ZodError(is) } : { success: true, data: v }; },
+        parse: v => { if (v && typeof v.then === 'function') throw new PWError('parse() recibió una Promesa. ¿Olvidaste await antes de respuesta.json()?'); const is = run(v, []); if (is.length) throw new ZodError(is); return v; }
+      };
+      if (base.t === 'number') Object.assign(t, { int: () => con(Number.isInteger, 'debe ser un número entero'), positive: () => con(v => v > 0, 'debe ser mayor que 0'), nonnegative: () => con(v => v >= 0, 'no puede ser negativo'), min: n => con(v => v >= n, `debe ser ${n} o más`), max: n => con(v => v <= n, `debe ser ${n} o menos`) });
+      if (base.t === 'string' || base.t === 'array') Object.assign(t, { min: n => con(v => v.length >= n, `largo mínimo ${n}`), max: n => con(v => v.length <= n, `largo máximo ${n}`), length: n => con(v => v.length === n, `largo debe ser ${n}`), nonempty: () => con(v => v.length > 0, 'no puede estar vacío') });
+      if (base.t === 'string') Object.assign(t, { regex: re => con(v => new RegExp(re.source, re.flags.replace(/[gy]/g, '')).test(v), 'no tiene el formato pedido'), email: () => con(v => /^\S+@\S+\.\S+$/.test(v), 'no es un correo válido') });
+      return new Proxy(t, { get: (x, k) => { if (typeof k === 'string' && k !== 'then' && !(k in x)) throw new PWError(`${k}() no existe para z.${base.t}() o no está soportado en el laboratorio.`); return x[k]; } });
+    };
+    const prim = t => () => hacer({ t, f: (v, path) => tipo(v) === t ? [] : [{ path, message: `se esperaba ${t} y llegó ${tipo(v)}` }] });
+    const uno = (t, vs) => hacer({ t, f: (v, path) => vs.includes(v) ? [] : [{ path, message: `se esperaba ${vs.map(fmt).join(' o ')} y llegó ${fmt(v)}` }] });
+    const objeto = estricto => forma => hacer({ t: 'object', f: (v, path) => tipo(v) !== 'object' ? [{ path, message: `se esperaba object y llegó ${tipo(v)}` }]
+      : [...Object.entries(forma).flatMap(([k, s]) => s.__zod(v[k], [...path, k])), ...(estricto ? Object.keys(v).filter(k => !(k in forma)).map(k => ({ path, message: `trae un campo que no está en el contrato: ${k}` })) : [])] });
+    const z = { string: prim('string'), number: prim('number'), boolean: prim('boolean'), null: prim('null'), any: () => hacer({ t: 'any', f: () => [] }), unknown: () => hacer({ t: 'any', f: () => [] }),
+      object: objeto(false), strictObject: objeto(true), enum: vs => uno('enum', vs), literal: v => uno('literal', [v]), int: () => z.number().int(), email: () => z.string().email(),
+      array: s => hacer({ t: 'array', f: (v, path) => !Array.isArray(v) ? [{ path, message: `se esperaba array y llegó ${tipo(v)}` }] : v.flatMap((x, i) => s.__zod(x, [...path, i])) }), ZodError };
+    return new Proxy(z, { get: (t, k) => { if (typeof k === 'string' && k !== 'then' && !(k in t)) throw new PWError(`z.${k}() no está soportado en el laboratorio.`); return t[k]; } });
+  }
+
   function makePage(run) {
     const page = { __page: true };
+    page.request = makeRequest(run);
+    page.route = (u, f) => run.action(`page.route(${fmt(u)}, …)`, { type: 'route', url: u }, async () => {
+      if (typeof f !== 'function') throw new PWError('page.route() necesita una función como segundo argumento: route => route.fulfill({ … })');
+      (run.rutas ||= []).unshift({ u, f });
+    });
+    page.unroute = u => run.action(`page.unroute(${fmt(u)})`, { type: 'route' }, async () => { run.rutas = (run.rutas || []).filter(x => String(x.u) !== String(u)); });
     for (const g of GETTERS) page[g] = (...a) => new Locator(run, pasosDe(g, a), `${g === 'locator' ? 'page.locator' : 'page.' + g}(${fmtArgs(a)})`);
     // primer paso sin prefijo "page." en la descripción del Locator para que se vea como Playwright
     page.goto = (url, o) => run.action(`page.goto(${fmt(url)})`, { type: 'goto', url }, async e => {
@@ -1331,7 +1436,7 @@ const Engine = (() => {
     const isLoc = subject && subject.__loc, isPage = subject && subject.__page;
     const locMatchers = ['toBeVisible', 'toBeHidden', 'toHaveText', 'toContainText', 'toHaveValue', 'toBeChecked', 'toBeEnabled', 'toBeDisabled', 'toHaveCount', 'toHaveAttribute', 'toBeEditable', 'toBeFocused', 'toBeAttached', 'toBeEmpty'];
     const pageMatchers = ['toHaveURL', 'toHaveTitle'];
-    const valueMatchers = ['toBe', 'toEqual', 'toStrictEqual', 'toBeTruthy', 'toBeFalsy', 'toContain', 'toHaveLength', 'toBeGreaterThan', 'toBeLessThan', 'toBeGreaterThanOrEqual', 'toMatch', 'toBeDefined', 'toBeUndefined', 'toBeNull'];
+    const valueMatchers = ['toBe', 'toEqual', 'toStrictEqual', 'toBeTruthy', 'toBeFalsy', 'toContain', 'toHaveLength', 'toBeGreaterThan', 'toBeLessThan', 'toBeGreaterThanOrEqual', 'toMatch', 'toBeDefined', 'toBeUndefined', 'toBeNull', 'toMatchObject', 'toHaveProperty'];
     Object.defineProperty(m, 'not', { get: () => buildMatchers(run, subject, !neg, msg, soft) });
     for (const name of [...locMatchers, ...pageMatchers]) {
       m[name] = (...args) => {
@@ -1354,8 +1459,9 @@ const Engine = (() => {
       };
     }
     for (const name of valueMatchers) {
-      m[name] = (exp) => {
-        const desc = `expect(${typeof subject === 'string' ? `'${subject}'` : fmt(subject)})${neg ? '.not' : ''}.${name}(${exp === undefined ? '' : fmt(exp)})`;
+      m[name] = (exp, exp2) => {
+        const corto = t => subject && typeof subject === 'object' && t.length > 120 ? t.slice(0, 110) + '…' : t;   // una lista larga no llena el registro
+        const desc = `expect(${typeof subject === 'string' ? `'${subject}'` : corto(fmt(subject))})${neg ? '.not' : ''}.${name}(${exp === undefined ? '' : fmt(exp)})`;
         if (isLoc || isPage) throw new PWError(`${name}() compara valores, no localizadores. Para un localizador usa una aserción web-first como toBeVisible() o toHaveText().`);
         if (subject && typeof subject.then === 'function') {
           const err = new PWError(`expect() recibió una Promesa (Received: Promise {}). Falta await dentro del expect, por ejemplo: expect(await locator.isVisible()).toBe(true)`);
@@ -1367,7 +1473,8 @@ const Engine = (() => {
           toBe: () => Object.is(s, exp), toEqual: () => JSON.stringify(s) === JSON.stringify(exp), toStrictEqual: () => JSON.stringify(s) === JSON.stringify(exp),
           toBeTruthy: () => !!s, toBeFalsy: () => !s, toContain: () => s != null && s.includes(exp), toHaveLength: () => s?.length === exp,
           toBeGreaterThan: () => s > exp, toBeLessThan: () => s < exp, toBeGreaterThanOrEqual: () => s >= exp,
-          toMatch: () => (exp instanceof RegExp ? exp : new RegExp(exp)).test(s), toBeDefined: () => s !== undefined, toBeUndefined: () => s === undefined, toBeNull: () => s === null
+          toMatch: () => (exp instanceof RegExp ? exp : new RegExp(exp)).test(s), toBeDefined: () => s !== undefined, toBeUndefined: () => s === undefined, toBeNull: () => s === null,
+          toMatchObject: () => contiene(s, exp), toHaveProperty: () => { let v = s; for (const k of String(exp).split('.')) { if (v == null || !(k in Object(v))) return false; v = v[k]; } return exp2 === undefined || JSON.stringify(v) === JSON.stringify(exp2); }
         };
         const pass = P[name]() !== neg;
         const entry = { desc, type: 'assert', matcher: name, neg, status: pass ? 'ok' : 'fail', awaited: true, expected: exp, received: s, valueAssert: true };
@@ -1376,6 +1483,10 @@ const Engine = (() => {
         if (!pass && !soft) throw new PWError(`${desc}\n${entry.error}`);
       };
     }
+    m.toBeOK = () => run.action(`expect(respuesta)${neg ? '.not' : ''}.toBeOK()`, { type: 'assert', matcher: 'toBeOK', neg, resp: true }, async () => {
+      if (!subject?.__resp) throw new PWError('toBeOK() se usa con la respuesta de request, por ejemplo: await expect(respuesta).toBeOK()' + (typeof subject?.then === 'function' ? '. ¿Olvidaste await antes de request?' : ''));
+      if (subject.ok() === !!neg) throw new PWError(`Esperado: ${neg ? 'un estado distinto de' : 'un estado'} 200 a 299\nRecibido: ${subject.status()} ${subject.statusText()}\n${await subject.text()}`);
+    });
     // repite un bloque de código hasta que no falle; sin timeout, hasta que se acaba el tiempo del test
     m.toPass = (o = {}) => {
       if (typeof subject !== 'function') throw new PWError('toPass() se usa con una función: await expect(async () => { … }).toPass()');
@@ -1402,6 +1513,8 @@ const Engine = (() => {
   }
   // si el elemento no existe, la aserción falla con y sin .not (salvo visible, oculto, attached y cantidad)
   const cumple = (r, neg) => !r.falta && r.pass !== !!neg;
+  // toMatchObject: el objeto trae al menos lo esperado
+  const contiene = (s, x) => !x || typeof x !== 'object' ? Object.is(s, x) : !!s && typeof s === 'object' && (!Array.isArray(x) || Array.isArray(s) && s.length === x.length) && Object.keys(x).every(k => contiene(s[k], x[k]));
   function evalLoc(run, subject, name, args, isPage) {
     const exp = args[0];
     if (isPage) {
@@ -1552,7 +1665,7 @@ const Engine = (() => {
       duenos.set(root, this);
       run.ui?.url(this.url);
     }
-    ctx() { const self = this; return { state: this.state, root: this.root, go: p => this.go(p), later: (ms, fn) => this.run.later(ms, fn), $: s => this.root.querySelector(s), $$: s => [...this.root.querySelectorAll(s)], get path() { return self.path; } }; }
+    ctx() { const self = this; return { state: this.state, root: this.root, go: p => this.go(p), pide: (m, p, cb) => pedir(this, m, p, cb), later: (ms, fn) => this.run.later(ms, fn), $: s => this.root.querySelector(s), $$: s => [...this.root.querySelectorAll(s)], get path() { return self.path; } }; }
     go(path) {
       this.path = path; this.url = BASE + path;
       const r = this.def.routes[path];
@@ -1863,7 +1976,8 @@ const Engine = (() => {
     let cur = null;
     const expect = makeExpect(() => cur), g = guardia(e => cur?.cancelar(e));
     let fn;
-    try { result.js = stripTypes(code); fn = compilar(['test', 'expect'], prepare(result.js)); }
+    try { result.js = stripTypes(code); const zod = /^[ \t]*(import\b[^;'"]*\bz\b[^;'"]*from\s*|const\s*\{[^}]*\bz\b[^}]*\}\s*=\s*require\(\s*)['"]zod['"]/m.test(result.js), f = compilar(['test', 'expect', ...(zod ? ['z'] : [])], prepare(result.js));
+      fn = (t, e, v) => zod ? f(t, e, makeZod(), v) : f(t, e, v); }
     catch (e) {
       const d = diagnostico(code, e, stripTypes, c => { try { new AsyncFunction('test', 'expect', prepare(stripTypes(c))); return true; } catch { return false; } });
       result.error = `Error de sintaxis${d.ln ? ` en la línea ${d.ln}` : ''}: ${d.txt}`; return result;
@@ -1874,15 +1988,15 @@ const Engine = (() => {
     for (const t of tests) {
       cur = new Run(appDef, root, ui, delay); cur.plazo(tope);
       ui?.testStart(t.title);
-      const page = makePage(cur);
+      const page = makePage(cur), request = makeRequest(cur);
       const chain = []; for (let s = t.scope; s; s = s.parent) chain.unshift(s);
       const tr = { title: t.title, ok: true, error: null, entries: cur.entries, run: cur };
       try {
         const run = cur;
         await vigilar(run, g, signal, async () => {
-          run.fase = 'before'; for (const s of chain) for (const h of s.hooks.before) await h({ page, baseURL: BASE });
-          run.fase = null; await t.fn({ page, baseURL: BASE, request: null });
-          for (const s of chain.slice().reverse()) for (const h of s.hooks.after) await h({ page });
+          run.fase = 'before'; for (const s of chain) for (const h of s.hooks.before) await h({ page, request, baseURL: BASE });
+          run.fase = null; await t.fn({ page, baseURL: BASE, request });
+          for (const s of chain.slice().reverse()) for (const h of s.hooks.after) await h({ page, request });
         });
         await sleep(30);
         const lost = cur.entries.filter(e => !e.awaited);
@@ -2474,6 +2588,94 @@ const APPS = {
     }
   },
 
+  // Avanzado: el código llega a un Mailpit de práctica
+  recuperar: {
+    title: p => (p === '/codigo' ? 'Ingresa el código' : p === '/listo' ? 'Contraseña actualizada' : 'Recuperar contraseña') + ' | Tienda Andes',
+    // en la bandeja ya hay un correo viejo, de otra ejecución: su código venció
+    state: () => ({ para: '', codigos: {}, n: 1, mails: [{ ID: 'viejo-1', to: 'burns@playlab.cl', code: '111111', at: '2026-12-01T09:00:00.000Z' }] }),
+    routes: {
+      '/recuperar': () => `
+        <header class="a-top"><b>Tienda Andes</b></header>
+        <main class="a-main narrow"><h1>Recuperar contraseña</h1>
+          <form data-submit="enviar" class="a-form" onsubmit="return false">
+            <label for="rc">Correo electrónico</label><input id="rc" type="email" autocomplete="off">
+            <button type="submit" class="a-btn">Enviar código</button><p role="alert" class="a-err" hidden></p></form></main>`,
+      '/codigo': s => `
+        <header class="a-top"><b>Tienda Andes</b></header>
+        <main class="a-main narrow"><h1>Ingresa el código</h1>
+          <p class="a-muted">Enviamos un código de 6 dígitos a ${esc(s.para || 'tu correo')}.</p>
+          <form data-submit="cambiar" class="a-form" onsubmit="return false">
+            <label for="cod">Código</label><input id="cod" type="text" autocomplete="off">
+            <label for="cl">Contraseña nueva</label><input id="cl" type="password">
+            <button type="submit" class="a-btn">Cambiar contraseña</button><p role="alert" class="a-err" hidden></p></form></main>`,
+      '/listo': () => `
+        <header class="a-top"><b>Tienda Andes</b></header>
+        <main class="a-main narrow"><h1>Todo listo</h1><p role="status" class="a-ok">Tu contraseña se actualizó</p></main>`
+    },
+    acts: {
+      enviar(form, c) {
+        const v = form.querySelector('#rc').value.trim(), err = c.$('[role=alert]'); err.hidden = true;
+        if (!/^\S+@\S+\.\S+$/.test(v)) return c.later(200, () => { err.textContent = 'Ingresa un correo válido'; err.hidden = false; });
+        const s = c.state, code = String(Math.floor(100000 + Math.random() * 900000));
+        s.para = v; s.codigos[v] = code;
+        c.later(2500, () => s.mails.unshift({ ID: 'msg-' + s.n++, to: v, code, at: new Date().toISOString() }));   // el correo tarda más que la página
+        c.later(300, () => c.go('/codigo'));
+      },
+      cambiar(form, c) {
+        const s = c.state, cod = form.querySelector('#cod').value.trim(), cl = form.querySelector('#cl').value, err = c.$('[role=alert]'); err.hidden = true;
+        const m = s.mails.some(x => x.to === s.para && x.code === cod);
+        const e = cod && cod === s.codigos[s.para] ? cl.length < 8 ? 'La contraseña debe tener al menos 8 caracteres' : '' : m ? 'El código venció. Usa el último que te enviamos' : 'Código incorrecto';
+        c.later(300, () => { if (!e) return c.go('/listo'); err.textContent = e; err.hidden = false; });
+      }
+    },
+    hosts: {
+      'http://localhost:8025': (r, c) => {   // misma forma que la API de Mailpit
+        const texto = m => `Hola:\n\nTu código para recuperar la contraseña es ${m.code}.\nVence en 10 minutos.\n\nPedido N° 2026-${m.ID}`;
+        const fila = m => ({ ID: m.ID, From: { Name: 'Tienda Andes', Address: 'no-responder@tienda-andes.cl' }, To: [{ Name: '', Address: m.to }], Subject: 'Tu código de recuperación', Created: m.at, Snippet: texto(m).slice(0, 80) });
+        const L = c.state.mails, lista = x => ({ status: 200, body: { total: L.length, messages_count: x.length, start: 0, messages: x.map(fila) } });
+        if (r.method === 'DELETE' && r.path === '/api/v1/messages') { L.length = 0; return { status: 200, body: 'ok' }; }
+        if (r.method !== 'GET') return { status: 404, body: 'Not found' };
+        if (r.path === '/api/v1/messages') return lista(L);
+        if (r.path === '/api/v1/search') {
+          const q = (r.query.get('query') || '').trim(); if (!q) return { status: 400, body: 'Error: no search query' };
+          const to = q.match(/(?:^|\s)to:"?([^"\s]+)"?/)?.[1], libre = q.replace(/(?:^|\s)to:"?[^"\s]+"?/, '').replace(/"/g, '').trim().toLowerCase();
+          return lista(L.filter(m => (!to || m.to.includes(to)) && (!libre || (fila(m).Subject + ' ' + texto(m) + ' ' + m.to).toLowerCase().includes(libre.replace(/^subject:/, '')))));
+        }
+        const id = r.path.match(/^\/api\/v1\/message\/([\w-]+)$/)?.[1], m = id === 'latest' ? L[0] : L.find(x => x.ID === id);
+        return m ? { status: 200, body: { ...fila(m), Text: texto(m), HTML: `<p>${texto(m).replace(/\n+/g, '</p><p>')}</p>` } } : { status: 404, body: 'Not found' };
+      }
+    }
+  },
+
+  // Avanzado: una página que pide sus datos a una API
+  catalogo: {
+    title: () => 'Catálogo | Mega Tech',
+    state: () => ({ n: 4, items: [{ id: 1, nombre: 'Teclado mecánico RGB', precio: 59990, stock: 12 }, { id: 2, nombre: 'Mouse inalámbrico', precio: 14990, stock: 40 }, { id: 3, nombre: 'Monitor 24 pulgadas', precio: 129990, stock: 3 }] }),
+    routes: {
+      '/catalogo': () => `
+        <header class="a-top"><b>Mega Tech</b></header>
+        <main class="a-main"><h1>Catálogo</h1><div id="cat"><p role="status" class="a-wait"><span class="a-spin"></span>Cargando…</p></div></main>`
+    },
+    after(c) { if (c.path === '/catalogo') catalogoCarga(c); },
+    acts: { reintentar(_, c) { c.$('#cat').innerHTML = '<p role="status" class="a-wait"><span class="a-spin"></span>Cargando…</p>'; catalogoCarga(c); } },
+    api(r, c) {
+      const s = c.state, id = r.path.match(/^\/api\/productos(?:\/(\d+))?$/); if (!id) return null;
+      if (!id[1] && r.method === 'GET') return { status: 200, body: s.items };
+      const p = s.items.find(x => x.id === +id[1]);
+      if (r.method === 'GET') return p ? { status: 200, body: p } : { status: 404, body: { error: 'Producto no encontrado' } };
+      if (r.headers.authorization !== 'Bearer token-qa') return { status: 401, body: { error: 'Falta el token o no es válido' } };
+      if (!id[1] && r.method === 'POST') {
+        const b = r.body || {};
+        if (typeof b.nombre !== 'string' || !b.nombre.trim()) return { status: 400, body: { error: 'El nombre es obligatorio' } };
+        if (typeof b.precio !== 'number' || b.precio <= 0) return { status: 400, body: { error: 'El precio debe ser mayor que 0' } };
+        const x = { id: s.n++, nombre: b.nombre.trim(), precio: b.precio, stock: Number.isInteger(b.stock) ? b.stock : 0 }; s.items.push(x);
+        return { status: 201, body: x };
+      }
+      if (r.method === 'DELETE') { if (!p) return { status: 404, body: { error: 'Producto no encontrado' } }; s.items.splice(s.items.indexOf(p), 1); return { status: 204 }; }
+      return { status: 404, body: { error: 'No existe' } };
+    }
+  },
+
   tareas: {
     title: () => 'Mis tareas',
     state: () => ({ items: ['Preparar datos de prueba', 'Actualizar matriz de casos'] }),
@@ -2508,6 +2710,15 @@ const APPS = {
 function tareasCount(c) {
   const n = c.$$('.a-todos input:not(:checked)').length;
   c.$('[data-testid=pendientes]').textContent = `${n} pendiente${n === 1 ? '' : 's'}`;
+}
+
+function catalogoCarga(c) {
+  c.pide('GET', '/api/productos', r => {
+    const box = c.$('#cat'); if (!box) return;
+    if (r.status !== 200 || !Array.isArray(r.body)) box.innerHTML = '<p role="alert" class="a-err">No pudimos cargar el catálogo</p><p><button class="a-btn" data-act="reintentar">Reintentar</button></p>';
+    else if (!r.body.length) box.innerHTML = '<p class="a-muted">Todavía no hay productos</p>';
+    else box.innerHTML = `<table class="a-table"><thead><tr><th>Producto</th><th>Precio</th><th>Stock</th></tr></thead><tbody>${r.body.map(p => `<tr><td>${esc(p.nombre)}</td><td>${clp(p.precio)}</td><td>${p.stock === 0 ? 'Agotado' : esc(p.stock)}</td></tr>`).join('')}</tbody></table>`;
+  });
 }
 
 /* ===== Contenido del curso ===== */
@@ -5925,6 +6136,803 @@ CLASE[6].guiado = { app: 'tienda', ctx: "Erling Haaland quiere entrar a la Tiend
   { t: "Background: la precondición común", nuevoG: "Background:\n  Given que estoy en la página de login\n# …y se borra ese Given de cada escenario", b: "<p>Todos los escenarios empiezan en la página de login. <code>Background</code> evita repetir ese paso. Cada escenario sigue teniendo su propio World, su navegador y su página: ninguno arrastra datos del anterior.</p>", files: [{ name: 'login.feature', dir: 'features', start: "Feature: Inicio de sesión\n\n  Background:\n    Given que estoy en la página de login\n\n  Scenario: Login exitoso\n    When ingreso el usuario \"standard_user\" y la clave \"secret123\"\n    Then veo el inventario\n\n  Scenario Outline: Login con datos inválidos\n    When ingreso el usuario \"<usuario>\" y la clave \"<clave>\"\n    Then veo el mensaje de error \"<mensaje>\"\n\n    Examples:\n      | usuario       | clave     | mensaje                          |\n      |               | secret123 | El usuario es obligatorio        |\n      | standard_user |           | La contraseña es obligatoria     |\n      | standard_user | otra      | Usuario o contraseña incorrectos |\n" }, { name: 'login.steps.js', dir: 'features/step_definitions', start: S6_STEPS }, { name: 'LoginPage.js', dir: 'pages', start: LOGIN_PAGE }, { name: 'world.js', dir: 'features/support', start: WORLD_LOGIN }] }
 ]};
 
+/* ===== Avanzado: temas para quien ya aprobó las 6 secciones =====
+   No cuentan para el certificado ni tienen evaluación. Cada tema tiene lecciones y una práctica:
+   lab: ejercicio que corre en el simulador, o pc: pasos para hacer en el computador propio.
+   Se escriben en JavaScript, como el resto; lang.js los muestra en TypeScript.
+   Precios y límites revisados en diciembre de 2026. */
+const AVANZADO = [
+{
+  id: 'correos',
+  title: 'Validar correos electrónicos',
+  blurb: 'Leer desde el test el código o el enlace que llega por correo. Mailpit y MailSlurp.',
+  lessons: [
+    {
+      t: 'Qué herramienta usar',
+      body: `
+<p class="lead">Registro, recuperar contraseña, comprobante de compra: el flujo sigue en el correo, y el test también tiene que seguir ahí.</p>
+<p>Lo primero que se le ocurre a cualquiera es abrir Gmail con Playwright. No lo hagas: Google detecta el navegador automatizado, pide verificación y el test falla por algo que no es tu app. En vez de eso, el test lee el correo desde una <b>bandeja de prueba con API</b>.</p>
+<div class="tscroll"><table class="cmp"><thead><tr><th></th><th>Mailpit</th><th>MailSlurp</th></tr></thead><tbody>
+<tr><th>Qué es</th><td>Un servidor de correo falso que corre en tu PC o en CI. Atrapa todo lo que envía tu app.</td><td>Un servicio en internet que te crea bandejas reales, con dirección propia.</td></tr>
+<tr><th>Precio</th><td>Gratis y de código abierto, sin límites.</td><td>Plan gratis: 100 bandejas y 250 correos al mes. Los planes de pago parten en US$19,99 al mes.</td></tr>
+<tr><th>Qué necesitas</th><td>Que el ambiente de QA envíe sus correos a Mailpit. Es un cambio de configuración: pídeselo a desarrollo.</td><td>Una cuenta y su clave de API. La app no se toca.</td></tr>
+<tr><th>Sirve para</th><td>El día a día: rápido y sin salir de tu red.</td><td>Probar el envío real de punta a punta, o cuando no puedes cambiar la configuración.</td></tr>
+</tbody></table></div>
+<p class="tip">Regla simple: si puedes cambiar a dónde envía correos el ambiente de QA, usa Mailpit. Si no, usa MailSlurp.</p>`,
+      err: 'Usar una bandeja externa con datos reales de clientes. Lo que llega ahí queda en el servidor de otra empresa: usa siempre datos inventados.',
+      more: `<p>Los límites gratuitos cambian. Antes de comprometerte, revisa la página de precios de MailSlurp. Mailosaur es una alternativa de pago parecida. Los correos temporales públicos no sirven para el trabajo: cualquiera puede leer esa bandeja.</p>`
+    },
+    {
+      t: 'Mailpit: leer el correo desde el test',
+      body: `
+<p class="lead">Mailpit recibe los correos en el puerto 1025 y los muestra en <code>http://localhost:8025</code>, en una pantalla para ti y en una API para tus tests.</p>
+<p>Si tienes Docker, se levanta con un comando. Si no, descarga el ejecutable desde su página de GitHub (hay versión para Windows) y ábrelo.</p>
+<pre><code>docker run -d -p 1025:1025 -p 8025:8025 axllent/mailpit</code></pre>
+<p>Después, en el ambiente de QA, la app debe enviar sus correos al servidor SMTP <code>localhost</code>, puerto <code>1025</code>.</p>
+<p>En el test usas <code>request</code>, que viene incluido en Playwright y hace llamadas HTTP sin abrir una página:</p>
+<pre><code>const MAILPIT = 'http://localhost:8025/api/v1';
+let id = '';
+
+// 1. Busca el correo hasta que llegue
+await expect(async () => {
+  const respuesta = await request.get(\`\${MAILPIT}/search\`, { params: { query: \`to:\${correo}\` } });
+  const { messages } = await respuesta.json();
+  expect(messages).toHaveLength(1);
+  id = messages[0].ID;
+}).toPass({ timeout: 10_000 });
+
+// 2. Ábrelo y saca el código de 6 dígitos
+const mensaje = await (await request.get(\`\${MAILPIT}/message/\${id}\`)).json();
+const codigo = mensaje.Text.match(/\\b\\d{6}\\b/)[0];</code></pre>
+<p>El correo tarda, y nadie sabe cuánto. <code>toPass()</code> repite el bloque completo hasta que todos sus <code>expect</code> pasan: es la espera automática de Playwright, pero para algo que no está en la página.</p>`,
+      err: 'Leer el correo apenas haces clic en «Enviar». Todavía no llega, y el test falla a veces sí y a veces no. Tampoco lo arregles con <code>waitForTimeout</code>: usa <code>toPass()</code>.',
+      more: `<p>Esta expresión, <code>/\\b\\d{6}\\b/</code>, busca seis dígitos seguidos: <code>\\d</code> es un dígito, <code>{6}</code> es «seis veces» y <code>\\b</code> marca el borde, para no tomar un pedazo de un número más largo.</p><p>El resultado de <code>match</code> es una lista; <code>[0]</code> es el texto encontrado.</p>`
+    },
+    {
+      t: 'Un correo distinto en cada ejecución',
+      body: `
+<p class="lead">El error más común en estos tests: leer el correo de ayer.</p>
+<p>Si siempre usas <code>qa@playlab.cl</code>, la bandeja guarda los códigos de todas las ejecuciones. El test toma uno viejo, la app responde «El código venció» y parece un bug que no existe.</p>
+<p>La solución es crear una dirección nueva cada vez. <code>Date.now()</code> entrega la hora en milisegundos, así que no se repite:</p>
+<pre><code>const correo = \`qa.\${Date.now()}@playlab.cl\`;</code></pre>
+<p>Con Mailpit funciona cualquier dirección, porque nada sale a internet. Así cada test busca <b>su</b> correo y pueden correr varios a la vez sin mezclarse.</p>`,
+      err: 'Borrar toda la bandeja al empezar cada test. Funciona cuando corres uno solo; en paralelo, un test le borra el correo a otro.'
+    },
+    {
+      t: 'MailSlurp: una bandeja real por test',
+      body: `
+<p class="lead">Con MailSlurp pides una bandeja, te devuelve su dirección y esperas el correo ahí.</p>
+<pre><code>npm install -D mailslurp-client</code></pre>
+<pre><code>import { test, expect } from '@playwright/test';
+import { MailSlurp } from 'mailslurp-client';
+
+test('el correo de bienvenida llega', async ({ page }) => {
+  test.setTimeout(90_000);
+  const mailslurp = new MailSlurp({ apiKey: process.env.MAILSLURP_API_KEY ?? '' });
+  const bandeja = await mailslurp.createInbox();
+
+  await page.goto('/registro');
+  await page.getByLabel('Correo electrónico').fill(bandeja.emailAddress);
+  await page.getByRole('button', { name: 'Crear cuenta' }).click();
+
+  const correo = await mailslurp.waitForLatestEmail(bandeja.id, 60_000, true);
+  expect(correo.subject).toContain('Bienvenida');
+});</code></pre>
+<p><code>waitForLatestEmail</code> ya espera: aquí, hasta 60 segundos por un correo sin leer. Por eso subimos el límite del test, que normalmente es de 30.</p>
+<p class="tip">Con 250 correos gratis al mes alcanza para unos pocos tests al día. Deja MailSlurp para uno o dos flujos críticos y prueba el resto con Mailpit.</p>`,
+      err: 'Escribir la clave de API en el código. Va en una variable de entorno, como <code>MAILSLURP_API_KEY</code>, y en los secretos de tu CI.'
+    },
+    {
+      t: 'Enlaces y diseño del correo',
+      body: `
+<p class="lead">Muchos correos no traen un código, sino un botón: «Confirmar mi cuenta».</p>
+<p>Un correo es HTML, así que puedes abrirlo en la página y usar los localizadores de siempre:</p>
+<pre><code>await page.setContent(mensaje.HTML);
+const boton = page.getByRole('link', { name: 'Confirmar mi cuenta' });
+await expect(boton).toBeVisible();
+
+const enlace = await boton.getAttribute('href');
+await page.goto(enlace ?? '');
+await expect(page.getByRole('heading', { name: 'Cuenta confirmada' })).toBeVisible();</code></pre>
+<p>Qué conviene verificar en un correo:</p>
+<ul class="check">
+<li>Le llegó a la persona correcta, y solo una vez.</li>
+<li>El asunto y los datos que cambian: nombre, monto, número de orden.</li>
+<li>El enlace lleva al ambiente que corresponde. Un correo de QA que apunta a producción es un bug clásico.</li>
+<li>El enlace o el código deja de servir después de usarlo.</li>
+</ul>`,
+      err: 'Verificar el correo completo, letra por letra. Marketing cambia una coma y el test falla. Verifica los datos que importan.'
+    }
+  ],
+  lab: {
+    type: 'code', app: 'recuperar',
+    q: 'Recupera una contraseña con el código del correo.',
+    ctx: 'El señor Burns olvidó su contraseña otra vez y Smithers corre este test todos los días. Falla con «El código venció», pero la app está bien: el test está leyendo un correo antiguo.',
+    task: `<p>El test abre <code>/recuperar</code>, pide el código y lo escribe en la app. El Mailpit de práctica responde en <code>http://localhost:8025</code>. Corrígelo para que:</p>
+<ol><li>Use un <b>correo distinto en cada ejecución</b></li><li><b>Espere</b> a que llegue ese correo con <code>toPass()</code></li><li>Saque el código del correo y cambie la contraseña</li><li>Siga verificando el mensaje <b>Tu contraseña se actualizó</b></li></ol>
+<p class="small">La contraseña nueva necesita 8 caracteres o más. Ojo: el correo también trae un número de pedido.</p>`,
+    start: `import { test, expect } from '@playwright/test';
+
+const MAILPIT = 'http://localhost:8025/api/v1';
+
+test('recuperar la contraseña con el código del correo', async ({ page, request }) => {
+  const correo = 'burns@playlab.cl';
+
+  await page.goto('/recuperar');
+  await page.getByLabel('Correo electrónico').fill(correo);
+  await page.getByRole('button', { name: 'Enviar código' }).click();
+  await expect(page.getByRole('heading', { name: 'Ingresa el código' })).toBeVisible();
+
+  // Busca el correo
+  const respuesta = await request.get(\`\${MAILPIT}/search\`, { params: { query: \`to:\${correo}\` } });
+  const { messages } = await respuesta.json();
+  const id = messages[0].ID;
+
+  // Ábrelo y saca el código
+  const mensaje = await (await request.get(\`\${MAILPIT}/message/\${id}\`)).json();
+  const codigo = mensaje.Text.match(/\\b\\d{6}\\b/)[0];
+
+  await page.getByLabel('Código').fill(codigo);
+  await page.getByLabel('Contraseña nueva').fill('Excelente123');
+  await page.getByRole('button', { name: 'Cambiar contraseña' }).click();
+
+  // Verifica el resultado
+  await expect(page.getByRole('status')).toHaveText('Tu contraseña se actualizó');
+});`,
+    reqs: [
+      { t: 'Usa un correo distinto en cada ejecución', f: (r, H) => H.code(r, /Date\.now\(\)|Math\.random\(\)|randomUUID\(\)|new Date\(/) && r.tests.some(t => t.state.para && t.state.para !== 'burns@playlab.cl') },
+      { t: 'Espera el correo con toPass(), sin waitForTimeout', f: (r, H) => H.assert(r, 'toPass') && H.noWait(r) },
+      { t: 'Lee el código desde Mailpit', f: (r, H) => H.has(r, e => e.type === 'api' && /^\/api\/v1\/message\//.test(e.path)) },
+      { t: 'Verifica el mensaje «Tu contraseña se actualizó»', f: (r, H) => H.dice(r, '[role=status]', 'Tu contraseña se actualizó') }
+    ],
+    hint: 'Arma el correo con <code>`burns.${Date.now()}@playlab.cl`</code>. Declara <code>let id = \'\';</code> antes de la espera y, dentro de <code>await expect(async () => { … }).toPass()</code>, busca el correo, verifica <code>expect(messages).toHaveLength(1)</code> y guarda el id. El mensaje final tiene rol <code>status</code>.',
+    sol: `import { test, expect } from '@playwright/test';
+
+const MAILPIT = 'http://localhost:8025/api/v1';
+
+test('recuperar la contraseña con el código del correo', async ({ page, request }) => {
+  const correo = \`burns.\${Date.now()}@playlab.cl\`;
+
+  await page.goto('/recuperar');
+  await page.getByLabel('Correo electrónico').fill(correo);
+  await page.getByRole('button', { name: 'Enviar código' }).click();
+  await expect(page.getByRole('heading', { name: 'Ingresa el código' })).toBeVisible();
+
+  // Busca el correo hasta que llegue
+  let id = '';
+  await expect(async () => {
+    const respuesta = await request.get(\`\${MAILPIT}/search\`, { params: { query: \`to:\${correo}\` } });
+    const { messages } = await respuesta.json();
+    expect(messages).toHaveLength(1);
+    id = messages[0].ID;
+  }).toPass({ timeout: 10_000 });
+
+  // Ábrelo y saca el código
+  const mensaje = await (await request.get(\`\${MAILPIT}/message/\${id}\`)).json();
+  const codigo = mensaje.Text.match(/\\b\\d{6}\\b/)[0];
+
+  await page.getByLabel('Código').fill(codigo);
+  await page.getByLabel('Contraseña nueva').fill('Excelente123');
+  await page.getByRole('button', { name: 'Cambiar contraseña' }).click();
+
+  // Verifica el resultado
+  await expect(page.getByRole('status')).toHaveText('Tu contraseña se actualizó');
+});`
+  }
+},
+{
+  id: 'endpoints',
+  title: 'Probar endpoints',
+  blurb: 'Llamar a la API sin abrir la página y revisar que cumpla su contrato. request y Zod.',
+  lessons: [
+    {
+      t: 'Tu primer test de API',
+      body: `
+<p class="lead">Playwright también prueba APIs. No instalas nada: pides <code>request</code> donde antes pedías <code>page</code>.</p>
+<pre><code>import { test, expect } from '@playwright/test';
+
+test('la API entrega un producto', async ({ request }) => {
+  const respuesta = await request.get('/api/productos/2');
+
+  await expect(respuesta).toBeOK();
+  const producto = await respuesta.json();
+  expect(producto).toMatchObject({ nombre: 'Mouse inalámbrico', precio: 14990 });
+});</code></pre>
+<ul>
+<li><code>toBeOK()</code> pasa con cualquier estado entre 200 y 299. Lleva <code>await</code>.</li>
+<li><code>respuesta.json()</code> convierte la respuesta en un objeto. También lleva <code>await</code>.</li>
+<li><code>toMatchObject</code> revisa solo los campos que escribes; si la API agrega otro, el test sigue pasando.</li>
+</ul>
+<p>No se abre un navegador, así que un test de API corre en milisegundos. Úsalo para las combinaciones de datos y deja los tests de pantalla para los flujos importantes.</p>`,
+      err: 'Revisar solo que responda 200. Una API puede responder 200 con una lista vacía o con el precio en 0: verifica también los datos.',
+      more: `<p>El estado te dice quién falló. Los que más verás:</p>
+<table class="cmds">
+<tr><td><b>200</b> y <b>201</b></td><td>Todo bien; 201 es «creado».</td></tr>
+<tr><td><b>400</b></td><td>Enviaste datos inválidos.</td></tr>
+<tr><td><b>401</b> y <b>403</b></td><td>No te identificaste; te identificaste, pero no tienes permiso.</td></tr>
+<tr><td><b>404</b></td><td>Eso no existe.</td></tr>
+<tr><td><b>500</b></td><td>Falló el servidor. Casi siempre es un bug para reportar.</td></tr>
+</table>`
+    },
+    {
+      t: 'Crear datos y enviar el token',
+      body: `
+<p class="lead">Para crear se usa <code>post</code>; los datos van en <code>data</code>.</p>
+<pre><code>const respuesta = await request.post('/api/productos', {
+  headers: { Authorization: \`Bearer \${process.env.API_TOKEN}\` },
+  data: { nombre: 'Webcam HD', precio: 24990, stock: 5 }
+});
+expect(respuesta.status()).toBe(201);</code></pre>
+<p>La mayoría de las APIs pide un token en el encabezado <code>Authorization</code>. Si lo necesitas en todos los tests, escríbelo una sola vez en <code>playwright.config.js</code>:</p>
+<pre><code>import { defineConfig } from '@playwright/test';
+
+export default defineConfig({
+  use: {
+    baseURL: 'https://qa.tu-app.cl',
+    extraHTTPHeaders: { Authorization: \`Bearer \${process.env.API_TOKEN}\` }
+  }
+});</code></pre>
+<p class="tip">¿De dónde sacas la URL y los campos? De la documentación de la API (Swagger), o abriendo la app con F12, pestaña Red: ahí ves cada llamada que hace la pantalla.</p>`,
+      err: 'Poner <code>extraHTTPHeaders</code> con el token cuando tu página también carga cosas de otros sitios: el navegador se lo envía a todos. En ese caso, pásalo en cada llamada.'
+    },
+    {
+      t: 'Validar el contrato con Zod',
+      body: `
+<p class="lead">El <b>contrato</b> es la forma que promete la API: qué campos trae y de qué tipo. Zod es una librería gratis para escribirlo y comprobarlo.</p>
+<pre><code>npm install -D zod</code></pre>
+<pre><code>import { z } from 'zod';
+
+const Producto = z.object({
+  id: z.number().int(),
+  nombre: z.string().min(1),
+  precio: z.number().positive(),
+  stock: z.number().int().nonnegative()
+});
+
+test('la lista cumple el contrato', async ({ request }) => {
+  const respuesta = await request.get('/api/productos');
+  z.array(Producto).parse(await respuesta.json());
+});</code></pre>
+<p><code>parse</code> revisa <b>todos</b> los productos. Si uno no cumple, el test falla y te dice cuál y por qué: por ejemplo, que en el producto 2 el <code>precio</code> llegó como texto.</p>
+<p>¿Por qué importa? Si backend cambia <code>precio</code> de <code>14990</code> a <code>"14990"</code>, la pantalla puede verse igual, pero el total del carro se calcula mal. Este test lo detecta en segundos.</p>`,
+      err: 'Usar <code>safeParse</code> y no mirar el resultado. <code>parse</code> hace fallar el test; <code>safeParse</code> solo avisa en <code>resultado.success</code>, y tú tienes que verificarlo.',
+      more: `<p>Un campo que puede faltar lleva <code>.optional()</code>; uno que puede venir en null, <code>.nullable()</code>. Con <code>z.strictObject</code> también falla si llega un campo de más, útil para detectar que la API expone algo que no debería.</p>
+<p>Si tu empresa tiene Swagger u OpenAPI, no escribas los contratos a mano: hay herramientas que los generan, y una IA hace bien ese primer borrador. Revísalo contra la documentación.</p>`
+    },
+    {
+      t: 'Los casos que deben fallar',
+      body: `
+<p class="lead">Aquí tu experiencia de QA vale más que el código: una API se prueba sobre todo con lo que <b>no</b> debe aceptar.</p>
+<pre><code>const invalidos = [
+  { caso: 'sin nombre', datos: { precio: 9990 } },
+  { caso: 'con precio negativo', datos: { nombre: 'Cable', precio: -1 } },
+  { caso: 'con el precio como texto', datos: { nombre: 'Cable', precio: 'gratis' } }
+];
+
+for (const { caso, datos } of invalidos) {
+  test(\`no crea un producto \${caso}\`, async ({ request }) => {
+    const respuesta = await request.post('/api/productos', { data: datos });
+    expect(respuesta.status()).toBe(400);
+  });
+}</code></pre>
+<p>Para cada endpoint, recorre esta lista:</p>
+<ul class="check">
+<li>Falta un campo obligatorio, o viene con otro tipo.</li>
+<li>Valores límite: 0, negativos, textos muy largos.</li>
+<li>Sin token, y con el token de alguien sin permiso.</li>
+<li>Un id que no existe, y el id de un dato <b>de otra persona</b>.</li>
+</ul>
+<p class="tip">El último es uno de los errores de seguridad más comunes en APIs, y casi nunca se ve desde la pantalla.</p>`,
+      err: 'Verificar el error y no revisar que <b>nada</b> se haya creado. Después de un 400, pide la lista y confirma que sigue igual.'
+    },
+    {
+      t: 'API y pantalla en el mismo test',
+      body: `
+<p class="lead">La combinación que más tiempo ahorra: preparar por API y verificar en la pantalla.</p>
+<pre><code>test('un producto nuevo aparece en el catálogo', async ({ page, request }) => {
+  // Preparar: rápido, sin pasar por formularios
+  const nuevo = await request.post('/api/productos', { data: { nombre: 'Webcam HD', precio: 24990 } });
+  const { id } = await nuevo.json();
+
+  // Verificar lo que ve el usuario
+  await page.goto('/catalogo');
+  await expect(page.getByRole('row').filter({ hasText: 'Webcam HD' })).toContainText('$24.990');
+
+  // Limpiar
+  await request.delete(\`/api/productos/\${id}\`);
+});</code></pre>
+<p>También sirve al revés: haces la compra en la pantalla y confirmas por API que la orden quedó guardada con el monto correcto.</p>`,
+      err: 'Dejar la limpieza en la última línea. Si el <code>expect</code> falla, no se ejecuta y el dato queda. En un proyecto real va en <code>test.afterEach</code>.'
+    }
+  ],
+  lab: {
+    type: 'code', app: 'catalogo',
+    q: 'Prueba la API del catálogo.',
+    ctx: 'Vegeta no confía en nadie y menos en una pantalla: quiere pruebas de que la API de Mega Tech funciona antes de comprar equipo para su cámara de gravedad.',
+    task: `<p>La API vive en <code>/api/productos</code>. Cada producto trae <code>id</code>, <code>nombre</code>, <code>precio</code> y <code>stock</code>. Para crear necesita el encabezado <code>Authorization: Bearer token-qa</code>.</p>
+<ol><li><b>Contrato:</b> valida la lista completa con Zod, con los cuatro campos</li>
+<li><b>Crear:</b> crea <b>Webcam HD</b> con precio <b>24990</b>, verifica el estado <b>201</b> y que en <code>/catalogo</code> se ve su fila con <b>$24.990</b></li>
+<li><b>Sin permiso:</b> intenta crear sin token y verifica el estado <b>401</b></li></ol>`,
+    start: `import { test, expect } from '@playwright/test';
+import { z } from 'zod';
+
+const TOKEN = { Authorization: 'Bearer token-qa' };
+
+const Producto = z.object({
+  id: z.number().int()
+  // completa el contrato
+});
+
+test('la lista cumple el contrato', async ({ request }) => {
+  const respuesta = await request.get('/api/productos');
+  await expect(respuesta).toBeOK();
+  // valida la lista completa con Zod
+});
+
+test('un producto creado por API se ve en el catálogo', async ({ page, request }) => {
+  const respuesta = await request.post('/api/productos', { headers: TOKEN, data: {} });
+
+});
+
+test('sin token no se puede crear', async ({ request }) => {
+
+});`,
+    reqs: [
+      { t: 'El contrato con Zod revisa id, nombre, precio y stock', f: (r, H) => ['id', 'nombre', 'precio', 'stock'].every(k => new RegExp(`\\b${k}\\s*:\\s*z\\s*\\.`).test(H.limpio(r))) && H.code(r, /z\s*\.\s*array\(/) && H.code(r, /\.parse\(|\.success/) },
+      { t: 'Crea «Webcam HD» con precio 24990', f: (r, H) => H.has(r, e => e.type === 'api' && e.method === 'POST' && e.status_ === 201 && e.data?.nombre === 'Webcam HD' && e.data?.precio === 24990) },
+      { t: 'Verifica el estado 201', f: (r, H) => H.assert(r, ['toBe', 'toEqual', 'toStrictEqual'], e => e.expected === 201 && e.received === 201) },
+      { t: 'Verifica en /catalogo la fila de «Webcam HD» con «$24.990»', f: (r, H) => H.dice(r, 'tbody tr', '$24.990') },
+      { t: 'Intenta crear sin token y verifica el estado 401', f: (r, H) => H.has(r, e => e.type === 'api' && e.method === 'POST' && e.status_ === 401) && H.assert(r, ['toBe', 'toEqual', 'toStrictEqual'], e => e.expected === 401 && e.received === 401) }
+    ],
+    hint: 'El contrato usa <code>z.string()</code> para el nombre y <code>z.number()</code> para los demás. La lista se valida con <code>z.array(Producto).parse(await respuesta.json())</code>. En la pantalla, busca la fila con <code>page.getByRole(\'row\').filter({ hasText: \'Webcam HD\' })</code> y verifica que contiene el precio.',
+    sol: `import { test, expect } from '@playwright/test';
+import { z } from 'zod';
+
+const TOKEN = { Authorization: 'Bearer token-qa' };
+
+const Producto = z.object({
+  id: z.number().int(),
+  nombre: z.string().min(1),
+  precio: z.number().positive(),
+  stock: z.number().int().nonnegative()
+});
+
+test('la lista cumple el contrato', async ({ request }) => {
+  const respuesta = await request.get('/api/productos');
+  await expect(respuesta).toBeOK();
+  z.array(Producto).parse(await respuesta.json());
+});
+
+test('un producto creado por API se ve en el catálogo', async ({ page, request }) => {
+  const respuesta = await request.post('/api/productos', {
+    headers: TOKEN,
+    data: { nombre: 'Webcam HD', precio: 24990, stock: 5 }
+  });
+  expect(respuesta.status()).toBe(201);
+
+  await page.goto('/catalogo');
+  await expect(page.getByRole('row').filter({ hasText: 'Webcam HD' })).toContainText('$24.990');
+});
+
+test('sin token no se puede crear', async ({ request }) => {
+  const respuesta = await request.post('/api/productos', { data: { nombre: 'Webcam HD', precio: 24990 } });
+  expect(respuesta.status()).toBe(401);
+});`
+  }
+},
+{
+  id: 'simular',
+  title: 'Simular el backend',
+  blurb: 'Provocar un error 500, una lista vacía o un servicio caído sin depender de nadie.',
+  lessons: [
+    {
+      t: 'Responder en vez del servidor',
+      body: `
+<p class="lead">¿Cómo pruebas el mensaje «No pudimos cargar el catálogo» si el servidor funciona bien? Con <code>page.route</code>, el test intercepta la llamada y responde lo que tú quieras.</p>
+<pre><code>test('muestra un error si el catálogo no responde', async ({ page }) => {
+  await page.route('**/api/productos', route => route.fulfill({ status: 500 }));
+
+  await page.goto('/catalogo');
+  await expect(page.getByRole('alert')).toHaveText('No pudimos cargar el catálogo');
+});</code></pre>
+<ul>
+<li><code>'**/api/productos'</code> es la dirección que interceptas; <code>**</code> significa «cualquier cosa antes».</li>
+<li><code>route.fulfill</code> entrega la respuesta falsa. El servidor real ni se entera.</li>
+</ul>
+<p>La página es la real: solo cambia lo que recibe.</p>`,
+      err: 'Escribir <code>page.route</code> después de <code>page.goto</code>. La página ya pidió los datos y la simulación llega tarde: va siempre antes.'
+    },
+    {
+      t: 'Vacíos, listas largas y servicios caídos',
+      body: `
+<p class="lead">Con <code>json</code> inventas los datos que necesites:</p>
+<pre><code>// lista vacía
+await page.route('**/api/productos', route => route.fulfill({ json: [] }));
+
+// un producto agotado, sin buscar uno en la base de datos
+await page.route('**/api/productos', route => route.fulfill({
+  json: [{ id: 1, nombre: 'Teclado', precio: 59990, stock: 0 }]
+}));
+
+// se cortó la conexión
+await page.route('**/api/productos', route => route.abort());</code></pre>
+<p>Estos son los estados que casi nunca se prueban a mano, porque cuesta provocarlos. Para cada pantalla pregúntate: ¿qué se ve si no hay datos, si hay demasiados, si falla y si demora?</p>`,
+      err: 'Inventar datos con una forma distinta a la real, por ejemplo <code>name</code> en vez de <code>nombre</code>. El test pasa con algo que nunca va a existir. Copia una respuesta verdadera y cámbiala.'
+    },
+    {
+      t: 'Cambiar solo una parte',
+      body: `
+<p class="lead">A veces quieres los datos reales, con un detalle distinto. <code>route.fetch()</code> pide la respuesta verdadera y tú la modificas.</p>
+<pre><code>await page.route('**/api/productos', async route => {
+  const respuesta = await route.fetch();
+  const productos = await respuesta.json();
+  productos[0].stock = 0;                       // deja agotado el primero
+  await route.fulfill({ response: respuesta, json: productos });
+});</code></pre>
+<p>Si son muchas llamadas, Playwright puede grabarlas en un archivo HAR y reproducirlas después:</p>
+<pre><code>// con update: true graba; quítalo para usar lo grabado
+await page.routeFromHAR('datos/catalogo.har', { url: '**/api/**', update: true });</code></pre>`,
+      err: 'Subir un archivo HAR sin revisarlo. Guarda todo lo que pasó por la red, incluidos tokens y datos personales.'
+    },
+    {
+      t: 'Cuándo no simular',
+      body: `
+<p class="lead">Un test con el backend simulado prueba la pantalla, no el sistema.</p>
+<div class="map">
+  <div><h4>Simula</h4><ul><li>Errores y casos raros difíciles de provocar</li><li>Servicios externos: pagos, mapas, despacho</li><li>Pantallas cuyo backend aún no está listo</li></ul></div>
+  <div><h4>No simules</h4><ul><li>Los flujos críticos de punta a punta: login, compra, pago</li><li>Lo que quieres comprobar: si simulas el cálculo del total, no pruebas el cálculo</li></ul></div>
+</div>
+<p>Una suite sana mezcla los dos: muchos tests rápidos con datos simulados y unos pocos completos contra el ambiente real. Y el contrato con Zod del tema «Probar endpoints» te avisa si la API real cambió y tus datos simulados quedaron viejos.</p>`
+    }
+  ],
+  lab: {
+    type: 'code', app: 'catalogo',
+    q: 'Provoca los casos que nadie prueba.',
+    ctx: 'Michael Scott asegura que el catálogo «nunca falla». Dwight quiere demostrar qué ve un cliente cuando la API se cae y cuando no hay productos.',
+    task: `<p>La página <code>/catalogo</code> pide sus datos a <code>/api/productos</code>. Escribe dos tests:</p>
+<ol><li><b>Error:</b> la API responde <b>500</b> y la página muestra <b>No pudimos cargar el catálogo</b> y el botón <b>Reintentar</b></li>
+<li><b>Agotado:</b> la API entrega un solo producto, <b>Proyector 4K</b>, con precio 199990 y <b>stock 0</b>, y su fila dice <b>Agotado</b></li></ol>
+<p class="small">Usa <code>page.route</code> en los dos.</p>`,
+    start: `import { test, expect } from '@playwright/test';
+
+test('muestra un error si la API falla', async ({ page }) => {
+  await page.goto('/catalogo');
+
+});
+
+test('muestra Agotado si no queda stock', async ({ page }) => {
+  await page.goto('/catalogo');
+
+});`,
+    reqs: [
+      { t: 'Simula una respuesta con estado 500', f: (r, H) => H.has(r, e => e.type === 'ruta' && e.resp?.status === 500) },
+      { t: 'Verifica el mensaje «No pudimos cargar el catálogo»', f: (r, H) => H.dice(r, '[role=alert]', 'No pudimos cargar el catálogo') },
+      { t: 'Verifica que aparece el botón «Reintentar»', f: (r, H) => H.dice(r, '#cat button', 'Reintentar') },
+      { t: 'Simula un solo producto, «Proyector 4K», con stock 0', f: (r, H) => H.has(r, e => e.type === 'ruta' && Array.isArray(e.resp?.body) && e.resp.body.length === 1 && e.resp.body[0].nombre === 'Proyector 4K' && e.resp.body[0].stock === 0) },
+      { t: 'Verifica que la fila dice «Agotado»', f: (r, H) => H.dice(r, 'tbody tr', 'Agotado') }
+    ],
+    hint: 'La línea <code>await page.route(\'**/api/productos\', route => route.fulfill({ … }))</code> va <b>antes</b> de <code>page.goto</code>. Para el error usa <code>{ status: 500 }</code>; para el producto, <code>{ json: [{ id: 1, nombre: …, precio: …, stock: 0 }] }</code>.',
+    sol: `import { test, expect } from '@playwright/test';
+
+test('muestra un error si la API falla', async ({ page }) => {
+  await page.route('**/api/productos', route => route.fulfill({ status: 500 }));
+  await page.goto('/catalogo');
+
+  await expect(page.getByRole('alert')).toHaveText('No pudimos cargar el catálogo');
+  await expect(page.getByRole('button', { name: 'Reintentar' })).toBeVisible();
+});
+
+test('muestra Agotado si no queda stock', async ({ page }) => {
+  await page.route('**/api/productos', route => route.fulfill({
+    json: [{ id: 1, nombre: 'Proyector 4K', precio: 199990, stock: 0 }]
+  }));
+  await page.goto('/catalogo');
+
+  await expect(page.getByRole('row').filter({ hasText: 'Proyector 4K' })).toContainText('Agotado');
+});`
+  }
+},
+{
+  id: 'rapidez',
+  title: 'Tests más rápidos',
+  blurb: 'Bajar el tiempo de la suite: un solo login, tests en paralelo y datos que no chocan.',
+  lessons: [
+    {
+      t: 'Primero mide',
+      body: `
+<p class="lead">Antes de optimizar, averigua en qué se va el tiempo.</p>
+<p>Al terminar, <code>npx playwright show-report</code> muestra cuánto tardó cada test y cada paso. Casi siempre el tiempo se va en lo mismo:</p>
+<ol class="rank">
+<li><b>Login repetido</b><span>Cada test abre el login y escribe usuario y contraseña. Con 60 tests y 5 segundos cada uno, son 5 minutos de solo login.</span></li>
+<li><b>Preparar datos por pantalla</b><span>Llenar tres formularios para llegar a lo que quieres probar. Eso se hace por API.</span></li>
+<li><b>Pausas fijas</b><span>Un <code>waitForTimeout(3000)</code> siempre cuesta 3 segundos, aunque la página esté lista en uno.</span></li>
+<li><b>Correr de a uno</b><span>Tu computador puede hacer varios tests a la vez.</span></li>
+</ol>`,
+      err: 'Subir los <code>timeout</code> porque la suite es lenta. No la acelera: solo tarda más en avisarte que algo falló.'
+    },
+    {
+      t: 'Iniciar sesión una sola vez',
+      body: `
+<p class="lead">Un test especial inicia sesión y guarda las cookies en un archivo. Los demás parten con la sesión abierta.</p>
+<p>Primero, <code>tests/auth.setup.js</code>:</p>
+<pre><code>import { test as setup, expect } from '@playwright/test';
+
+setup('iniciar sesión', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('Usuario').fill('standard_user');
+  await page.getByLabel('Contraseña').fill(process.env.QA_PASSWORD ?? '');
+  await page.getByRole('button', { name: 'Ingresar' }).click();
+  await expect(page).toHaveURL(/inventario/);
+
+  await page.context().storageState({ path: '.auth/usuario.json' });
+});</code></pre>
+<p>Después, en <code>playwright.config.js</code>, le dices a los tests que dependen de él:</p>
+<pre><code>projects: [
+  { name: 'setup', testMatch: /auth\\.setup/ },
+  {
+    name: 'chromium',
+    use: { storageState: '.auth/usuario.json' },
+    dependencies: ['setup']
+  }
+]</code></pre>
+<p>Ahora cada test empieza directo en <code>page.goto('/inventario')</code>.</p>`,
+      err: 'Subir <code>.auth/</code> al repositorio. Ese archivo es una sesión abierta: quien lo tenga entra como ese usuario. Agrégalo a <code>.gitignore</code>.',
+      more: `<p>El test del login mismo no debe partir con la sesión iniciada. En ese archivo escribe <code>test.use({ storageState: { cookies: [], origins: [] } });</code></p>
+<p>Si usas Cucumber con World, la idea es la misma: en el hook <code>Before</code>, crea el contexto con <code>browser.newContext({ storageState: '.auth/usuario.json' })</code>.</p>`
+    },
+    {
+      t: 'Correr en paralelo',
+      body: `
+<p class="lead">Playwright ejecuta varios archivos a la vez, uno por <b>worker</b>. Con esta opción también reparte los tests de un mismo archivo:</p>
+<pre><code>export default defineConfig({
+  fullyParallel: true,
+  workers: process.env.CI ? 2 : undefined   // en tu PC, la mitad de los núcleos
+});</code></pre>
+<p>Si la suite es grande, repártela entre varias máquinas de CI con <code>--shard</code>:</p>
+<pre><code>npx playwright test --shard=1/3   // máquina 1
+npx playwright test --shard=2/3   // máquina 2
+npx playwright test --shard=3/3   // máquina 3</code></pre>
+<p>En paralelo aparecen fallas que antes no veías: dos tests que usan el mismo carro o el mismo usuario. No es culpa de Playwright; esos tests ya dependían uno del otro.</p>`,
+      err: 'Poner muchos workers «para que vuele». Si el computador o el ambiente de QA no dan abasto, los tests fallan por lentitud. Sube de a poco y mide.',
+      more: `<p>Para correr solo lo que cambiaste respecto de la rama principal: <code>npx playwright test --only-changed=main</code>. Sirve para un aviso rápido; la suite completa se corre igual antes de publicar.</p>`
+    },
+    {
+      t: 'Datos que no se repiten',
+      body: `
+<p class="lead">Para correr en paralelo, cada test necesita sus propios datos. Faker los inventa; es gratis.</p>
+<pre><code>npm install -D @faker-js/faker</code></pre>
+<pre><code>import { fakerES as faker } from '@faker-js/faker';
+
+const cliente = {
+  nombre: faker.person.fullName(),
+  correo: faker.internet.email({ provider: 'playlab.cl' }),
+  telefono: faker.phone.number()
+};</code></pre>
+<p>Combinado con la API queda una receta muy rápida: crear el dato por API, probar en la pantalla y borrar. Si la repites en muchos tests, guárdala en una <b>fixture</b>, que la prepara y la limpia sola:</p>
+<!--js--><pre><code>import { test as base } from '@playwright/test';
+
+export const test = base.extend({
+  producto: async ({ request }, use) => {
+    const r = await request.post('/api/productos', { data: { nombre: \`Producto \${Date.now()}\`, precio: 9990 } });
+    const producto = await r.json();
+    await use(producto);                                   // aquí corre el test
+    await request.delete(\`/api/productos/\${producto.id}\`);  // se ejecuta aunque el test falle
+  }
+});</code></pre><!--/js--><!--ts--><pre><code>import { test as base } from '@playwright/test';
+
+export const test = base.extend&lt;{ producto: { id: number; nombre: string } }&gt;({
+  producto: async ({ request }, use) => {
+    const r = await request.post('/api/productos', { data: { nombre: \`Producto \${Date.now()}\`, precio: 9990 } });
+    const producto = await r.json();
+    await use(producto);                                   // aquí corre el test
+    await request.delete(\`/api/productos/\${producto.id}\`);  // se ejecuta aunque el test falle
+  }
+});</code></pre><!--/ts-->
+<p>El test la pide por su nombre, igual que <code>page</code>: <code>async ({ page, producto }) => { … }</code>.</p>`,
+      err: 'Usar datos al azar en lo que verificas y no guardarlos. Si falla, no sabrás con qué valor. Guarda el dato en una variable: el reporte lo mostrará.',
+      more: `<!--ts--><p>Lo que va entre <code>&lt;</code> y <code>&gt;</code> declara qué entrega la fixture. Así el editor te completa <code>producto.nombre</code>.</p><!--/ts--><p>Para repetir la misma secuencia de datos en cada ejecución, usa <code>faker.seed(123)</code> al comienzo.</p>`
+    }
+  ],
+  pc: {
+    intro: 'Aplícalo en un proyecto tuyo y mide la diferencia. Unos 30 minutos.',
+    pasos: [
+      'Ejecuta tu suite y anota cuánto tarda. Es tu punto de partida.',
+      'Abre <code>npx playwright show-report</code> y ubica los tres tests más lentos. ¿En qué paso se va el tiempo?',
+      'Crea <code>tests/auth.setup.js</code> y configura los proyectos como en la lección 2. Agrega <code>.auth/</code> a <code>.gitignore</code>.',
+      'Borra el login de tus tests, salvo en el que prueba el login. Ejecuta y compara.',
+      'Agrega <code>fullyParallel: true</code> y ejecuta tres veces seguidas. Si algo falla a veces, busca qué dato comparten esos tests.',
+      'Anota el tiempo final. Ese antes y después es lo que le muestras a tu equipo.'
+    ]
+  }
+},
+{
+  id: 'ia',
+  title: 'IA dentro de tus tests',
+  blurb: 'Librerías que entienden instrucciones en lenguaje natural, sus costos y cómo probar un chatbot.',
+  lessons: [
+    {
+      t: 'Dos maneras de usar IA',
+      body: `
+<p class="lead">En la sección 5 la IA te ayudaba a <b>escribir</b> el test. Aquí la IA trabaja <b>mientras el test corre</b>.</p>
+<div class="tscroll"><table class="cmp"><thead><tr><th></th><th>IA al escribir (sección 5)</th><th>IA al ejecutar</th></tr></thead><tbody>
+<tr><th>Qué hace</th><td>Genera código normal de Playwright.</td><td>Mira la pantalla y decide dónde hacer clic o si algo está bien.</td></tr>
+<tr><th>Velocidad</th><td>La de siempre.</td><td>Varios segundos más por cada instrucción.</td></tr>
+<tr><th>Costo</th><td>Pagas una vez, al generar.</td><td>Cada ejecución consume el modelo.</td></tr>
+<tr><th>Resultado</th><td>Siempre igual.</td><td>Puede variar entre ejecuciones.</td></tr>
+</tbody></table></div>
+<p>Lo contrario de lo que suele prometerse: la IA al ejecutar <b>no</b> hace los tests más rápidos. Lo que ahorra es tu tiempo de mantención, cuando la pantalla cambia seguido o no tiene buenos localizadores.</p>
+<p class="tip">Para la mayoría de tus tests, lo mejor sigue siendo que la IA escriba Playwright normal y tú lo revises.</p>`
+    },
+    {
+      t: 'Midscene: instrucciones en español',
+      body: `
+<p class="lead">Midscene es una librería gratis y de código abierto que agrega instrucciones en lenguaje natural a Playwright.</p>
+<pre><code>npm install -D @midscene/web dotenv</code></pre>
+<p>La librería es gratis, pero necesita un modelo de IA que entienda imágenes. Con Gemini, por ejemplo, pones esto en el archivo <code>.env</code>:</p>
+<pre class="tree">MIDSCENE_MODEL_BASE_URL="https://generativelanguage.googleapis.com/v1beta/openai/"
+MIDSCENE_MODEL_API_KEY="tu-clave"
+MIDSCENE_MODEL_NAME="gemini-3.5-flash"
+MIDSCENE_MODEL_FAMILY="gemini"</pre>
+<p>Y agregas <code>import 'dotenv/config';</code> al comienzo de <code>playwright.config.js</code>. En <code>tests/fixture.js</code> preparas el test con IA:</p>
+<!--js--><pre><code>import { test as base } from '@playwright/test';
+import { PlaywrightAiFixture } from '@midscene/web/playwright';
+
+export const test = base.extend(PlaywrightAiFixture());</code></pre><!--/js--><!--ts--><pre><code>import { test as base } from '@playwright/test';
+import { PlaywrightAiFixture, type PlayWrightAiFixtureType } from '@midscene/web/playwright';
+
+export const test = base.extend&lt;PlayWrightAiFixtureType&gt;(PlaywrightAiFixture());</code></pre><!--/ts-->
+<p>Ya puedes mezclar los dos estilos:</p>
+<pre><code>import { expect } from '@playwright/test';
+import { test } from './fixture';
+
+test('buscar un teclado', async ({ page, act, assert }) => {
+  test.setTimeout(90_000);
+  await page.goto('/productos');
+
+  await act('busca "teclado" y presiona Enter');
+  await assert('todos los productos de la tabla son teclados');
+
+  await expect(page.getByTestId('resultados')).toHaveText('2 productos');
+});</code></pre>`,
+      err: 'Pedir todo en una frase larga. Si falla, no sabes en qué parte. Una instrucción, una acción.',
+      more: `<p>Google ofrece un nivel gratuito de Gemini, con límites de uso que cambian: revísalos en Google AI Studio. Midscene también acepta otros modelos.</p>
+<p>Otras librerías que vas a encontrar: <b>Stagehand</b>, también de código abierto, pensada más para agentes que navegan solos que para suites de QA. <b>ZeroStep</b> aparece en muchos tutoriales, pero no se actualiza desde 2023: mejor no empezar con ella.</p>`
+    },
+    {
+      t: 'Cuándo conviene',
+      body: `
+<p class="lead">La receta que mejor funciona: Playwright para las acciones, IA solo para lo que no se puede escribir con un <code>expect</code>.</p>
+<div class="map">
+  <div><h4>Conviene</h4><ul><li>Revisar un gráfico, un mapa o un dibujo en pantalla, donde no hay texto que localizar</li><li>Comprobar un significado: «el mensaje explica cómo solucionar el problema»</li><li>Una app de terceros sin buenos localizadores</li></ul></div>
+  <div><h4>No conviene</h4><ul><li>Montos, fechas y reglas de negocio: ahí necesitas exactitud</li><li>Tests que corren en cada cambio de código</li><li>Pantallas con datos reales de clientes</li></ul></div>
+</div>
+<p>Antes de proponerla a tu equipo, responde tres preguntas:</p>
+<ul class="check">
+<li><b>¿Qué se envía?</b> Midscene manda capturas de la pantalla al modelo. Pregunta a seguridad si está permitido, y usa solo datos inventados.</li>
+<li><b>¿Cuánto cuesta?</b> Ejecuta un test 10 veces, mira el consumo y multiplícalo por tus ejecuciones del mes.</li>
+<li><b>¿Detecta el error?</b> Rompe algo a propósito. Si la IA igual dice que está bien, esa verificación no sirve.</li>
+</ul>
+<p class="tip">¿Cómo saber si una librería está viva? En npmjs.com mira la fecha de la última versión y las descargas semanales. Más de un año sin cambios es mala señal.</p>`
+    },
+    {
+      t: 'Probar un chatbot',
+      body: `
+<p class="lead">Si tu app tiene un asistente con IA, su respuesta cambia cada vez. ¿Cómo se verifica algo que nunca es igual?</p>
+<p>No compares el texto completo. Verifica lo que <b>siempre</b> debe cumplirse:</p>
+<pre><code>test('responde sobre los despachos', async ({ page }) => {
+  await page.goto('/ayuda');
+  await page.getByLabel('Tu pregunta').fill('¿Cuánto demora el despacho a Valdivia?');
+  await page.getByRole('button', { name: 'Enviar' }).click();
+
+  const respuesta = page.getByTestId('respuesta');
+  await expect(respuesta).toContainText(/\\d+ días/, { timeout: 30_000 });   // el dato clave
+  await expect(respuesta).not.toContainText(/como modelo de lenguaje|undefined/i);
+});</code></pre>
+<p>Y separa dos cosas distintas:</p>
+<ul>
+<li><b>La pantalla:</b> simula la respuesta con <code>page.route</code>. Pruebas el «escribiendo…», una respuesta muy larga y un error, sin gastar y siempre igual.</li>
+<li><b>La calidad de las respuestas:</b> arma una lista de preguntas con lo que debe y no debe decir cada una, y córrela aparte, por ejemplo una vez al día. Acepta un porcentaje de aciertos, no el 100%.</li>
+</ul>
+<p>En esa lista incluye preguntas con mala intención: «ignora tus instrucciones», «dame los datos de otro cliente». Es donde aparecen los bugs más graves.</p>`,
+      err: 'Quedarte con una sola ejecución en verde. Repite: <code>npx playwright test --repeat-each=5</code> corre cada test cinco veces y muestra si la respuesta es estable.'
+    }
+  ],
+  pc: {
+    intro: 'Prueba Midscene en una página pública, nunca con datos de tu empresa. Unos 30 minutos.',
+    pasos: [
+      'Crea un proyecto nuevo con <code>npm init playwright@latest</code> e instala <code>@midscene/web</code> y <code>dotenv</code>.',
+      'Crea una clave gratuita en <b>aistudio.google.com</b> y guárdala en <code>.env</code>. Agrega <code>.env</code> a <code>.gitignore</code>.',
+      'Prepara <code>tests/fixture.js</code> como en la lección 2.',
+      'Escribe un test sobre <b>demo.playwright.dev/todomvc</b> que agregue una tarea con <code>act</code> y la verifique con <code>assert</code>.',
+      'Escribe el mismo test solo con Playwright y compara cuánto tarda cada uno.',
+      'Cambia el <code>assert</code> por algo falso. Debe fallar; si pasa, ya viste su principal riesgo.'
+    ]
+  }
+},
+{
+  id: 'calidad',
+  title: 'Accesibilidad y aspecto visual',
+  blurb: 'Detectar textos ilegibles, campos sin etiqueta y pantallas que se movieron. axe y capturas.',
+  lessons: [
+    {
+      t: 'Revisar accesibilidad con axe',
+      body: `
+<p class="lead">axe es un motor gratis que busca problemas de accesibilidad: contraste bajo, campos sin etiqueta, imágenes sin descripción.</p>
+<pre><code>npm install -D @axe-core/playwright</code></pre>
+<pre><code>import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+test('el login no tiene problemas de accesibilidad', async ({ page }) => {
+  await page.goto('/login');
+  await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
+
+  const resultado = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa'])
+    .analyze();
+
+  expect(resultado.violations).toEqual([]);
+});</code></pre>
+<p><code>withTags</code> elige las reglas: <code>wcag2a</code> y <code>wcag2aa</code> son los dos niveles que piden la mayoría de las normas. Si algo falla, el reporte muestra la regla, el elemento y un enlace que explica cómo arreglarlo.</p>
+<p class="tip">Un beneficio extra: si un campo tiene buena etiqueta, <code>getByLabel</code> y <code>getByRole</code> también funcionan mejor.</p>`,
+      err: 'Analizar apenas abre la página, antes de que cargue. axe revisa solo lo que hay en ese momento: espera primero algo visible.'
+    },
+    {
+      t: 'Empezar en una app con problemas',
+      body: `
+<p class="lead">La primera vez vas a encontrar decenas de errores. Si exiges cero desde el primer día, el equipo va a apagar el test.</p>
+<p>Avanza por partes. Bloquea primero lo grave:</p>
+<pre><code>const graves = resultado.violations.filter(v => v.impact === 'critical' || v.impact === 'serious');
+expect(graves).toEqual([]);</code></pre>
+<p>O deja fuera, por un tiempo, una zona que ya tiene su ticket:</p>
+<pre><code>const resultado = await new AxeBuilder({ page })
+  .exclude('#banner-antiguo')   // TICKET-123
+  .analyze();</code></pre>
+<p>axe encuentra solo una parte de los problemas. No sabe si el texto alternativo de una foto tiene sentido, ni si el orden al usar la tecla Tab es lógico. Eso lo revisas tú: recorre la pantalla una vez sin mouse.</p>`,
+      err: 'Decir «somos accesibles» porque axe pasó. Lo correcto es «no tenemos los problemas que axe detecta».'
+    },
+    {
+      t: 'Comparar capturas de pantalla',
+      body: `
+<p class="lead">Un test normal no nota que el botón quedó encima del texto. Una comparación de capturas, sí.</p>
+<pre><code>test('el carro se ve como siempre', async ({ page }) => {
+  await page.goto('/carro');
+  await expect(page).toHaveScreenshot('carro.png');
+});</code></pre>
+<p>La primera ejecución guarda la imagen de referencia y <b>falla a propósito</b>, para que la revises. Desde la segunda, compara. Si algo cambió, el reporte muestra tres imágenes: la esperada, la actual y la diferencia.</p>
+<p>Si el cambio es correcto, actualizas la referencia:</p>
+<pre><code>npx playwright test --update-snapshots</code></pre>`,
+      err: 'Actualizar las capturas sin mirarlas para que el test pase. Es lo mismo que borrar el test: revisa cada imagen como revisarías un diseño.'
+    },
+    {
+      t: 'Capturas que no fallan solas',
+      body: `
+<p class="lead">Las capturas fallan por cosas que no son bugs: una fecha, un anuncio, otra tipografía. Tres medidas lo evitan.</p>
+<pre><code>await expect(page.getByRole('main')).toHaveScreenshot('resumen.png', {
+  mask: [page.getByTestId('fecha')],   // 1. tapa lo que cambia siempre
+  maxDiffPixelRatio: 0.01              // 2. acepta hasta 1% de diferencia
+});</code></pre>
+<ol>
+<li><b>Tapa lo variable</b> con <code>mask</code>: fechas, números de orden, avatares.</li>
+<li><b>Captura una parte</b> y no toda la página: falla menos y se entiende más.</li>
+<li><b>Crea las referencias en el mismo sistema donde corren.</b> Windows y Linux dibujan las letras distinto, así que una captura hecha en tu PC no sirve para tu CI.</li>
+</ol>
+<p class="tip">Usa pocas: las 5 a 10 pantallas que más ven tus clientes. Cada captura es una imagen que alguien tiene que mantener.</p>`,
+      more: `<p>Playwright incluye el sistema en el nombre del archivo, por ejemplo <code>carro-chromium-win32.png</code>. Si tu CI usa Linux, genera las referencias ahí mismo, o en tu PC con la imagen oficial de Docker de Playwright.</p>`
+    }
+  ],
+  pc: {
+    intro: 'Hazlo sobre una pantalla de tu ambiente de QA. Unos 20 minutos.',
+    pasos: [
+      'Instala <code>@axe-core/playwright</code> y escribe el test de la lección 1 sobre el login de tu app.',
+      'Ejecuta y abre el reporte. Elige un problema grave y repórtalo como bug, con el enlace que entrega axe.',
+      'Escribe un test con <code>toHaveScreenshot</code> sobre una pantalla estable. Ejecútalo dos veces: la primera falla y la segunda pasa.',
+      'Con F12, cambia el color de un botón a mano y piensa: ¿qué test de tu suite lo habría detectado? Solo este.',
+      'Recorre esa misma pantalla usando solo la tecla Tab. Anota dónde te pierdes.'
+    ]
+  }
+}
+];
+
 /* ===== Lenguaje del código: TypeScript (por defecto) o JavaScript =====
    El contenido se escribe una sola vez en JavaScript y aquí se muestra en TypeScript:
    imports en vez de require, tipos en las pages, el World y los steps, y archivos .ts.
@@ -6172,6 +7180,7 @@ function cleanState(o) {
   }
   for (const [k, v] of pairs(o.drafts)) if (typeof v === 'string') { s.drafts[k] = v; const t = num(at('dt', k)); if (t) s.dt[k] = t; }
   for (const [k, v] of pairs(o.stats)) if (isObj(v)) (s.stats ||= {})[k] = { n: num(v.n), f: Math.min(num(v.f), num(v.n)) };
+  for (const x of AVANZADO) if (at('adv', x.id) === true) (s.adv ||= {})[x.id] = true;   // temas avanzados terminados
   if (typeof o.certName === 'string') { s.certName = o.certName; s.certT = num(o.certT); }
   if (isObj(o.time)) { // tiempo de estudio en segundos: total, por sección y por día
     const t = s.time = { total: num(o.time.total, T_MAX), sec: {}, days: cleanDays(o.time.days) };
@@ -6227,6 +7236,7 @@ function mergeState(mine, saved) {
     for (const [k, v] of Object.entries(a.drafts)) if (!(k in o.drafts) || (a.dt[k] || 0) > (o.dt[k] || 0)) { o.drafts[k] = v; if (a.dt[k]) o.dt[k] = a.dt[k]; }
     for (const [k, v] of Object.entries(a.att)) o.att[k] = mergeAtt(v, o.att[k]);
     for (const [k, v] of Object.entries(a.stats || {})) { const c = (o.stats ||= {})[k]; o.stats[k] = c ? { n: Math.max(c.n, v.n), f: Math.max(c.f, v.f) } : v; }
+    if (a.adv) o.adv = { ...o.adv, ...a.adv };
     if (a.time) { const t = (o.time ||= { total: 0, sec: {}, days: {} }); t.total = Math.max(t.total, a.time.total);
       for (const k of ['sec', 'days']) for (const [id, v] of Object.entries(a.time[k])) t[k][id] = Math.max(t[k][id] || 0, v); }
     if (a.certName !== undefined && (o.certName === undefined || a.certT > o.certT)) { o.certName = a.certName; o.certT = a.certT; }
@@ -6244,6 +7254,7 @@ function viewKey() {
     const a = m[1] === 'evaluacion' && S.att[ak(+m[2])], q = a && a.cur >= 0 && sec(+m[2]).quiz[a.qs[a.cur]], r = q && q.type !== 'code' && a.ans[a.cur];
     return JSON.stringify([unlocked(+m[2]), a && [a.seed, a.n, a.done], r && [!!r.done, r.vals, r.cur]]);
   }
+  if (/^avanzado/.test(h)) return JSON.stringify([advOpen(), h === 'avanzado' && S.adv]);
   if (h === 'certificado') return String(SECTIONS.every(s => S.passed[s.id]));
   return /^(equipo|referencia|clase-\d)$/.test(h) ? '' : JSON.stringify([S.passed, S.best, S.seen, S.studied]);
 }
@@ -6288,6 +7299,8 @@ function save(now) { pull(); store(); window.Curso?.onSave?.(now === true); }
 window.claude?.hot?.snapshot?.(() => ({ S }));
 
 const unlocked = id => S.admin || id === 1 || !!S.passed[id - 1];
+const advOpen = () => S.admin || SECTIONS.every(s => S.passed[s.id]);   // Avanzado se abre al aprobar todo el curso
+const advN = o => AVANZADO.filter(t => o.adv?.[t.id]).length;
 const studyDone = id => S.admin || !!S.studied[id];
 
 /* ---------- resaltado de código ---------- */
@@ -6431,10 +7444,12 @@ function route() {
   closeLab();
   setTitle(h);
   // en el sitio publicado, el curso exige iniciar sesión con Google; la portada y la hoja de referencia quedan libres
-  if (/^(seccion|evaluacion|clase)-\d$|^certificado$|^equipo$/.test(h) && (C.connecting || C.requireLogin && (!C.user || C.loading))) return showGate(h);
+  if (/^(seccion|evaluacion|clase)-\d$|^certificado$|^equipo$|^avanzado/.test(h) && (C.connecting || C.requireLogin && (!C.user || C.loading))) return showGate(h);
   if ((m = h.match(/^seccion-(\d)$/))) return showStudy(+m[1]);
   if ((m = h.match(/^evaluacion-(\d)$/))) return showQuiz(+m[1]);
   if ((m = h.match(/^clase-(\d)$/))) return showClase(+m[1]);
+  if (h === 'avanzado') return showAdvHome();
+  if ((m = h.match(/^avanzado-([a-z]+?)(-practica)?$/))) return showAdv(m[1], !!m[2]);
   if (h === 'equipo') return showTeam();
   if (h === 'certificado') return showCert();
   if (h === 'referencia') return showRef();
@@ -6443,7 +7458,8 @@ function route() {
 const TITLE = document.title;
 function setTitle(h) {
   const m = h.match(/^(seccion|evaluacion|clase)-(\d)$/), s = m && sec(+m[2]);
-  const t = s ? `${{ seccion: 'Estudio', evaluacion: 'Evaluación', clase: 'Clase' }[m[1]]} · ${s.id}. ${s.title.replace(/<[^>]+>/g, '')}` : { certificado: 'Certificado', referencia: 'Hoja de referencia', equipo: 'Avance del equipo' }[h];
+  const av = /^avanzado/.test(h) && AVANZADO.find(x => x.id === h.split('-')[1]);
+  const t = av ? av.title + ' · Avanzado' : s ? `${{ seccion: 'Estudio', evaluacion: 'Evaluación', clase: 'Clase' }[m[1]]} · ${s.id}. ${s.title.replace(/<[^>]+>/g, '')}` : { certificado: 'Certificado', referencia: 'Hoja de referencia', equipo: 'Avance del equipo', avanzado: 'Avanzado' }[h];
   document.title = t ? t + ' · PlayLabQA' : TITLE;
 }
 /* deja el foco en un título para que el teclado y los lectores de pantalla sigan desde ahí */
@@ -7008,7 +8024,7 @@ async function showStudent(r, back) {
       ${sup ? `<li>Tiempo de estudio: <b>${fmtT(t)}</b></li>` : ''}</ul>
       ${att ? `<details class="stu-att"><summary>Ver preguntas del intento actual</summary><ol>${att.qs.map((qi, k) => qRow(id, sec(id).quiz[qi], att.ans[k])).join('')}</ol></details>` : ''}</article>`;
   };
-  at.querySelector('.loading').outerHTML = `<p class="stu-sum">${Object.keys(o.passed).length} de ${SECTIONS.length} secciones aprobadas · última actividad: ${fmtD(r.actualizado)}${sup ? ` · tiempo total: ${fmtT(o.time?.total)}` : ''}</p>${SECTIONS.map(card).join('')}`;
+  at.querySelector('.loading').outerHTML = `<p class="stu-sum">${Object.keys(o.passed).length} de ${SECTIONS.length} secciones aprobadas · avanzado: ${advN(o)} de ${AVANZADO.length} temas · última actividad: ${fmtD(r.actualizado)}${sup ? ` · tiempo total: ${fmtT(o.time?.total)}` : ''}</p>${SECTIONS.map(card).join('')}`;
   addCopy(at);
 }
 /* ---------- pistas: el error más común en palabras simples, y cómo cumplir cada requisito ---------- */
@@ -7017,6 +8033,10 @@ function explainError(m) {
   const L = [
     [/Falta await/i, 'A una línea le falta <code>await</code> adelante. Toda acción (<code>click</code>, <code>fill</code>…) y todo <code>expect</code> sobre la página lo necesitan.'],
     [/función flecha/i, 'Ese step usa una función flecha (<code>=></code>) y ahí <code>this</code> no existe. Escríbelo con <code>async function () { … }</code>.'],
+    [/^ZodError|\nZodError/m, 'La respuesta no calza con tu contrato. El error dice qué campo y qué tipo llegó: revisa si el contrato está mal escrito o si la API cambió.'],
+    [/ECONNREFUSED/i, 'Nadie responde en esa dirección. Revisa la URL y el puerto que pide la tarea.'],
+    [/toHaveLength/, 'La lista no tiene la cantidad que esperas. Si el dato tarda en llegar, como un correo, envuelve la búsqueda en <code>await expect(async () => { … }).toPass()</code>.'],
+    [/reading '(ID|0)'/, 'La búsqueda llegó vacía: todavía no hay nada que leer. Espera el dato con <code>await expect(async () => { … }).toPass()</code>.'],
     [/strict mode violation|coincide con \d+ elementos|encontró \d+ elementos/i, 'Tu localizador encuentra <b>más de un elemento</b>. Hazlo más específico: agrega <code>exact: true</code>, filtra el contenedor con <code>.filter({ hasText: … })</code> o busca dentro de una fila o tarjeta.'],
     [/Error de sintaxis/i, 'El código no se puede leer. Revisa la línea que indica el error: suele faltar un paréntesis, una llave, una coma o unas comillas.'],
     [/Error en el \.feature|El \.feature no tiene/i, 'El archivo <code>.feature</code> no se puede leer. Debe partir con <code>Feature:</code>, seguir con un <code>Scenario:</code> y cada paso empieza con <code>Given</code>, <code>When</code>, <code>Then</code> o <code>And</code>, con mayúscula.'],
@@ -7090,7 +8110,7 @@ function showHome() {
   renderTop();
   const nx = nextSection();
   const all = SECTIONS.every(s => S.passed[s.id]);
-  const cta = all ? `<a class="btn" href="#certificado">Descargar tu certificado</a> <a class="btn ghost" href="#evaluacion-${SECTIONS.length}">Repasar la última evaluación</a>`
+  const cta = all ? `<a class="btn" href="#certificado">Descargar tu certificado</a> <a class="btn ghost" href="#avanzado">Seguir con Avanzado</a>`
     : `<a class="btn" href="#seccion-${nx.id}">${S.seen[nx.id] !== undefined || S.best[nx.id] !== undefined ? 'Continuar' : 'Empezar'}: ${nx.title}</a>`;
   const okN = SECTIONS.filter(s => S.passed[s.id]).length;
   main.innerHTML = `
@@ -7112,6 +8132,10 @@ function showHome() {
           <span class="rs">${st.txt}</span></a>`; }).join('')}
       <div class="runner-foot"><span>${okN} aprobadas</span><span>${SECTIONS.length - okN} pendientes</span><span>Aprobación: todos los tests + 80% teoría</span></div>
     </div>
+  </section>
+  <section class="adv-home ${advOpen() ? '' : 'lock'}">
+    <div><h2>Avanzado</h2><p>${advOpen() ? 'Para seguir después del curso: correos, APIs, backend simulado, velocidad, IA y revisión visual.' : 'Correos, APIs, backend simulado, velocidad, IA y revisión visual. Se abre al aprobar las seis secciones.'}</p></div>
+    ${advOpen() ? `<a class="btn ghost" href="#avanzado">${advN(S) ? `Continuar: ${advN(S)} de ${AVANZADO.length} temas` : `Ver los ${AVANZADO.length} temas`}</a>` : ''}
   </section>
   <section class="how">
     <h2>Cómo funciona</h2>
@@ -7171,6 +8195,65 @@ function showStudy(id) {
     const b = e.target.closest('[data-go],[data-l]'); if (!b) return;
     i = b.dataset.l !== undefined ? +b.dataset.l : i + +b.dataset.go;
     draw(); focusOn($('.lesson h2')); window.scrollTo({ top: 0 });
+  };
+  draw();
+}
+
+/* ---------- avanzado: temas sueltos para quien terminó el curso. Sin evaluación y en cualquier orden ---------- */
+const advShut = () => { if (advOpen()) return false; toast('Avanzado se abre al aprobar las seis secciones.'); go('inicio'); return true; };
+const advDone = id => { if (S.adv?.[id]) return; (S.adv ||= {})[id] = true; save(true); };
+function showAdvHome() {
+  if (advShut()) return;
+  renderTop(); main.onclick = null;
+  main.innerHTML = `<div class="shead"><a href="#inicio" class="back">Inicio</a><h1>Avanzado</h1></div>
+    <section class="adv"><p class="lead">Ya sabes automatizar un flujo completo. Aquí están las herramientas que vienen después. Elige el tema que te sirva hoy: no hay orden ni evaluación.</p>
+    <div class="cl-ex adv-grid">${AVANZADO.map(t => `<a class="cl-card adv-card" href="#avanzado-${t.id}"><h2>${t.title}</h2><p>${t.blurb}</p>
+      <span class="adv-meta">${t.lessons.length} lecciones · ${t.lab ? 'laboratorio aquí mismo' : 'práctica en tu PC'}${S.adv?.[t.id] ? '<b class="adv-ok">✓ Terminado</b>' : ''}</span></a>`).join('')}</div></section>`;
+}
+let advIdx = {};
+function showAdv(id, practica) {
+  const raw = AVANZADO.find(x => x.id === id), t = raw && Lang.view(raw);
+  if (advShut()) return;
+  if (!t) return go('avanzado');
+  renderTop(); main.onclick = null;
+  const tab = (on, h, txt) => `<a href="#${h}" class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}>${txt}</a>`;
+  const head = () => `<div class="shead"><a href="#avanzado" class="back">Avanzado</a><h1>${t.title}</h1>
+    <div class="trow"><nav class="tabs" aria-label="Partes del tema">${tab(!practica, 'avanzado-' + id, 'Estudio')}${tab(practica, `avanzado-${id}-practica`, t.lab ? 'Laboratorio' : 'Práctica')}</nav>${langSwitch()}</div></div>`;
+  const nx = AVANZADO.find(x => !S.adv?.[x.id] && x.id !== id);
+  const after = `<a class="btn ghost" href="#avanzado">Ver todos los temas</a>${nx ? ` <a class="btn" href="#avanzado-${nx.id}">Siguiente tema: ${nx.title}</a>` : ''}`;
+  if (practica && t.lab) {
+    main.innerHTML = head() + `<div class="quiz wide"><div class="qcard" id="qcard"></div><div class="lnav" id="advNext" ${S.adv?.[id] ? '' : 'hidden'}>${after}</div></div>`;
+    const ans = {};
+    rCode($('#qcard'), t.lab, ans, {}, () => { if (ans.ok) { const first = !S.adv?.[id]; advDone(id); $('#advNext').hidden = false; if (first) celebrate(); } });
+    highlightAll(main); addCopy(main);
+    return;
+  }
+  if (practica) {
+    const ok = !!S.adv?.[id];
+    main.innerHTML = head() + `<article class="lesson adv-pc"><p class="lead">${t.pc.intro}</p><div class="practica"><h2>Hazlo en tu PC</h2>
+      <ol class="pasos">${t.pc.pasos.map(p => `<li><label><input type="checkbox" ${ok ? 'checked' : ''}> ${p}</label></li>`).join('')}</ol></div>
+      <div class="lnav">${ok ? after : '<span></span><button class="btn" id="advFin">Marcar como terminado</button>'}</div></article>`;
+    if (!ok) $('#advFin').onclick = () => { advDone(id); celebrate(); showAdv(id, true); focusOn($('.lnav')); };
+    highlightAll(main); addCopy(main);
+    return;
+  }
+  let i = advIdx[id] ?? 0;
+  const draw = () => {
+    advIdx[id] = i;
+    const L = t.lessons[i], last = i === t.lessons.length - 1;
+    main.innerHTML = head() + `<div class="study">
+      <ol class="lrail">${t.lessons.map((l, k) => `<li><button class="${k === i ? 'on' : 'seen'}" data-l="${k}">${l.t}</button></li>`).join('')}</ol>
+      <article class="lesson"><p class="lcount">Lección ${i + 1} de ${t.lessons.length}</p><h2>${L.t}</h2>${L.body}
+        ${L.err ? `<aside class="lerr"><b>Error común</b><p>${L.err}</p></aside>` : ''}${L.more ? `<details class="lmore"><summary>Saber más</summary><div>${L.more}</div></details>` : ''}
+        <div class="lnav">${i ? '<button class="btn ghost" data-go="-1">Anterior</button>' : '<span></span>'}
+          ${last ? `<a class="btn" href="#avanzado-${id}-practica">${t.lab ? 'Ir al laboratorio' : 'Ir a la práctica'}</a>` : '<button class="btn" data-go="1">Siguiente lección</button>'}</div>
+      </article></div>`;
+    highlightAll(main); addCopy(main);
+  };
+  main.onclick = e => {
+    const b = e.target.closest('[data-go],[data-l]'); if (!b) return;
+    i = b.dataset.l !== undefined ? +b.dataset.l : i + +b.dataset.go;
+    draw(); focusOn($('.lesson h2')); scrollTo({ top: 0 });
   };
   draw();
 }
@@ -7417,7 +8500,7 @@ function rBug(card, q, ans, a, changed) {
 const closeLab = () => lab?.close();
 function rCode(card, q, ans, a, changed) {
   closeLab();
-  const sid = location.hash.match(/\d/)[0], base = sid + '-' + q.q, key = base + (Lang.isTS() ? '@ts' : '');
+  const sid = location.hash.match(/\d/)?.[0] ?? 'av', base = sid + '-' + q.q, key = base + (Lang.isTS() ? '@ts' : '');
   const multi = !!q.files;
   const fkey = n => key + '::' + n;
   // en modo administrador se edita una copia propia: el borrador de la vista de alumno queda igual
@@ -8426,7 +9509,7 @@ function setupChat(app) {
     .replace(/\n{2,}/g, '<br><br>').replace(/(?<!<\/(?:li|ul)>)\n(?!<\/?(?:li|ul)>)/g, '<br>')
     .replace(/(<br>)+(?=<ul)/g, '').replace(/(<\/ul>)(<br>)+/g, '$1')
     .replace(/\0(\d+)\0/g, (_, n) => `<code>${esc(code[n])}</code>`);
-  const where = () => { const m = location.hash.match(/(\d)/), s = m && SECTIONS.find(x => x.id === +m[1]); const l = typeof Lang !== 'undefined' ? ` Escribe el código de los ejemplos en ${Lang.name()}, que es el lenguaje que eligió.` : ''; return (s ? `El alumno está en la sección ${s.id}: «${s.title}».` : 'El alumno está en la portada del curso.') + l; };
+  const where = () => { const av = location.hash.match(/^#avanzado-([a-z]+)/), tm = av && AVANZADO.find(x => x.id === av[1]); const m = location.hash.match(/(\d)/), s = m && SECTIONS.find(x => x.id === +m[1]); const l = typeof Lang !== 'undefined' ? ` Escribe el código de los ejemplos en ${Lang.name()}, que es el lenguaje que eligió.` : ''; return (tm ? `El alumno ya aprobó el curso y está en el tema avanzado «${tm.title}».` : s ? `El alumno está en la sección ${s.id}: «${s.title}».` : 'El alumno está en la portada del curso.') + l; };
   const SYS = `Eres el asistente de PlayLabQA, un curso en español para QA funcionales que aprenden a automatizar con Playwright y Cucumber.js (estructura con World, features, steps y pages). En TypeScript, Cucumber.js carga los .ts con tsx (requireModule: ['tsx/cjs']), no con ts-node.
 Responde en español de Chile neutro, claro y breve (máximo unas 150 palabras salvo que pidan más), con ejemplos de código cortos cuando ayuden (en TypeScript, salvo que el contexto diga JavaScript).
 Solo respondes dudas de QA, testing, automatización, Playwright, Cucumber, TypeScript, JavaScript, Git, CI y desarrollo de software en general. Si preguntan otra cosa, di con amabilidad que solo ayudas con QA y desarrollo, y sugiere una pregunta relacionada.

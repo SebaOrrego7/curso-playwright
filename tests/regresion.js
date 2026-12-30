@@ -543,6 +543,24 @@ Object.assign(casos, {
     await A.evaluate(() => save(true)); await guardada('hugo@x.cl', s => s.lang === 'js'); const D = await entrar('hugo@x.cl', '#seccion-1'); assert.equal(await ve(D), 'js');
     await L(A, 'ts'); await A.evaluate(() => save(true)); await guardada('hugo@x.cl', s => s.lang === 'ts'); await D.evaluate(() => { Curso.S.certName = 'Hugo'; Curso.S.certT = Date.now(); save(true); }); await espera(async () => await ve(D) === 'ts', 'el otro equipo lo muestra');
   },
+  async avanzado() { // se abre solo con las 6 secciones aprobadas; el laboratorio terminado se guarda y se une entre equipos
+    const p = await entrar('ana@x.cl', '#avanzado'), at = () => p.evaluate(() => location.hash);
+    assert.equal(await at(), '#inicio'); await ir(p, '#avanzado-correos-practica'); assert.equal(await at(), '#inicio');
+    assert.ok(await p.locator('.adv-home.lock').count() && !await p.locator('.adv-home a').count());
+    await p.evaluate(() => { for (const s of SECTIONS) Curso.S.passed[s.id] = Curso.S.studied[s.id] = true; Curso.setAdmin(false); });
+    await p.click('.adv-home a'); await p.waitForSelector('.adv-card'); assert.equal(await p.locator('.adv-card').count(), 6); await p.click('.adv-card[href="#avanzado-simular"]');
+    for (let i = 0; i < 3; i++) await p.click('[data-go="1"]'); await p.click('.lnav a'); await p.waitForSelector('#advNext', { state: 'attached' });
+    assert.ok(await p.locator('#advNext').isHidden() && !await p.locator('#sol').count());
+    const corre = async code => { await p.fill('.ed-ta', code); await p.click('#run'); await p.waitForSelector('.rmsg', { timeout: 15000 }); return p.innerText('.rmsg'); };
+    assert.match(await corre('const a = 1;'), /haz que el test pase/); assert.ok(!(await S(p)).adv);
+    assert.match(await corre(await p.evaluate(() => Lang.view(AVANZADO.find(t => t.id === 'simular').lab).sol)), /Todo en orden/);
+    assert.ok(await p.locator('#advNext').isVisible()); await guardada('ana@x.cl', x => x.adv?.simular && Object.keys(x.passed).length === 6);
+    await ir(p, '#avanzado-ia-practica'); await p.click('#advFin'); await guardada('ana@x.cl', x => x.adv?.simular && x.adv?.ia);
+    const otro = await entrar('ana@x.cl', '#avanzado'); await otro.waitForFunction(() => document.querySelectorAll('.adv-ok').length === 2);
+    assert.deepEqual(await otro.evaluate(() => [Curso.mergeState({ adv: { ia: true } }, { adv: { correos: true } }).adv, Curso.cleanState({ adv: { otro: true, ia: 'si' } }).adv ?? null]), [{ ia: true, correos: true }, null]);
+    const a = await entrar(SUPER, '#equipo'); await a.click('[data-who]:has-text("ana")'); await a.waitForSelector('.stu-sum'); assert.match(await a.innerText('.stu-sum'), /avanzado: 2 de 6/);
+    await ir(a, '#avanzado-correos'); assert.equal(await a.locator('.lesson').count(), 1);
+  },
   async textosLenguaje() { // B-01, B-05, B-06, B-07, B-14: cada modo muestra solo lo suyo
     const p = await entrar(SUPER); const main = () => p.innerText('#main');
     const lee = async () => { const o = {}; await ir(p, '#referencia'); o.ref = await main(); for (const [s, l] of [[4, 1], [6, 1], [6, 2], [6, 5]]) { await ir(p, '#seccion-' + s); await p.click(`[data-l="${l}"]`); o[s + '-' + l] = await main(); }
