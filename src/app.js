@@ -63,6 +63,7 @@ function cleanState(o) {
   }
   for (const [k, v] of pairs(o.drafts)) if (typeof v === 'string') { s.drafts[k] = v; const t = num(at('dt', k)); if (t) s.dt[k] = t; }
   for (const [k, v] of pairs(o.stats)) if (isObj(v)) (s.stats ||= {})[k] = { n: num(v.n), f: Math.min(num(v.f), num(v.n)) };
+  for (const x of AVANZADO) if (at('adv', x.id) === true) (s.adv ||= {})[x.id] = true;   // temas avanzados terminados
   if (typeof o.certName === 'string') { s.certName = o.certName; s.certT = num(o.certT); }
   if (isObj(o.time)) { // tiempo de estudio en segundos: total, por sección y por día
     const t = s.time = { total: num(o.time.total, T_MAX), sec: {}, days: cleanDays(o.time.days) };
@@ -118,6 +119,7 @@ function mergeState(mine, saved) {
     for (const [k, v] of Object.entries(a.drafts)) if (!(k in o.drafts) || (a.dt[k] || 0) > (o.dt[k] || 0)) { o.drafts[k] = v; if (a.dt[k]) o.dt[k] = a.dt[k]; }
     for (const [k, v] of Object.entries(a.att)) o.att[k] = mergeAtt(v, o.att[k]);
     for (const [k, v] of Object.entries(a.stats || {})) { const c = (o.stats ||= {})[k]; o.stats[k] = c ? { n: Math.max(c.n, v.n), f: Math.max(c.f, v.f) } : v; }
+    if (a.adv) o.adv = { ...o.adv, ...a.adv };
     if (a.time) { const t = (o.time ||= { total: 0, sec: {}, days: {} }); t.total = Math.max(t.total, a.time.total);
       for (const k of ['sec', 'days']) for (const [id, v] of Object.entries(a.time[k])) t[k][id] = Math.max(t[k][id] || 0, v); }
     if (a.certName !== undefined && (o.certName === undefined || a.certT > o.certT)) { o.certName = a.certName; o.certT = a.certT; }
@@ -135,6 +137,7 @@ function viewKey() {
     const a = m[1] === 'evaluacion' && S.att[ak(+m[2])], q = a && a.cur >= 0 && sec(+m[2]).quiz[a.qs[a.cur]], r = q && q.type !== 'code' && a.ans[a.cur];
     return JSON.stringify([unlocked(+m[2]), a && [a.seed, a.n, a.done], r && [!!r.done, r.vals, r.cur]]);
   }
+  if (/^avanzado/.test(h)) return JSON.stringify([advOpen(), h === 'avanzado' && S.adv]);
   if (h === 'certificado') return String(SECTIONS.every(s => S.passed[s.id]));
   return /^(equipo|referencia|clase-\d)$/.test(h) ? '' : JSON.stringify([S.passed, S.best, S.seen, S.studied]);
 }
@@ -179,6 +182,8 @@ function save(now) { pull(); store(); window.Curso?.onSave?.(now === true); }
 window.claude?.hot?.snapshot?.(() => ({ S }));
 
 const unlocked = id => S.admin || id === 1 || !!S.passed[id - 1];
+const advOpen = () => S.admin || SECTIONS.every(s => S.passed[s.id]);   // Avanzado se abre al aprobar todo el curso
+const advN = o => AVANZADO.filter(t => o.adv?.[t.id]).length;
 const studyDone = id => S.admin || !!S.studied[id];
 
 /* ---------- resaltado de código ---------- */
@@ -322,10 +327,12 @@ function route() {
   closeLab();
   setTitle(h);
   // en el sitio publicado, el curso exige iniciar sesión con Google; la portada y la hoja de referencia quedan libres
-  if (/^(seccion|evaluacion|clase)-\d$|^certificado$|^equipo$/.test(h) && (C.connecting || C.requireLogin && (!C.user || C.loading))) return showGate(h);
+  if (/^(seccion|evaluacion|clase)-\d$|^certificado$|^equipo$|^avanzado/.test(h) && (C.connecting || C.requireLogin && (!C.user || C.loading))) return showGate(h);
   if ((m = h.match(/^seccion-(\d)$/))) return showStudy(+m[1]);
   if ((m = h.match(/^evaluacion-(\d)$/))) return showQuiz(+m[1]);
   if ((m = h.match(/^clase-(\d)$/))) return showClase(+m[1]);
+  if (h === 'avanzado') return showAdvHome();
+  if ((m = h.match(/^avanzado-([a-z]+?)(-practica)?$/))) return showAdv(m[1], !!m[2]);
   if (h === 'equipo') return showTeam();
   if (h === 'certificado') return showCert();
   if (h === 'referencia') return showRef();
@@ -334,7 +341,8 @@ function route() {
 const TITLE = document.title;
 function setTitle(h) {
   const m = h.match(/^(seccion|evaluacion|clase)-(\d)$/), s = m && sec(+m[2]);
-  const t = s ? `${{ seccion: 'Estudio', evaluacion: 'Evaluación', clase: 'Clase' }[m[1]]} · ${s.id}. ${s.title.replace(/<[^>]+>/g, '')}` : { certificado: 'Certificado', referencia: 'Hoja de referencia', equipo: 'Avance del equipo' }[h];
+  const av = /^avanzado/.test(h) && AVANZADO.find(x => x.id === h.split('-')[1]);
+  const t = av ? av.title + ' · Avanzado' : s ? `${{ seccion: 'Estudio', evaluacion: 'Evaluación', clase: 'Clase' }[m[1]]} · ${s.id}. ${s.title.replace(/<[^>]+>/g, '')}` : { certificado: 'Certificado', referencia: 'Hoja de referencia', equipo: 'Avance del equipo', avanzado: 'Avanzado' }[h];
   document.title = t ? t + ' · PlayLabQA' : TITLE;
 }
 /* deja el foco en un título para que el teclado y los lectores de pantalla sigan desde ahí */
@@ -899,7 +907,7 @@ async function showStudent(r, back) {
       ${sup ? `<li>Tiempo de estudio: <b>${fmtT(t)}</b></li>` : ''}</ul>
       ${att ? `<details class="stu-att"><summary>Ver preguntas del intento actual</summary><ol>${att.qs.map((qi, k) => qRow(id, sec(id).quiz[qi], att.ans[k])).join('')}</ol></details>` : ''}</article>`;
   };
-  at.querySelector('.loading').outerHTML = `<p class="stu-sum">${Object.keys(o.passed).length} de ${SECTIONS.length} secciones aprobadas · última actividad: ${fmtD(r.actualizado)}${sup ? ` · tiempo total: ${fmtT(o.time?.total)}` : ''}</p>${SECTIONS.map(card).join('')}`;
+  at.querySelector('.loading').outerHTML = `<p class="stu-sum">${Object.keys(o.passed).length} de ${SECTIONS.length} secciones aprobadas · avanzado: ${advN(o)} de ${AVANZADO.length} temas · última actividad: ${fmtD(r.actualizado)}${sup ? ` · tiempo total: ${fmtT(o.time?.total)}` : ''}</p>${SECTIONS.map(card).join('')}`;
   addCopy(at);
 }
 /* ---------- pistas: el error más común en palabras simples, y cómo cumplir cada requisito ---------- */
@@ -908,6 +916,10 @@ function explainError(m) {
   const L = [
     [/Falta await/i, 'A una línea le falta <code>await</code> adelante. Toda acción (<code>click</code>, <code>fill</code>…) y todo <code>expect</code> sobre la página lo necesitan.'],
     [/función flecha/i, 'Ese step usa una función flecha (<code>=></code>) y ahí <code>this</code> no existe. Escríbelo con <code>async function () { … }</code>.'],
+    [/^ZodError|\nZodError/m, 'La respuesta no calza con tu contrato. El error dice qué campo y qué tipo llegó: revisa si el contrato está mal escrito o si la API cambió.'],
+    [/ECONNREFUSED/i, 'Nadie responde en esa dirección. Revisa la URL y el puerto que pide la tarea.'],
+    [/toHaveLength/, 'La lista no tiene la cantidad que esperas. Si el dato tarda en llegar, como un correo, envuelve la búsqueda en <code>await expect(async () => { … }).toPass()</code>.'],
+    [/reading '(ID|0)'/, 'La búsqueda llegó vacía: todavía no hay nada que leer. Espera el dato con <code>await expect(async () => { … }).toPass()</code>.'],
     [/strict mode violation|coincide con \d+ elementos|encontró \d+ elementos/i, 'Tu localizador encuentra <b>más de un elemento</b>. Hazlo más específico: agrega <code>exact: true</code>, filtra el contenedor con <code>.filter({ hasText: … })</code> o busca dentro de una fila o tarjeta.'],
     [/Error de sintaxis/i, 'El código no se puede leer. Revisa la línea que indica el error: suele faltar un paréntesis, una llave, una coma o unas comillas.'],
     [/Error en el \.feature|El \.feature no tiene/i, 'El archivo <code>.feature</code> no se puede leer. Debe partir con <code>Feature:</code>, seguir con un <code>Scenario:</code> y cada paso empieza con <code>Given</code>, <code>When</code>, <code>Then</code> o <code>And</code>, con mayúscula.'],
@@ -981,7 +993,7 @@ function showHome() {
   renderTop();
   const nx = nextSection();
   const all = SECTIONS.every(s => S.passed[s.id]);
-  const cta = all ? `<a class="btn" href="#certificado">Descargar tu certificado</a> <a class="btn ghost" href="#evaluacion-${SECTIONS.length}">Repasar la última evaluación</a>`
+  const cta = all ? `<a class="btn" href="#certificado">Descargar tu certificado</a> <a class="btn ghost" href="#avanzado">Seguir con Avanzado</a>`
     : `<a class="btn" href="#seccion-${nx.id}">${S.seen[nx.id] !== undefined || S.best[nx.id] !== undefined ? 'Continuar' : 'Empezar'}: ${nx.title}</a>`;
   const okN = SECTIONS.filter(s => S.passed[s.id]).length;
   main.innerHTML = `
@@ -1003,6 +1015,10 @@ function showHome() {
           <span class="rs">${st.txt}</span></a>`; }).join('')}
       <div class="runner-foot"><span>${okN} aprobadas</span><span>${SECTIONS.length - okN} pendientes</span><span>Aprobación: todos los tests + 80% teoría</span></div>
     </div>
+  </section>
+  <section class="adv-home ${advOpen() ? '' : 'lock'}">
+    <div><h2>Avanzado</h2><p>${advOpen() ? 'Para seguir después del curso: correos, APIs, backend simulado, velocidad, IA y revisión visual.' : 'Correos, APIs, backend simulado, velocidad, IA y revisión visual. Se abre al aprobar las seis secciones.'}</p></div>
+    ${advOpen() ? `<a class="btn ghost" href="#avanzado">${advN(S) ? `Continuar: ${advN(S)} de ${AVANZADO.length} temas` : `Ver los ${AVANZADO.length} temas`}</a>` : ''}
   </section>
   <section class="how">
     <h2>Cómo funciona</h2>
@@ -1062,6 +1078,65 @@ function showStudy(id) {
     const b = e.target.closest('[data-go],[data-l]'); if (!b) return;
     i = b.dataset.l !== undefined ? +b.dataset.l : i + +b.dataset.go;
     draw(); focusOn($('.lesson h2')); window.scrollTo({ top: 0 });
+  };
+  draw();
+}
+
+/* ---------- avanzado: temas sueltos para quien terminó el curso. Sin evaluación y en cualquier orden ---------- */
+const advShut = () => { if (advOpen()) return false; toast('Avanzado se abre al aprobar las seis secciones.'); go('inicio'); return true; };
+const advDone = id => { if (S.adv?.[id]) return; (S.adv ||= {})[id] = true; save(true); };
+function showAdvHome() {
+  if (advShut()) return;
+  renderTop(); main.onclick = null;
+  main.innerHTML = `<div class="shead"><a href="#inicio" class="back">Inicio</a><h1>Avanzado</h1></div>
+    <section class="adv"><p class="lead">Ya sabes automatizar un flujo completo. Aquí están las herramientas que vienen después. Elige el tema que te sirva hoy: no hay orden ni evaluación.</p>
+    <div class="cl-ex adv-grid">${AVANZADO.map(t => `<a class="cl-card adv-card" href="#avanzado-${t.id}"><h2>${t.title}</h2><p>${t.blurb}</p>
+      <span class="adv-meta">${t.lessons.length} lecciones · ${t.lab ? 'laboratorio aquí mismo' : 'práctica en tu PC'}${S.adv?.[t.id] ? '<b class="adv-ok">✓ Terminado</b>' : ''}</span></a>`).join('')}</div></section>`;
+}
+let advIdx = {};
+function showAdv(id, practica) {
+  const raw = AVANZADO.find(x => x.id === id), t = raw && Lang.view(raw);
+  if (advShut()) return;
+  if (!t) return go('avanzado');
+  renderTop(); main.onclick = null;
+  const tab = (on, h, txt) => `<a href="#${h}" class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}>${txt}</a>`;
+  const head = () => `<div class="shead"><a href="#avanzado" class="back">Avanzado</a><h1>${t.title}</h1>
+    <div class="trow"><nav class="tabs" aria-label="Partes del tema">${tab(!practica, 'avanzado-' + id, 'Estudio')}${tab(practica, `avanzado-${id}-practica`, t.lab ? 'Laboratorio' : 'Práctica')}</nav>${langSwitch()}</div></div>`;
+  const nx = AVANZADO.find(x => !S.adv?.[x.id] && x.id !== id);
+  const after = `<a class="btn ghost" href="#avanzado">Ver todos los temas</a>${nx ? ` <a class="btn" href="#avanzado-${nx.id}">Siguiente tema: ${nx.title}</a>` : ''}`;
+  if (practica && t.lab) {
+    main.innerHTML = head() + `<div class="quiz wide"><div class="qcard" id="qcard"></div><div class="lnav" id="advNext" ${S.adv?.[id] ? '' : 'hidden'}>${after}</div></div>`;
+    const ans = {};
+    rCode($('#qcard'), t.lab, ans, {}, () => { if (ans.ok) { const first = !S.adv?.[id]; advDone(id); $('#advNext').hidden = false; if (first) celebrate(); } });
+    highlightAll(main); addCopy(main);
+    return;
+  }
+  if (practica) {
+    const ok = !!S.adv?.[id];
+    main.innerHTML = head() + `<article class="lesson adv-pc"><p class="lead">${t.pc.intro}</p><div class="practica"><h2>Hazlo en tu PC</h2>
+      <ol class="pasos">${t.pc.pasos.map(p => `<li><label><input type="checkbox" ${ok ? 'checked' : ''}> ${p}</label></li>`).join('')}</ol></div>
+      <div class="lnav">${ok ? after : '<span></span><button class="btn" id="advFin">Marcar como terminado</button>'}</div></article>`;
+    if (!ok) $('#advFin').onclick = () => { advDone(id); celebrate(); showAdv(id, true); focusOn($('.lnav')); };
+    highlightAll(main); addCopy(main);
+    return;
+  }
+  let i = advIdx[id] ?? 0;
+  const draw = () => {
+    advIdx[id] = i;
+    const L = t.lessons[i], last = i === t.lessons.length - 1;
+    main.innerHTML = head() + `<div class="study">
+      <ol class="lrail">${t.lessons.map((l, k) => `<li><button class="${k === i ? 'on' : 'seen'}" data-l="${k}">${l.t}</button></li>`).join('')}</ol>
+      <article class="lesson"><p class="lcount">Lección ${i + 1} de ${t.lessons.length}</p><h2>${L.t}</h2>${L.body}
+        ${L.err ? `<aside class="lerr"><b>Error común</b><p>${L.err}</p></aside>` : ''}${L.more ? `<details class="lmore"><summary>Saber más</summary><div>${L.more}</div></details>` : ''}
+        <div class="lnav">${i ? '<button class="btn ghost" data-go="-1">Anterior</button>' : '<span></span>'}
+          ${last ? `<a class="btn" href="#avanzado-${id}-practica">${t.lab ? 'Ir al laboratorio' : 'Ir a la práctica'}</a>` : '<button class="btn" data-go="1">Siguiente lección</button>'}</div>
+      </article></div>`;
+    highlightAll(main); addCopy(main);
+  };
+  main.onclick = e => {
+    const b = e.target.closest('[data-go],[data-l]'); if (!b) return;
+    i = b.dataset.l !== undefined ? +b.dataset.l : i + +b.dataset.go;
+    draw(); focusOn($('.lesson h2')); scrollTo({ top: 0 });
   };
   draw();
 }
@@ -1308,7 +1383,7 @@ function rBug(card, q, ans, a, changed) {
 const closeLab = () => lab?.close();
 function rCode(card, q, ans, a, changed) {
   closeLab();
-  const sid = location.hash.match(/\d/)[0], base = sid + '-' + q.q, key = base + (Lang.isTS() ? '@ts' : '');
+  const sid = location.hash.match(/\d/)?.[0] ?? 'av', base = sid + '-' + q.q, key = base + (Lang.isTS() ? '@ts' : '');
   const multi = !!q.files;
   const fkey = n => key + '::' + n;
   // en modo administrador se edita una copia propia: el borrador de la vista de alumno queda igual

@@ -433,7 +433,7 @@ const TIEMPOS = [
       await real.setContent('<div id="root">' + x.html + '</div>');
       const sim = await p.evaluate(async ([x, ls]) => {
         const root = document.body.appendChild(document.createElement('div')); globalThis.cuentas = [];
-        await Engine.execute(`test('x', async ({ page }) => { await page.goto('${x.r}'); for (const f of [${ls.map(l => 'p => p.' + l).join(',')}]) cuentas.push(await f(page).count()); });`, { ...APPS[x.a], state: () => x.st }, root, null, { delay: 0 });
+        await Engine.execute(`test('x', async ({ page }) => { await page.goto('${x.r}'); for (const f of [${ls.map(l => 'p => p.' + l).join(',')}]) cuentas.push(await f(page).count()); });`, { ...APPS[x.a], state: () => x.st, after: null }, root, null, { delay: 0 });
         root.remove(); return cuentas;
       }, [x, LOCALIZADORES]);
       for (const [i, l] of LOCALIZADORES.entries()) { const n = await new Function('p', 'return p.' + l)(real).count(); anota(n === sim[i], `${x.a}${x.r} ${l}: Playwright encuentra ${n} y el simulador ${sim[i]}`); }

@@ -291,8 +291,101 @@ const Engine = (() => {
   }
 
   /* ---------- Page ---------- */
+  /* ---------- API: fixture request y rutas simuladas ----------
+     def.api(req, ctx) responde los endpoints de la app; def.hosts['http://…'] los de otro servidor (por ejemplo, Mailpit). */
+  const FRASE = { 200: 'OK', 201: 'Created', 204: 'No Content', 400: 'Bad Request', 401: 'Unauthorized', 404: 'Not Found', 500: 'Internal Server Error', 503: 'Service Unavailable' };
+  function respuesta(url, r) {
+    const st = r.status ?? 200, txt = r.body === undefined ? '' : typeof r.body === 'string' ? r.body : JSON.stringify(r.body);
+    return { __resp: true, url: () => url, status: () => st, ok: () => st >= 200 && st < 300, statusText: () => FRASE[st] || '', headers: () => ({ 'content-type': typeof r.body === 'string' ? 'text/plain' : 'application/json' }),
+      text: async () => txt, json: async () => { try { return JSON.parse(txt); } catch { throw new PWError(`response.json(): la respuesta no es JSON (estado ${st}).`); } } };
+  }
+  function servir(app, method, url, o = {}) {
+    let u; try { u = new URL(url, BASE); } catch { throw new PWError(`URL inválida: ${url}`); }
+    for (const [k, v] of Object.entries(o.params || {})) u.searchParams.set(k, v);
+    const fn = u.origin === BASE ? app.def.api : app.def.hosts?.[u.origin];
+    if (!fn) throw new PWError(`connect ECONNREFUSED ${u.origin}. En este laboratorio ${u.origin === BASE ? 'la app no tiene API' : 'solo responden: ' + [BASE, ...Object.keys(app.def.hosts || {})].join(', ')}.`);
+    const headers = Object.fromEntries(Object.entries(o.headers || {}).map(([k, v]) => [k.toLowerCase(), String(v)]));
+    return { url: u.href, r: fn({ method, path: u.pathname, query: u.searchParams, body: copia(o.data), headers }, app.ctx()) || { status: 404, body: { error: 'No existe' } } };
+  }
+  function makeRequest(run) {
+    const req = {};
+    for (const m of ['get', 'post', 'put', 'patch', 'delete']) req[m] = (url, o = {}) => run.action(`request.${m}(${fmt(url)}${Object.keys(o).length ? ', ' + fmt(o) : ''})`, { type: 'api', method: m.toUpperCase() }, async e => {
+      if (typeof url !== 'string') throw new PWError(`request.${m}() necesita una URL de texto`);
+      run.tick(120);
+      const x = servir(run.app, m.toUpperCase(), url, o);
+      e.path = new URL(x.url).pathname; e.data = copia(o.data); e.status_ = x.r.status ?? 200; e.body = copia(x.r.body);
+      return respuesta(x.url, x.r);
+    });
+    return new Proxy(req, { get: (t, k) => { if (typeof k === 'string' && k !== 'then' && !(k in t)) throw new PWError(`request.${k}() no existe o no está soportado en el laboratorio. Usa get, post, put, patch o delete.`); return t[k]; } });
+  }
+  // la app pide datos: primero se revisan las rutas simuladas con page.route, después responde la API de la app
+  function pedir(app, method, path, cb) {
+    const run = app.run, url = BASE + path, hoja = app.path, fin = r => { if (app.path === hoja) cb(r); };
+    const real = () => servir(app, method, path).r;
+    const ruta = (run.rutas || []).find(x => urlGlob(url, x.u));
+    if (!ruta) return run.later(500, () => fin(real()));
+    let listo = false;
+    const una = (desc, f, ms = 50) => {
+      const e = run.log({ desc, type: 'ruta', path, status: 'ok', awaited: true });
+      if (listo) { e.status = 'fail'; throw new PWError('Route is already handled! Esa ruta ya se respondió: llama una sola vez a fulfill, abort o continue.'); }
+      listo = true; f(e); run.later(ms, () => fin(e.resp));
+    };
+    const route = {
+      request: () => ({ url: () => url, method: () => method, postDataJSON: () => null, headers: () => ({}) }),
+      fulfill: async (o = {}) => una(`route.fulfill(${fmt(Object.fromEntries(Object.entries(o).filter(([k]) => k !== 'response')))})`, e => {
+        const base = o.response?.__resp ? { status: o.response.status() } : {};
+        let body = o.json !== undefined ? copia(o.json) : o.body; if (o.json === undefined && typeof body === 'string') try { body = JSON.parse(body); } catch {}
+        e.resp = { ...base, status: o.status ?? base.status ?? 200, body };
+      }),
+      abort: async () => una('route.abort()', e => { e.resp = { status: 0, error: true }; }),
+      continue: async () => una('route.continue()', e => { e.resp = real(); }, 500),
+      fetch: async () => { run.log({ desc: 'route.fetch()', type: 'ruta', status: 'ok', awaited: true }); return respuesta(url, real()); }
+    };
+    // mientras el código del alumno prepara la respuesta, el reloj del test espera
+    run.activas++;
+    (async () => ruta.f(route, route.request()))().catch(err => run.cancelar(err)).finally(() => { run.activas--; });
+  }
+
+  /* ---------- zod: solo lo que usa el curso ---------- */
+  function makeZod() {
+    const tipo = v => v === null ? 'null' : v === undefined ? 'undefined' : Array.isArray(v) ? 'array' : typeof v === 'number' && Number.isNaN(v) ? 'NaN' : typeof v;
+    class ZodError extends PWError { constructor(is) { super('ZodError: la respuesta no cumple el contrato.\n' + is.map(i => `  • ${i.path.length ? i.path.join('.') : '(raíz)'}: ${i.message}`).join('\n'), 'ZodError'); this.issues = is; } }
+    const hacer = (base, checks = [], o = {}) => {
+      const run = (v, path) => {
+        if (v === undefined && o.opcional || v === null && o.nulo) return [];
+        const is = base.f(v, path); if (is.length) return is;
+        return checks.filter(c => !c.f(v)).map(c => ({ path, message: c.m }));
+      };
+      const con = (f, m) => hacer(base, [...checks, { f, m }], o), t = {
+        __zod: run,
+        optional: () => hacer(base, checks, { ...o, opcional: true }), nullable: () => hacer(base, checks, { ...o, nulo: true }),
+        refine: (f, m) => con(f, typeof m === 'string' ? m : m?.message || 'no cumple la regla'),
+        safeParse: v => { const is = run(v, []); return is.length ? { success: false, error: new ZodError(is) } : { success: true, data: v }; },
+        parse: v => { if (v && typeof v.then === 'function') throw new PWError('parse() recibió una Promesa. ¿Olvidaste await antes de respuesta.json()?'); const is = run(v, []); if (is.length) throw new ZodError(is); return v; }
+      };
+      if (base.t === 'number') Object.assign(t, { int: () => con(Number.isInteger, 'debe ser un número entero'), positive: () => con(v => v > 0, 'debe ser mayor que 0'), nonnegative: () => con(v => v >= 0, 'no puede ser negativo'), min: n => con(v => v >= n, `debe ser ${n} o más`), max: n => con(v => v <= n, `debe ser ${n} o menos`) });
+      if (base.t === 'string' || base.t === 'array') Object.assign(t, { min: n => con(v => v.length >= n, `largo mínimo ${n}`), max: n => con(v => v.length <= n, `largo máximo ${n}`), length: n => con(v => v.length === n, `largo debe ser ${n}`), nonempty: () => con(v => v.length > 0, 'no puede estar vacío') });
+      if (base.t === 'string') Object.assign(t, { regex: re => con(v => new RegExp(re.source, re.flags.replace(/[gy]/g, '')).test(v), 'no tiene el formato pedido'), email: () => con(v => /^\S+@\S+\.\S+$/.test(v), 'no es un correo válido') });
+      return new Proxy(t, { get: (x, k) => { if (typeof k === 'string' && k !== 'then' && !(k in x)) throw new PWError(`${k}() no existe para z.${base.t}() o no está soportado en el laboratorio.`); return x[k]; } });
+    };
+    const prim = t => () => hacer({ t, f: (v, path) => tipo(v) === t ? [] : [{ path, message: `se esperaba ${t} y llegó ${tipo(v)}` }] });
+    const uno = (t, vs) => hacer({ t, f: (v, path) => vs.includes(v) ? [] : [{ path, message: `se esperaba ${vs.map(fmt).join(' o ')} y llegó ${fmt(v)}` }] });
+    const objeto = estricto => forma => hacer({ t: 'object', f: (v, path) => tipo(v) !== 'object' ? [{ path, message: `se esperaba object y llegó ${tipo(v)}` }]
+      : [...Object.entries(forma).flatMap(([k, s]) => s.__zod(v[k], [...path, k])), ...(estricto ? Object.keys(v).filter(k => !(k in forma)).map(k => ({ path, message: `trae un campo que no está en el contrato: ${k}` })) : [])] });
+    const z = { string: prim('string'), number: prim('number'), boolean: prim('boolean'), null: prim('null'), any: () => hacer({ t: 'any', f: () => [] }), unknown: () => hacer({ t: 'any', f: () => [] }),
+      object: objeto(false), strictObject: objeto(true), enum: vs => uno('enum', vs), literal: v => uno('literal', [v]), int: () => z.number().int(), email: () => z.string().email(),
+      array: s => hacer({ t: 'array', f: (v, path) => !Array.isArray(v) ? [{ path, message: `se esperaba array y llegó ${tipo(v)}` }] : v.flatMap((x, i) => s.__zod(x, [...path, i])) }), ZodError };
+    return new Proxy(z, { get: (t, k) => { if (typeof k === 'string' && k !== 'then' && !(k in t)) throw new PWError(`z.${k}() no está soportado en el laboratorio.`); return t[k]; } });
+  }
+
   function makePage(run) {
     const page = { __page: true };
+    page.request = makeRequest(run);
+    page.route = (u, f) => run.action(`page.route(${fmt(u)}, …)`, { type: 'route', url: u }, async () => {
+      if (typeof f !== 'function') throw new PWError('page.route() necesita una función como segundo argumento: route => route.fulfill({ … })');
+      (run.rutas ||= []).unshift({ u, f });
+    });
+    page.unroute = u => run.action(`page.unroute(${fmt(u)})`, { type: 'route' }, async () => { run.rutas = (run.rutas || []).filter(x => String(x.u) !== String(u)); });
     for (const g of GETTERS) page[g] = (...a) => new Locator(run, pasosDe(g, a), `${g === 'locator' ? 'page.locator' : 'page.' + g}(${fmtArgs(a)})`);
     // primer paso sin prefijo "page." en la descripción del Locator para que se vea como Playwright
     page.goto = (url, o) => run.action(`page.goto(${fmt(url)})`, { type: 'goto', url }, async e => {
@@ -344,7 +437,7 @@ const Engine = (() => {
     const isLoc = subject && subject.__loc, isPage = subject && subject.__page;
     const locMatchers = ['toBeVisible', 'toBeHidden', 'toHaveText', 'toContainText', 'toHaveValue', 'toBeChecked', 'toBeEnabled', 'toBeDisabled', 'toHaveCount', 'toHaveAttribute', 'toBeEditable', 'toBeFocused', 'toBeAttached', 'toBeEmpty'];
     const pageMatchers = ['toHaveURL', 'toHaveTitle'];
-    const valueMatchers = ['toBe', 'toEqual', 'toStrictEqual', 'toBeTruthy', 'toBeFalsy', 'toContain', 'toHaveLength', 'toBeGreaterThan', 'toBeLessThan', 'toBeGreaterThanOrEqual', 'toMatch', 'toBeDefined', 'toBeUndefined', 'toBeNull'];
+    const valueMatchers = ['toBe', 'toEqual', 'toStrictEqual', 'toBeTruthy', 'toBeFalsy', 'toContain', 'toHaveLength', 'toBeGreaterThan', 'toBeLessThan', 'toBeGreaterThanOrEqual', 'toMatch', 'toBeDefined', 'toBeUndefined', 'toBeNull', 'toMatchObject', 'toHaveProperty'];
     Object.defineProperty(m, 'not', { get: () => buildMatchers(run, subject, !neg, msg, soft) });
     for (const name of [...locMatchers, ...pageMatchers]) {
       m[name] = (...args) => {
@@ -367,8 +460,9 @@ const Engine = (() => {
       };
     }
     for (const name of valueMatchers) {
-      m[name] = (exp) => {
-        const desc = `expect(${typeof subject === 'string' ? `'${subject}'` : fmt(subject)})${neg ? '.not' : ''}.${name}(${exp === undefined ? '' : fmt(exp)})`;
+      m[name] = (exp, exp2) => {
+        const corto = t => subject && typeof subject === 'object' && t.length > 120 ? t.slice(0, 110) + '…' : t;   // una lista larga no llena el registro
+        const desc = `expect(${typeof subject === 'string' ? `'${subject}'` : corto(fmt(subject))})${neg ? '.not' : ''}.${name}(${exp === undefined ? '' : fmt(exp)})`;
         if (isLoc || isPage) throw new PWError(`${name}() compara valores, no localizadores. Para un localizador usa una aserción web-first como toBeVisible() o toHaveText().`);
         if (subject && typeof subject.then === 'function') {
           const err = new PWError(`expect() recibió una Promesa (Received: Promise {}). Falta await dentro del expect, por ejemplo: expect(await locator.isVisible()).toBe(true)`);
@@ -380,7 +474,8 @@ const Engine = (() => {
           toBe: () => Object.is(s, exp), toEqual: () => JSON.stringify(s) === JSON.stringify(exp), toStrictEqual: () => JSON.stringify(s) === JSON.stringify(exp),
           toBeTruthy: () => !!s, toBeFalsy: () => !s, toContain: () => s != null && s.includes(exp), toHaveLength: () => s?.length === exp,
           toBeGreaterThan: () => s > exp, toBeLessThan: () => s < exp, toBeGreaterThanOrEqual: () => s >= exp,
-          toMatch: () => (exp instanceof RegExp ? exp : new RegExp(exp)).test(s), toBeDefined: () => s !== undefined, toBeUndefined: () => s === undefined, toBeNull: () => s === null
+          toMatch: () => (exp instanceof RegExp ? exp : new RegExp(exp)).test(s), toBeDefined: () => s !== undefined, toBeUndefined: () => s === undefined, toBeNull: () => s === null,
+          toMatchObject: () => contiene(s, exp), toHaveProperty: () => { let v = s; for (const k of String(exp).split('.')) { if (v == null || !(k in Object(v))) return false; v = v[k]; } return exp2 === undefined || JSON.stringify(v) === JSON.stringify(exp2); }
         };
         const pass = P[name]() !== neg;
         const entry = { desc, type: 'assert', matcher: name, neg, status: pass ? 'ok' : 'fail', awaited: true, expected: exp, received: s, valueAssert: true };
@@ -389,6 +484,10 @@ const Engine = (() => {
         if (!pass && !soft) throw new PWError(`${desc}\n${entry.error}`);
       };
     }
+    m.toBeOK = () => run.action(`expect(respuesta)${neg ? '.not' : ''}.toBeOK()`, { type: 'assert', matcher: 'toBeOK', neg, resp: true }, async () => {
+      if (!subject?.__resp) throw new PWError('toBeOK() se usa con la respuesta de request, por ejemplo: await expect(respuesta).toBeOK()' + (typeof subject?.then === 'function' ? '. ¿Olvidaste await antes de request?' : ''));
+      if (subject.ok() === !!neg) throw new PWError(`Esperado: ${neg ? 'un estado distinto de' : 'un estado'} 200 a 299\nRecibido: ${subject.status()} ${subject.statusText()}\n${await subject.text()}`);
+    });
     // repite un bloque de código hasta que no falle; sin timeout, hasta que se acaba el tiempo del test
     m.toPass = (o = {}) => {
       if (typeof subject !== 'function') throw new PWError('toPass() se usa con una función: await expect(async () => { … }).toPass()');
@@ -415,6 +514,8 @@ const Engine = (() => {
   }
   // si el elemento no existe, la aserción falla con y sin .not (salvo visible, oculto, attached y cantidad)
   const cumple = (r, neg) => !r.falta && r.pass !== !!neg;
+  // toMatchObject: el objeto trae al menos lo esperado
+  const contiene = (s, x) => !x || typeof x !== 'object' ? Object.is(s, x) : !!s && typeof s === 'object' && (!Array.isArray(x) || Array.isArray(s) && s.length === x.length) && Object.keys(x).every(k => contiene(s[k], x[k]));
   function evalLoc(run, subject, name, args, isPage) {
     const exp = args[0];
     if (isPage) {
@@ -565,7 +666,7 @@ const Engine = (() => {
       duenos.set(root, this);
       run.ui?.url(this.url);
     }
-    ctx() { const self = this; return { state: this.state, root: this.root, go: p => this.go(p), later: (ms, fn) => this.run.later(ms, fn), $: s => this.root.querySelector(s), $$: s => [...this.root.querySelectorAll(s)], get path() { return self.path; } }; }
+    ctx() { const self = this; return { state: this.state, root: this.root, go: p => this.go(p), pide: (m, p, cb) => pedir(this, m, p, cb), later: (ms, fn) => this.run.later(ms, fn), $: s => this.root.querySelector(s), $$: s => [...this.root.querySelectorAll(s)], get path() { return self.path; } }; }
     go(path) {
       this.path = path; this.url = BASE + path;
       const r = this.def.routes[path];
@@ -876,7 +977,8 @@ const Engine = (() => {
     let cur = null;
     const expect = makeExpect(() => cur), g = guardia(e => cur?.cancelar(e));
     let fn;
-    try { result.js = stripTypes(code); fn = compilar(['test', 'expect'], prepare(result.js)); }
+    try { result.js = stripTypes(code); const zod = /^[ \t]*(import\b[^;'"]*\bz\b[^;'"]*from\s*|const\s*\{[^}]*\bz\b[^}]*\}\s*=\s*require\(\s*)['"]zod['"]/m.test(result.js), f = compilar(['test', 'expect', ...(zod ? ['z'] : [])], prepare(result.js));
+      fn = (t, e, v) => zod ? f(t, e, makeZod(), v) : f(t, e, v); }
     catch (e) {
       const d = diagnostico(code, e, stripTypes, c => { try { new AsyncFunction('test', 'expect', prepare(stripTypes(c))); return true; } catch { return false; } });
       result.error = `Error de sintaxis${d.ln ? ` en la línea ${d.ln}` : ''}: ${d.txt}`; return result;
@@ -887,15 +989,15 @@ const Engine = (() => {
     for (const t of tests) {
       cur = new Run(appDef, root, ui, delay); cur.plazo(tope);
       ui?.testStart(t.title);
-      const page = makePage(cur);
+      const page = makePage(cur), request = makeRequest(cur);
       const chain = []; for (let s = t.scope; s; s = s.parent) chain.unshift(s);
       const tr = { title: t.title, ok: true, error: null, entries: cur.entries, run: cur };
       try {
         const run = cur;
         await vigilar(run, g, signal, async () => {
-          run.fase = 'before'; for (const s of chain) for (const h of s.hooks.before) await h({ page, baseURL: BASE });
-          run.fase = null; await t.fn({ page, baseURL: BASE, request: null });
-          for (const s of chain.slice().reverse()) for (const h of s.hooks.after) await h({ page });
+          run.fase = 'before'; for (const s of chain) for (const h of s.hooks.before) await h({ page, request, baseURL: BASE });
+          run.fase = null; await t.fn({ page, baseURL: BASE, request });
+          for (const s of chain.slice().reverse()) for (const h of s.hooks.after) await h({ page, request });
         });
         await sleep(30);
         const lost = cur.entries.filter(e => !e.awaited);
